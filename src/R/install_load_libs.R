@@ -50,10 +50,32 @@ cran_packages <- c(
   "dataRetrieval", "exactextractr", "sf", "terra", "santoku"
 )
 
+# GitHub packages are pinned to tested commits. Each commit was the tip of the
+# repository's default branch when it was pinned; update it deliberately.
 github_packages <- c(
-  "owp-spatial/hfsubsetR",
-  "mikejohnson51/zonal"
+  "owp-spatial/hfsubsetR" = "f319173af2c6bb55f913e353a1c7c3fc408fd0ad",
+  "mikejohnson51/zonal"   = "8d932f3d419489f90e7ab6c6afa085791324dc46"
 )
+
+installed_remote_sha <- function(pkg) {
+  sha <- tryCatch(
+    utils::packageDescription(pkg)$RemoteSha,
+    error = function(e) NULL,
+    warning = function(w) NULL
+  )
+  if (is.null(sha) || is.na(sha) || !nzchar(sha)) NA_character_ else sha
+}
+
+install_pinned_github <- function(repo, ref) {
+  remotes::install_github(
+    repo,
+    ref = ref,
+    upgrade = "never",
+    dependencies = c("Depends", "Imports", "LinkingTo"),
+    build_vignettes = FALSE,
+    Ncpus = build_jobs
+  )
+}
 
 installed <- rownames(installed.packages())
 missing_cran <- cran_packages[!cran_packages %in% installed]
@@ -141,18 +163,33 @@ if (mode == "install") {
   }
 }
 
-for (repo in github_packages) {
+for (repo in names(github_packages)) {
   pkg <- basename(repo)
+  ref <- github_packages[[repo]]
+  if (requireNamespace(pkg, quietly = TRUE)) {
+    installed_sha <- installed_remote_sha(pkg)
+    if (!is.na(installed_sha) && installed_sha != ref) {
+      if (mode == "install") {
+        message(
+          "Reinstalling GitHub package ", repo, " at pinned commit ", ref,
+          " (installed: ", installed_sha, ")"
+        )
+        install_pinned_github(repo, ref)
+      } else {
+        warning(
+          "GitHub package ", pkg, " is installed at ", installed_sha,
+          " but NextGenSandbox pins ", ref, ". Run ./bootstrap.sh --subset ",
+          "or src/R/install_load_libs.R --install to update it.",
+          call. = FALSE
+        )
+      }
+    }
+  }
+
   if (!requireNamespace(pkg, quietly = TRUE)) {
     if (mode == "install") {
-      message("Installing GitHub package: ", repo)
-      remotes::install_github(
-        repo,
-        upgrade = "never",
-        dependencies = c("Depends", "Imports", "LinkingTo"),
-        build_vignettes = FALSE,
-        Ncpus = build_jobs
-      )
+      message("Installing GitHub package: ", repo, " at pinned commit ", ref)
+      install_pinned_github(repo, ref)
     } else {
       stop(
         "Missing required GitHub package: ",
@@ -170,7 +207,7 @@ for (repo in github_packages) {
 }
 
 missing_github <- vapply(
-  basename(github_packages),
+  basename(names(github_packages)),
   function(pkg) !requireNamespace(pkg, quietly = TRUE),
   logical(1)
 )
@@ -300,10 +337,10 @@ message("R package dependency check complete.")
 #   install.packages("remotes")
 # 
 # if(!requireNamespace("hfsubsetR", quietly=TRUE))
-#   remotes::install_github("owp-spatial/hfsubsetR")
+#   remotes::install_github("owp-spatial/hfsubsetR", ref = "f319173af2c6bb55f913e353a1c7c3fc408fd0ad")
 # 
 # if(!requireNamespace("zonal", quietly=TRUE))
-#   remotes::install_github("mikejohnson51/zonal")
+#   remotes::install_github("mikejohnson51/zonal", ref = "8d932f3d419489f90e7ab6c6afa085791324dc46")
 # 
 # if(!requireNamespace("whitebox", quietly=TRUE)) {
 #   install.packages("whitebox")

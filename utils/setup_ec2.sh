@@ -71,10 +71,10 @@ build_netcdf()
 {
     #NOTE CPPFLAGS below in netcdf configure step must point to mpi.h containing dir!!!
     pushd /tmp
-    curl -s https://api.github.com/repos/Unidata/netcdf-c/releases/latest | 
-    grep "tarball_url" \
-    | cut -d '"' -f 4 \
-    | sudo xargs wget -O netcdf-latest.tar.gz ; 
+    # Pinned release; update deliberately after testing.
+    NETCDF_C_VERSION=4.10.1
+    sudo wget -O netcdf-latest.tar.gz \
+        "https://github.com/Unidata/netcdf-c/archive/refs/tags/v${NETCDF_C_VERSION}.tar.gz" ;
     
     mkdir netcdf
     tar -xzf netcdf-latest.tar.gz -C netcdf --strip 1 
@@ -96,10 +96,10 @@ build_netcdf_fortran()
 {
     pushd /tmp 
     cd /tmp
-    curl -s https://api.github.com/repos/Unidata/netcdf-fortran/releases/latest \
-    | grep "tarball_url" \
-    | cut -d '"' -f 4 \
-    | sudo xargs wget -O netcdf-fortran-latest.tar.gz ; 
+    # Pinned release; update deliberately after testing.
+    NETCDF_FORTRAN_VERSION=4.6.4
+    sudo wget -O netcdf-fortran-latest.tar.gz \
+        "https://github.com/Unidata/netcdf-fortran/archive/refs/tags/v${NETCDF_FORTRAN_VERSION}.tar.gz" ;
    
     mkdir netcdf-fortran 
     tar -xzf netcdf-fortran-latest.tar.gz -C netcdf-fortran --strip 1 

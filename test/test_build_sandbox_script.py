@@ -1,5 +1,6 @@
 from pathlib import Path
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -243,6 +244,128 @@ class TestBuildSandboxScript(unittest.TestCase):
                         check=True,
                         env=env,
                     )
+
+
+    def test_model_sources_are_pinned_to_commits(self):
+        self.assertNotIn("submodule update --remote", self.model_script)
+        self.assertNotIn("pull --ff-only", self.model_script)
+        self.assertNotIn("clone_or_update", self.model_script)
+
+        for name in (
+            "NGEN",
+            "NOM",
+            "CFE",
+            "PET",
+            "SFT",
+            "SMP",
+            "CASAM",
+            "SNOW17",
+            "SACSMA",
+        ):
+            with self.subTest(component=name):
+                self.assertRegex(
+                    self.model_script,
+                    rf'readonly {name}_COMMIT="[0-9a-f]{{40}}"',
+                )
+
+        self.assertEqual(
+            self.model_script.count("checkout_pinned_submodule \"extern/$model/$model\""),
+            3,
+        )
+        for name in ("CASAM", "SNOW17", "SACSMA"):
+            with self.subTest(model=name):
+                self.assertIn(
+                    f'clone_pinned "${name}_REPOSITORY" "extern/$model/$model"',
+                    self.model_script,
+                )
+
+    def test_pinned_clone_helper_checks_out_and_protects_commits(self):
+        helpers = re.search(
+            r"^require_clean_checkout\(\).*?(?=^# Clone ngen or restore)",
+            self.model_script,
+            flags=re.MULTILINE | re.DOTALL,
+        )
+        self.assertIsNotNone(helpers)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "helpers.sh").write_text(helpers.group(0))
+            git_env = dict(
+                os.environ,
+                GIT_AUTHOR_NAME="test",
+                GIT_AUTHOR_EMAIL="test@example.com",
+                GIT_COMMITTER_NAME="test",
+                GIT_COMMITTER_EMAIL="test@example.com",
+            )
+
+            def git(*args, cwd=root):
+                return subprocess.run(
+                    ["git", *args],
+                    cwd=cwd,
+                    env=git_env,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                ).stdout.strip()
+
+            upstream = root / "upstream"
+            upstream.mkdir()
+            git("init", "-q", cwd=upstream)
+            (upstream / "model.txt").write_text("first\n")
+            git("add", "model.txt", cwd=upstream)
+            git("commit", "-q", "-m", "first", cwd=upstream)
+            first = git("rev-parse", "HEAD", cwd=upstream)
+            (upstream / "model.txt").write_text("second\n")
+            git("commit", "-q", "-am", "second", cwd=upstream)
+            second = git("rev-parse", "HEAD", cwd=upstream)
+
+            def clone_pinned(commit):
+                return subprocess.run(
+                    [
+                        "bash",
+                        "-c",
+                        'source helpers.sh && clone_pinned "$1" model "$2" demo',
+                        "_",
+                        f"file://{upstream}",
+                        commit,
+                    ],
+                    cwd=root,
+                    env=git_env,
+                    capture_output=True,
+                    text=True,
+                )
+
+            result = clone_pinned(first)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(git("rev-parse", "HEAD", cwd=root / "model"), first)
+
+            (root / "model" / "cmake_build").mkdir()
+            result = clone_pinned(second)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(git("rev-parse", "HEAD", cwd=root / "model"), second)
+
+            (root / "model" / "model.txt").write_text("local edit\n")
+            result = clone_pinned(first)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("contains local changes", result.stdout)
+            self.assertEqual(git("rev-parse", "HEAD", cwd=root / "model"), second)
+
+    def test_r_github_packages_are_pinned_to_commits(self):
+        r_script = (
+            self.repo_root / "src" / "R" / "install_load_libs.R"
+        ).read_text()
+
+        for repo in ("owp-spatial/hfsubsetR", "mikejohnson51/zonal"):
+            with self.subTest(repo=repo):
+                self.assertRegex(
+                    r_script,
+                    rf'"{re.escape(repo)}"\s*=\s*"[0-9a-f]{{40}}"',
+                )
+        install_calls = re.findall(r"remotes::install_github\((.*?)\)", r_script, re.DOTALL)
+        self.assertTrue(install_calls)
+        for call in install_calls:
+            with self.subTest(call=call.strip()):
+                self.assertIn("ref = ", call)
 
 
 if __name__ == "__main__":

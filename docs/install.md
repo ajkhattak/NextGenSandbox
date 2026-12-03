@@ -347,6 +347,25 @@ Set a distinct `SANDBOX_BUILD_DIR` in each profile, such as `build/gcc` or
 not reuse an existing build directory after changing the compiler or MPI
 implementation.
 
+#### Pinned source versions
+
+Every model build uses fixed source commits, so two installations of the same
+NextGenSandbox commit compile the same model code. No model build follows a
+moving branch.
+
+| Component | Where the pin is recorded |
+|---|---|
+| ngen and the ngen-provided models (Noah-OWP-Modular, CFE, PET, SoilFreezeThaw, SoilMoistureProfiles) | `*_COMMIT` variables in `scripts/bootstrap/build_models.sh` |
+| CASAM (LGAR-C), Snow17, SAC-SMA | `*_REPOSITORY` and `*_COMMIT` variables in `scripts/bootstrap/build_models.sh` |
+| t-route, ngen-cal, LSTM, dHBV2, forcing tools | Git submodule commits under `extern/` |
+| hfsubsetR, zonal (R subsetting) | `github_packages` in `src/R/install_load_libs.R` |
+
+`./bootstrap.sh --models` refuses to move a model checkout that has
+uncommitted changes to tracked files. Commit or save those changes first.
+
+To update a component, change its commit, rebuild it, and rerun the smoke
+test before committing the new pin.
+
 ### Step 6: Run the final installation check
 
 ```bash
