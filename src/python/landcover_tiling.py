@@ -12,6 +12,7 @@ import numpy as np
 import json
 import re
 import shutil
+import sys
 
 
 def main() -> None:

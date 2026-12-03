@@ -4,7 +4,9 @@ import typing
 
 from ngen.cal import hookimpl
 from hypy.nexus import Nexus
+import numpy as np
 import pandas as pd
+from pathlib import Path
 
 if typing.TYPE_CHECKING:
     from datetime import datetime

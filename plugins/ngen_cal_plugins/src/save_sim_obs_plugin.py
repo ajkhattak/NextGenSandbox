@@ -15,6 +15,7 @@ _workdir: Path | None = None
 if typing.TYPE_CHECKING:
     from datetime import datetime
     from ngen.cal.meta import JobMeta
+    from ngen.cal.model import ModelExec
 
 class SaveData:
     def __init__(self) -> None:

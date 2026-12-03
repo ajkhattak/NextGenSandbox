@@ -35,6 +35,18 @@ python -m pytest extern/ngen-cal/python/ngen_cal/tests
 The standard Sandbox build installs the `test` dependency extra, including
 `pytest` and `pytest-mock`.
 
+## Check For Runtime Errors
+
+Lint the code for errors that break it when it runs, such as undefined names
+or missing imports:
+
+```bash
+pixi exec ruff check .
+```
+
+The checked rules are listed in `ruff.toml`. GitHub Actions runs the same check,
+plus the ngen-cal plugin tests, on every pull request.
+
 ## Preview Documentation Locally
 
 Documentation contributors can preview the published site without changing the

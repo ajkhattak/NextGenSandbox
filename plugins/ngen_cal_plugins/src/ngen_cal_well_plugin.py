@@ -13,6 +13,7 @@ from hydrotools.metrics.metrics import kling_gupta_efficiency
 
 if typing.TYPE_CHECKING:
     from datetime import datetime
+    from ngen.cal.meta import JobMeta
     from ngen.cal.model import ModelExec
 
 ds_sim_test = pd.Series

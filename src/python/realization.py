@@ -17,7 +17,6 @@ import glob
 import json
 import argparse
 import shutil
-import json
 from pathlib import Path
 
 from src.python.model_instances import build_model_instances
@@ -755,8 +754,7 @@ class RealizationGenerator:
                     "soil_storage_input": "SOIL_STORAGE",
                     "catchment_area_input": "sloth_catchment_area",
                     "deep_gw_to_channel_flux_input": "DEEP_GW_TO_CHANNEL_FLUX",
-                    "soil_to_gw_flux_input": "SOIL_TO_GW_FLUX",
-                    "giuh_runoff_input": "GIUH_RUNOFF"
+                    "soil_to_gw_flux_input": "SOIL_TO_GW_FLUX"
                 }
             }
         }

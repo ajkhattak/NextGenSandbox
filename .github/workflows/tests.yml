@@ -52,8 +52,18 @@ jobs:
           python -m pip install "extern/ngen-cal/python/ngen_cal[netcdf,pso]"
           python -m pip install -e plugins/ngen_cal_plugins
 
+      - name: Lint for runtime errors
+        run: |
+          python -m pip install "ruff==0.17.6"
+          ruff check .
+
       - name: Run Python unit tests
         run: python -m unittest discover -s test -p "test_*.py"
+        env:
+          MPLCONFIGDIR: ${{ runner.temp }}/matplotlib
+
+      - name: Run ngen-cal plugin tests
+        run: python -m pytest plugins/ngen_cal_plugins/tests
         env:
           MPLCONFIGDIR: ${{ runner.temp }}/matplotlib
 
@@ -67,3 +77,4 @@ jobs:
           bash -n scripts/bootstrap/build_venv_subset.sh
           bash -n scripts/bootstrap/build_models.sh
           bash -n src/python/launcher/submit_launcher.sh
+
