@@ -129,7 +129,152 @@ binary and avoid that source compilation. Update the repository and rerun:
 An existing subset environment is updated in place when `RANN` is missing; it
 does not need to be deleted and rebuilt.
 
+## pixi Not Found
+
+Symptoms:
+
+```text
+[WARN] pixi not found; environments would be built without lock files
+```
+
+or `./bootstrap.sh --sandbox` prints `pixi was not found` and continues with
+the unlocked fallback build.
+
+Install pixi with either command. Neither needs administrator rights:
+
+```bash
+curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash
+```
+
+```bash
+wget -qO- https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash
+```
+
+NextGenSandbox looks for pixi on `PATH`, then in `$PIXI_BIN_DIR`,
+`$PIXI_HOME/bin`, and `~/.pixi/bin`. If pixi was installed somewhere else, set
+`PIXI_HOME` to that location in `sandbox_profile.sh`, source the profile, and
+rerun `./bootstrap.sh --check`. It should report `[OK] pixi: ...`.
+
+## pixi Cannot Download Packages
+
+Symptoms: pixi errors that mention a failed connection, a timeout, or a host
+such as `conda.anaconda.org`, `pypi.org`, `files.pythonhosted.org`, or
+`github.com`.
+
+- Run the build on a node with internet access, usually a login node. Compute
+  nodes only run the built environments and need no internet access.
+- If your site uses a web proxy, export it before installing and building:
+
+    ```bash
+    export HTTPS_PROXY="http://proxy.example.org:3128"
+    export HTTP_PROXY="$HTTPS_PROXY"
+    ./bootstrap.sh --sandbox
+    ```
+
+- If your site inspects HTTPS traffic with its own certificate, ask your system
+  administrators how command-line tools should trust it.
+
+Rerunning `./bootstrap.sh --sandbox` after a failure is safe: packages already
+downloaded are reused from `$SANDBOX_BUILD_DIR/pixi_cache`.
+
+## Lock File Not Up To Date
+
+Symptom from `./bootstrap.sh --sandbox` or `--subset`:
+
+```text
+Error:   × lock file not up-to-date with the workspace
+```
+
+`pixi.toml` was changed without updating `pixi.lock`, for example by an edit or
+a merge that included only one of the two files. The build stops instead of
+installing unlocked package versions.
+
+- If you did not mean to change dependencies, restore the committed manifest:
+
+    ```bash
+    git checkout -- pixi.toml
+    ```
+
+- If you did, update the lock, rebuild, and commit both files:
+
+    ```bash
+    pixi lock
+    ./bootstrap.sh --sandbox
+    git add pixi.toml pixi.lock
+    ```
+
+Never edit `pixi.lock` by hand. If it conflicts during a merge, take either
+version and run `pixi lock` again.
+
+## Platform Not Supported By pixi.lock
+
+`pixi.lock` covers Linux x86-64 and Apple Silicon Macs running macOS 14 or
+later. On another platform (an Intel Mac, Linux on ARM such as AWS Graviton, or
+an older macOS), pixi reports that the platform is not supported, or tries to
+compile geospatial packages from source and fails while looking for
+`gdal-config`.
+
+Use the fallback build, which needs a system Python 3.11 or newer:
+
+```bash
+SANDBOX_ENV_TOOL=legacy ./bootstrap.sh --sandbox
+```
+
+To support the platform permanently, add it to `platforms` in `pixi.toml`, run
+`pixi lock`, and commit both files.
+
+## A Previous Environment Was Moved Aside
+
+Message from the first pixi build:
+
+```text
+Moved the previous environment to: .../venv/sandbox.pre-pixi.<timestamp>
+```
+
+This is expected when upgrading from a conda- or venv-based installation. The
+old environment is kept in case you need it. Packages built into it are not
+carried over, so rebuild them in the new environment:
+
+```bash
+source ./sandbox_profile.sh
+./bootstrap.sh --ngen --models --troute
+```
+
+Once the smoke test passes, delete the old copies:
+
+```bash
+rm -rf "$SANDBOX_BUILD_DIR"/venv/*.pre-pixi.* "$SANDBOX_BUILD_DIR"/rvenv/*.pre-pixi.*
+```
+
+## Subset R Packages Fail After The Environment Installs
+
+If `./bootstrap.sh --subset` installs the locked environment but then reports
+that its remaining R packages could not be installed, the R step could not
+reach one of its download sites: `cloud.r-project.org` (whitebox), `github.com`
+(hfsubsetR, zonal), or `whiteboxgeo.com` (WhiteboxTools). Fix the network issue,
+then rerun `./bootstrap.sh --subset`. The locked environment is reused, and only
+the missing R packages are installed.
+
+## pixi Disk Usage
+
+pixi keeps a shared package cache in `$SANDBOX_BUILD_DIR/pixi_cache` and the
+environments in `$SANDBOX_BUILD_DIR/pixi_envs`. The Sandbox environment alone is
+about 6 GB, mostly PyTorch for the LSTM and dHBV2 models. Keep
+`SANDBOX_BUILD_DIR` on project or scratch storage on HPC systems. To reclaim
+space from old downloads, source the profile (which points pixi at that cache)
+and run:
+
+```bash
+source ./sandbox_profile.sh
+pixi clean cache
+```
+
+Do not delete `pixi_envs` while jobs are running: the environment paths point
+into it.
+
 ## Subset Build Cannot Find Conda Or Hits Home Quota
+
+This section applies only to the fallback build without pixi.
 
 Symptoms from `./bootstrap.sh --subset`:
 

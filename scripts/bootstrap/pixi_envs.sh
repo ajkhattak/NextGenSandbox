@@ -12,7 +12,11 @@
 # Set SANDBOX_ENV_TOOL=legacy to build unlocked environments with conda/pip.
 
 # Print the pixi executable, or fail when pixi is unavailable or disabled.
+# Looks on PATH, then in the installer's locations: $PIXI_BIN_DIR,
+# $PIXI_HOME/bin, and ~/.pixi/bin (pixi need not be on PATH).
 find_pixi() {
+    local candidate
+
     if [ "${SANDBOX_ENV_TOOL:-auto}" = "legacy" ]; then
         return 1
     fi
@@ -22,19 +26,29 @@ find_pixi() {
         return 0
     fi
 
-    if [ -x "$HOME/.pixi/bin/pixi" ]; then
-        printf "%s\n" "$HOME/.pixi/bin/pixi"
-        return 0
-    fi
+    for candidate in \
+        "${PIXI_BIN_DIR:+$PIXI_BIN_DIR/pixi}" \
+        "${PIXI_HOME:+$PIXI_HOME/bin/pixi}" \
+        "${HOME:+$HOME/.pixi/bin/pixi}"; do
+        if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+            printf "%s\n" "$candidate"
+            return 0
+        fi
+    done
 
     return 1
 }
 
 print_pixi_install_hint() {
     echo "pixi was not found. NextGenSandbox builds locked environments with pixi."
-    echo "Install it (no administrator rights needed), then rerun this step:"
-    echo "  curl -fsSL https://pixi.sh/install.sh | bash"
-    echo "See https://pixi.sh for other installation methods."
+    echo "Install it without administrator rights, using either command:"
+    echo "  curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
+    echo "  wget -qO- https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
+    echo "PIXI_NO_PATH_UPDATE=1 leaves your shell startup files unchanged."
+    echo "To install somewhere other than ~/.pixi (for example, outside a small"
+    echo "home quota), add PIXI_HOME=/path/to/pixi before bash in that command,"
+    echo "and set the same PIXI_HOME in sandbox_profile.sh."
+    echo "Then source the profile and rerun this step. See docs/install.md."
 }
 
 # Point an environment path at a pixi prefix. A previous environment found at

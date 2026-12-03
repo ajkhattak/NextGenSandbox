@@ -163,8 +163,14 @@ build_sandbox_with_pixi()
     # The Sandbox environment installs packages from these submodules.
     git -C "$SANDBOX_DIR" submodule update --init --recursive || return 1
 
-    install_pixi_environment "$pixi_bin" sandbox "$SANDBOX_ENV" || return 1
-    install_pixi_environment "$pixi_bin" forcing "$FORCING_ENV" || return 1
+    if ! install_pixi_environment "$pixi_bin" sandbox "$SANDBOX_ENV" \
+        || ! install_pixi_environment "$pixi_bin" forcing "$FORCING_ENV"; then
+        echo "" >&2
+        echo "A locked environment could not be installed. Check the pixi messages above," >&2
+        echo "and see the pixi sections of docs/diagnostics.md (network access, proxies," >&2
+        echo "an out-of-date pixi.lock, or an unsupported platform)." >&2
+        return 1
+    fi
 
     summarize_sandbox_build
 }

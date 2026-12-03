@@ -56,7 +56,7 @@ fi
 # module load udunits/2.2.28
 # module load cmake/3.20.0
 # module load netcdf-fortran/<version-built-with-gcc>
-# module load conda/2026.03
+# module load conda/2026.03   # only for the fallback build without pixi
 #
 # export SANDBOX_BUILD_DIR="$SANDBOX_REPO/build/gcc"
 # export SANDBOX_BUILD_JOBS=2
@@ -108,6 +108,21 @@ fi
 # export F90="$FC"
 # export F77="$FC"
 
+# pixi builds the locked Python and R environments. If pixi was installed
+# outside ~/.pixi, set PIXI_HOME (or PIXI_BIN_DIR) to the same location used
+# when installing it. pixi is added to PATH for this shell only.
+# export PIXI_HOME="/path/to/pixi"
+if ! command -v pixi >/dev/null 2>&1; then
+    for SANDBOX_PIXI_BIN in "${PIXI_BIN_DIR:-}" "${PIXI_HOME:+$PIXI_HOME/bin}" \
+        "${HOME:+$HOME/.pixi/bin}"; do
+        if [ -n "$SANDBOX_PIXI_BIN" ] && [ -x "$SANDBOX_PIXI_BIN/pixi" ]; then
+            export PATH="$SANDBOX_PIXI_BIN:$PATH"
+            break
+        fi
+    done
+    unset SANDBOX_PIXI_BIN
+fi
+
 export SANDBOX_REPO
 export SANDBOX_PROFILE
 export SANDBOX_BUILD_DIR="${SANDBOX_BUILD_DIR:-$SANDBOX_REPO/build}"
@@ -117,6 +132,9 @@ export SANDBOX_CONDARC="$SANDBOX_BUILD_DIR/condarc"
 # Load repository paths for this shell/job only. Shell startup files are never
 # modified.
 source "$SANDBOX_REPO/scripts/bootstrap/sandbox_env.sh"
+
+# Keep pixi's package cache on build storage, for builds and manual pixi commands.
+export PIXI_CACHE_DIR="${PIXI_CACHE_DIR:-$SANDBOX_BUILD_DIR/pixi_cache}"
 
 # Show the active Conda environment in the shell prompt by default. Set
 # CONDA_CHANGEPS1=false before sourcing this profile to keep the prompt unchanged.

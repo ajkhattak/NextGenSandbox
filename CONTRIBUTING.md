@@ -30,3 +30,23 @@ unit tests that validate implemented features and the presence or lack of defect
 Additionally, the code should follow any stylistic and architectural guidelines
 prescribed by the project. In the absence of such guidelines, mimic the styles
 and patterns in the existing code-base.
+
+
+## Changing dependencies
+
+Python and R dependencies are defined in `pixi.toml` and locked in `pixi.lock`.
+To add, remove, or change one:
+
+1. Edit the matching feature in `pixi.toml` (`sandbox`, `forcing`, or
+   `subset`), or run, for example, `pixi add --pypi --feature sandbox <package>`.
+2. Run `pixi lock`.
+3. Rebuild with `./bootstrap.sh --sandbox` (or `--subset`) and run the tests and
+   smoke test.
+4. Commit `pixi.toml` and `pixi.lock` together.
+
+Do not edit `pixi.lock` by hand. If it conflicts during a merge, take either
+version and run `pixi lock` again. `pixi update` upgrades every package within
+the limits in `pixi.toml`; use it deliberately, because it can change results.
+
+Model and ngen source commits are pinned in `scripts/bootstrap/build_models.sh`.
+See "Pinned source versions" in `docs/install.md`.

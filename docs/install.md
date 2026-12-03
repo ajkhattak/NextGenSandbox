@@ -18,8 +18,9 @@ macOS. It uses a Unix-like shell and requires:
 
 - Git
 - Bash
-- [pixi](https://pixi.sh), which installs the locked Python and R
-  environments (no administrator rights needed)
+- `curl` or `wget`, to install [pixi](https://pixi.sh). pixi installs the
+  locked Python and R environments without administrator rights, so the
+  system does not need Python or conda.
 - internet access while downloading packages and source repositories
 - a C, C++, and Fortran build toolchain
 - CMake, MPI, and NetCDF development libraries for building ngen and its models
@@ -46,7 +47,7 @@ Intel compiler.
 ## Quick Path
 
 Run these commands from Bash or zsh. HPC users should first identify a matched
-compiler, MPI, NetCDF, CMake, Python, and conda module stack for their site.
+compiler, MPI, NetCDF, and CMake module stack for their site.
 
 ### 1. Clone and load the environment profile
 
@@ -73,11 +74,21 @@ are expected because they have not been built yet.
 
 ### 2. Build and activate the Python environment
 
-Install pixi once if it is not already available:
+Install pixi once per machine if it is not already available. Use either
+command; neither needs administrator rights:
 
 ```bash
-curl -fsSL https://pixi.sh/install.sh | bash
+curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash
 ```
+
+```bash
+wget -qO- https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash
+```
+
+This installs a single `pixi` program in `~/.pixi/bin`. `PIXI_NO_PATH_UPDATE=1`
+stops the installer from editing your shell startup files; NextGenSandbox finds
+pixi there without it. To install elsewhere, or for other details, see
+[Install pixi](#install-pixi).
 
 Then build the environments and load them:
 
@@ -177,7 +188,8 @@ cp configs/sandbox_profile.sh sandbox_profile.sh
 The root-level copy is ignored by Git and becomes the installation-specific
 configuration. Local users can keep its defaults. HPC users should edit it to:
 
-- load a consistent compiler, MPI, NetCDF, CMake, and conda module stack;
+- load a consistent compiler, MPI, NetCDF, and CMake module stack (a conda
+  module is needed only for the fallback build without pixi);
 - set compiler-specific build storage through `SANDBOX_BUILD_DIR`;
 - set `SANDBOX_BUILD_JOBS` to the desired build parallelism, normally `2`;
 - set `NETCDF_ROOT` or other site-specific library paths when they cannot be
@@ -239,6 +251,61 @@ The profile must be sourced once in each new terminal. It does not edit
 
 ### Step 3: Build the Python environments
 
+#### Install pixi
+
+pixi installs the Python and R environments exactly as recorded in
+`pixi.lock`. It brings its own Python, so the system needs neither Python nor
+conda. Install it once per machine with either command:
+
+```bash
+curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash
+```
+
+```bash
+wget -qO- https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash
+```
+
+Notes:
+
+- **No administrator rights.** The installer writes one program,
+  `~/.pixi/bin/pixi`.
+- **Shell startup files stay unchanged.** Without `PIXI_NO_PATH_UPDATE=1`, the
+  installer adds `~/.pixi/bin` to `PATH` in `~/.bashrc` or `~/.zshrc`.
+  NextGenSandbox does not need that: the build finds pixi in `~/.pixi/bin`, and
+  sourcing `sandbox_profile.sh` adds it to `PATH` for that shell.
+- **Installing outside your home directory.** On HPC systems with a small home
+  quota, choose another location with `PIXI_HOME`:
+
+    ```bash
+    curl -fsSL https://pixi.sh/install.sh | PIXI_HOME=/project/$USER/pixi PIXI_NO_PATH_UPDATE=1 bash
+    ```
+
+    Then set the same location in `sandbox_profile.sh` and source it again:
+
+    ```bash
+    export PIXI_HOME="/project/$USER/pixi"
+    ```
+
+- **Network access.** The installer downloads pixi from `pixi.sh` and
+  `github.com`. Building the environments downloads packages from
+  `conda.anaconda.org`, `pypi.org`, `files.pythonhosted.org`, and `github.com`.
+  Run the build on a login node with internet access. If your site uses a web
+  proxy, export `HTTPS_PROXY` (and `HTTP_PROXY`) before installing and
+  building. Compute nodes do not need pixi or internet access.
+- **Supported platforms.** `pixi.lock` covers Linux x86-64 and Apple Silicon
+  Macs running macOS 14 or later. On other platforms, use the fallback build
+  described below.
+
+Confirm the installation:
+
+```bash
+~/.pixi/bin/pixi --version     # or $PIXI_HOME/bin/pixi --version
+```
+
+`./bootstrap.sh --check` also reports where it found pixi.
+
+#### Build the environments
+
 ```bash
 ./bootstrap.sh --sandbox
 source ./sandbox_profile.sh
@@ -260,8 +327,21 @@ the new environment works.
 The first command creates the environments. Sourcing the profile again
 activates the Sandbox environment; conda is not needed.
 
+**Upgrading an existing installation.** The first pixi build replaces the
+previous environments, so packages built into them must be rebuilt. After
+`./bootstrap.sh --sandbox` and `source ./sandbox_profile.sh`, run:
+
+```bash
+./bootstrap.sh --ngen --models --troute
+```
+
+Then delete the moved-aside environments (`$SANDBOX_BUILD_DIR/venv/*.pre-pixi.*`)
+once the smoke test passes.
+
 Without pixi, or with `SANDBOX_ENV_TOOL=legacy`, the build falls back to the
-previous conda/pip method. Those environments are not locked.
+previous conda/pip method. That fallback needs a system Python 3.11 or newer,
+and conda for `--subset`. Its environments are not locked, so package versions
+can differ between installations.
 
 Verify the active command:
 
@@ -290,7 +370,11 @@ Run:
 
 With pixi, this installs the locked `subset` environment from `pixi.lock`,
 links it to `$SANDBOX_BUILD_DIR/rvenv/venv_subset`, and then installs the
-pinned GitHub R packages and WhiteboxTools into it.
+remaining R pieces into it: `whitebox` from CRAN (`cloud.r-project.org`), the
+pinned `hfsubsetR` and `zonal` packages from `github.com`, and the
+WhiteboxTools program from `whiteboxgeo.com`. If that last step fails, fix the
+network issue and rerun `./bootstrap.sh --subset`; the locked environment is
+reused.
 
 Without pixi, the build uses conda instead. If conda is provided through an
 environment module, configure that module in `sandbox_profile.sh` first. Its

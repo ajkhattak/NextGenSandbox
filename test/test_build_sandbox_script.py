@@ -136,7 +136,7 @@ class TestBuildSandboxScript(unittest.TestCase):
         )
         self.assertIn('CONDA_AVAILABLE=ON', self.script)
         self.assertIn(
-            'status_ok "conda: $CONDA_EXE (from CONDA_EXE)"',
+            'status_ok "conda (fallback build): $CONDA_EXE (from CONDA_EXE)"',
             self.bootstrap,
         )
 
@@ -369,7 +369,10 @@ class TestBuildSandboxScript(unittest.TestCase):
 
 
     def test_pixi_manifest_defines_locked_environments(self):
-        import tomllib
+        try:
+            import tomllib
+        except ModuleNotFoundError:  # Python < 3.11; the Sandbox env uses 3.11
+            self.skipTest("tomllib requires Python 3.11 or newer")
 
         manifest = tomllib.loads((self.repo_root / "pixi.toml").read_text())
         environments = manifest["environments"]
@@ -456,6 +459,117 @@ class TestBuildSandboxScript(unittest.TestCase):
         self.assertIn('export CONDA_PREFIX="$SANDBOX_ENV"', self.profile)
         self.assertIn(
             'EXPECTED_ENV=$(realpath "$SANDBOX_ENV"', self.model_script
+        )
+
+
+    def _bin_dir_without_python(self, root):
+        """A PATH directory with the usual system tools but no Python, conda, or pixi."""
+        bin_dir = root / "system-bin"
+        bin_dir.mkdir()
+        excluded = ("python", "pydoc", "pip", "conda", "mamba", "pixi")
+        for source_dir in ("/usr/local/bin", "/usr/bin", "/bin"):
+            source = Path(source_dir)
+            if not source.is_dir():
+                continue
+            for tool in source.iterdir():
+                if tool.name.startswith(excluded) or (bin_dir / tool.name).exists():
+                    continue
+                (bin_dir / tool.name).symlink_to(tool)
+        return bin_dir
+
+    def _fake_pixi(self, directory):
+        directory.mkdir(parents=True)
+        pixi = directory / "pixi"
+        pixi.write_text("#!/bin/sh\necho 'pixi 0.85.0'\n")
+        pixi.chmod(0o755)
+        return pixi
+
+    def test_find_pixi_checks_installer_locations(self):
+        helpers = self.repo_root / "scripts" / "bootstrap" / "pixi_envs.sh"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bin_dir = self._bin_dir_without_python(root)
+            home_pixi = self._fake_pixi(root / "home" / ".pixi" / "bin")
+            custom_pixi = self._fake_pixi(root / "custom" / "bin")
+            bin_dir_pixi = self._fake_pixi(root / "bindir")
+
+            def find_pixi(**extra):
+                env = {"PATH": str(bin_dir), "HOME": str(root / "home"), **extra}
+                return subprocess.run(
+                    ["bash", "-c", 'source "$1" && find_pixi', "_", str(helpers)],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                )
+
+            self.assertEqual(find_pixi().stdout.strip(), str(home_pixi))
+            self.assertEqual(
+                find_pixi(PIXI_HOME=str(root / "custom")).stdout.strip(),
+                str(custom_pixi),
+            )
+            self.assertEqual(
+                find_pixi(
+                    PIXI_HOME=str(root / "custom"), PIXI_BIN_DIR=str(root / "bindir")
+                ).stdout.strip(),
+                str(bin_dir_pixi),
+            )
+            self.assertNotEqual(find_pixi(SANDBOX_ENV_TOOL="legacy").returncode, 0)
+
+    def test_install_hint_offers_curl_and_wget_without_editing_startup_files(self):
+        helpers = (
+            self.repo_root / "scripts" / "bootstrap" / "pixi_envs.sh"
+        ).read_text()
+        self.assertIn(
+            "curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash",
+            helpers,
+        )
+        self.assertIn(
+            "wget -qO- https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash",
+            helpers,
+        )
+
+    def test_check_does_not_require_system_python_when_pixi_is_available(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bin_dir = self._bin_dir_without_python(root)
+            self._fake_pixi(root / "pixi-home" / "bin")
+
+            def check(**extra):
+                env = {
+                    "PATH": str(bin_dir),
+                    "HOME": str(root / "home"),
+                    "TERM": "dumb",
+                    **extra,
+                }
+                return subprocess.run(
+                    [str(self.repo_root / "bootstrap.sh"), "--check"],
+                    cwd=self.repo_root,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                ).stdout
+
+            output = check(PIXI_HOME=str(root / "pixi-home"))
+            self.assertIn("[OK]      pixi: ", output)
+            self.assertIn("System Python and conda are not required", output)
+            self.assertNotIn("Python >= 3.11 not found", output)
+            self.assertNotIn("Install Python >= 3.11", output)
+
+            output = check()
+            self.assertIn("pixi not found", output)
+            self.assertIn("Install pixi for locked environments", output)
+            self.assertIn("only the fallback build needs it", output)
+            self.assertNotIn("Install Python >= 3.11", output)
+
+            output = check(SANDBOX_ENV_TOOL="legacy")
+            self.assertIn("Install Python >= 3.11", output)
+
+    def test_profile_adds_pixi_to_path_and_caches_on_build_storage(self):
+        self.assertIn('"${PIXI_HOME:+$PIXI_HOME/bin}"', self.profile)
+        self.assertIn(
+            'export PIXI_CACHE_DIR="${PIXI_CACHE_DIR:-$SANDBOX_BUILD_DIR/pixi_cache}"',
+            self.profile,
         )
 
 

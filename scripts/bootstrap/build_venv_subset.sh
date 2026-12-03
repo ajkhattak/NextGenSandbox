@@ -68,10 +68,29 @@ if [ "$(uname -s)" = "Linux" ] && PIXI_BIN="$(find_pixi)"; then
   echo "Building the locked subset environment with pixi: $PIXI_BIN"
   SUBSET_ENV="${SANDBOX_BUILD_DIR}/rvenv/venv_subset"
   require_inactive_legacy_environment "$SUBSET_ENV"
-  install_pixi_environment "$PIXI_BIN" subset "$SUBSET_ENV"
+  if ! install_pixi_environment "$PIXI_BIN" subset "$SUBSET_ENV"; then
+    cat >&2 <<'EOF'
+
+The locked subset environment could not be installed. Check the pixi messages
+above, and see "pixi Cannot Download Packages" in docs/diagnostics.md.
+EOF
+    exit 1
+  fi
   # pixi run activates the environment, including its R compiler settings.
-  "$PIXI_BIN" run --manifest-path "${SANDBOX_DIR}/pixi.toml" --frozen -e subset \
-    Rscript "${SANDBOX_DIR}/src/R/install_load_libs.R" --install
+  if ! "$PIXI_BIN" run --manifest-path "${SANDBOX_DIR}/pixi.toml" --frozen -e subset \
+    Rscript "${SANDBOX_DIR}/src/R/install_load_libs.R" --install; then
+    cat >&2 <<'EOF'
+
+The subset environment is installed, but its remaining R packages could not be
+installed. This step downloads whitebox from CRAN, hfsubsetR and zonal from
+GitHub, and the WhiteboxTools program, so it needs network access to
+cloud.r-project.org, github.com and whiteboxgeo.com. Fix the error above,
+then rerun:
+  ./bootstrap.sh --subset
+The locked environment is reused; only the missing R packages are installed.
+EOF
+    exit 1
+  fi
   echo "Environment setup complete."
   exit 0
 fi

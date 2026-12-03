@@ -27,6 +27,9 @@ fi
 
 RECOMMENDED_NEXT_STEPS=()
 
+# Shared pixi discovery (find_pixi) used by --check and the build scripts.
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/scripts/bootstrap/pixi_envs.sh"
+
 usage() {
     cat <<'EOF'
 Usage:
@@ -231,10 +234,13 @@ check_python_version() {
     done
 
     if [ -n "$py_cmd" ]; then
-        status_ok "Python >= 3.11: $($py_cmd -c 'import sys; print(sys.executable, sys.version.split()[0])')"
-    else
-        status_fail "Python >= 3.11 not found in PATH"
+        status_ok "Python >= 3.11 (fallback build): $($py_cmd -c 'import sys; print(sys.executable, sys.version.split()[0])')"
+    elif [ "${SANDBOX_ENV_TOOL:-auto}" = "legacy" ]; then
+        status_fail "Python >= 3.11 not found in PATH; SANDBOX_ENV_TOOL=legacy requires it"
         add_recommendation "Install Python >= 3.11, then rerun: ./bootstrap.sh --check"
+    else
+        status_fail "Python >= 3.11 not found in PATH; only the fallback build needs it"
+        echo "           Installing pixi avoids this: pixi provides Python."
     fi
 }
 
@@ -482,32 +488,41 @@ run_check() {
 
     echo "System Tools"
     check_command git "git"
-    check_python_version
-    if command -v pixi >/dev/null 2>&1; then
-        status_ok "pixi: $(command -v pixi)"
-    elif [ -x "$HOME/.pixi/bin/pixi" ]; then
-        status_ok "pixi: $HOME/.pixi/bin/pixi"
+    local pixi_bin=""
+    if pixi_bin="$(find_pixi)"; then
+        status_ok "pixi: $pixi_bin ($("$pixi_bin" --version 2>/dev/null || echo "version unknown"))"
+        status_ok "System Python and conda are not required; pixi provides the environments"
     else
-        status_warn "pixi not found; environments will be built without lock files"
-        echo "           Install pixi: curl -fsSL https://pixi.sh/install.sh | bash"
-        add_recommendation "Install pixi for locked environments: curl -fsSL https://pixi.sh/install.sh | bash"
-    fi
-    if command -v conda >/dev/null 2>&1; then
-        status_ok "conda: $(command -v conda)"
-    elif [ -n "${CONDA_EXE:-}" ] && [ -x "$CONDA_EXE" ]; then
-        status_ok "conda: $CONDA_EXE (from CONDA_EXE)"
-    else
-        status_warn "conda not found; Python venv fallback can build the sandbox env, but --subset requires conda"
-    fi
-    if command -v mamba >/dev/null 2>&1; then
-        status_ok "mamba: $(command -v mamba)"
-    else
-        status_warn "mamba not found; conda will be used where possible"
+        if [ "${SANDBOX_ENV_TOOL:-auto}" = "legacy" ]; then
+            status_warn "SANDBOX_ENV_TOOL=legacy: environments are built with conda/pip, without lock files"
+        else
+            status_warn "pixi not found; environments would be built without lock files"
+            echo "           Install pixi without administrator rights (either command):"
+            echo "             curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
+            echo "             wget -qO- https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
+            echo "           If pixi is installed elsewhere, set PIXI_HOME in sandbox_profile.sh."
+            add_recommendation "Install pixi for locked environments (docs/install.md): curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
+        fi
+
+        # The fallback build needs a system Python, and conda for --subset.
+        check_python_version
+        if command -v conda >/dev/null 2>&1; then
+            status_ok "conda (fallback build): $(command -v conda)"
+        elif [ -n "${CONDA_EXE:-}" ] && [ -x "$CONDA_EXE" ]; then
+            status_ok "conda (fallback build): $CONDA_EXE (from CONDA_EXE)"
+        else
+            status_warn "conda not found; the fallback --subset build requires it"
+        fi
+        if command -v mamba >/dev/null 2>&1; then
+            status_ok "mamba (fallback build): $(command -v mamba)"
+        else
+            status_warn "mamba not found; the fallback build uses conda where possible"
+        fi
     fi
     if command -v Rscript >/dev/null 2>&1; then
         status_ok "Rscript: $(command -v Rscript)"
     else
-        status_warn "Rscript not found in PATH; this is OK if using the subset conda env"
+        status_warn "Rscript not found in PATH; this is OK on Linux, where --subset builds its own R environment"
     fi
     echo ""
 
@@ -680,7 +695,7 @@ run_check() {
     if [ -x "$subset_env/bin/Rscript" ]; then
         status_ok "Subset Rscript: $subset_env/bin/Rscript"
     elif command -v Rscript >/dev/null 2>&1; then
-        status_warn "Subset conda R env not found: $subset_env"
+        status_warn "Subset R env not found: $subset_env"
         echo "           System Rscript is available and will be checked below."
         if [ "$os_name" = "Darwin" ]; then
             echo "           On macOS, prefer installing subset R packages with:"
