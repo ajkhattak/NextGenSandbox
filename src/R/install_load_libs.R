@@ -21,6 +21,23 @@ if (!mode %in% c("install", "check")) {
 }
 
 os_type <- Sys.info()[["sysname"]]
+
+# How to install missing subset dependencies on this platform. macOS uses the
+# system R; ./bootstrap.sh --subset builds a managed R environment on Linux.
+install_hint <- if (os_type == "Darwin") {
+  paste0(
+    "Install subset dependencies into your system R before running sandbox --subset:\n",
+    "  Rscript \"$SANDBOX_DIR/src/R/install_load_libs.R\" --install\n",
+    "or, in RStudio, open src/R/install_load_libs.R and click Source."
+  )
+} else {
+  paste0(
+    "Install subset dependencies before running sandbox --subset:\n",
+    "  ./bootstrap.sh --subset\n",
+    "or run/source src/R/install_load_libs.R --install in your R environment."
+  )
+}
+
 message("Checking R package dependencies for NextGenSandbox subset workflow...")
 message("Dependency mode: ", mode)
 message("R version: ", R.version.string)
@@ -134,9 +151,8 @@ if (mode == "install") {
     stop(
       "Missing required R package(s): ",
       paste(missing_cran, collapse = ", "),
-      "\nInstall subset dependencies before running sandbox --subset:\n",
-      "  ./bootstrap.sh --subset\n",
-      "or run/source src/R/install_load_libs.R --install in your R environment."
+      "\n",
+      install_hint
     )
   }
 }
@@ -154,9 +170,7 @@ if (mode == "install") {
   if (!requireNamespace("remotes", quietly = TRUE)) {
     stop(
       "Missing required CRAN package: remotes\n",
-      "Install subset dependencies before running sandbox --subset:\n",
-      "  ./bootstrap.sh --subset\n",
-      "or run/source src/R/install_load_libs.R --install in your R environment."
+      install_hint
     )
   } else {
     message("Found CRAN package: remotes")
@@ -178,8 +192,7 @@ for (repo in names(github_packages)) {
       } else {
         warning(
           "GitHub package ", pkg, " is installed at ", installed_sha,
-          " but NextGenSandbox pins ", ref, ". Run ./bootstrap.sh --subset ",
-          "or src/R/install_load_libs.R --install to update it.",
+          " but NextGenSandbox pins ", ref, ".\n", install_hint,
           call. = FALSE
         )
       }
@@ -196,9 +209,8 @@ for (repo in names(github_packages)) {
         pkg,
         " (",
         repo,
-        ")\nInstall subset dependencies before running sandbox --subset:\n",
-        "  ./bootstrap.sh --subset\n",
-        "or run/source src/R/install_load_libs.R --install in your R environment."
+        ")\n",
+        install_hint
       )
     }
   } else {
@@ -216,9 +228,8 @@ if (any(missing_github)) {
   stop(
     "Missing required GitHub package(s): ",
     paste(names(missing_github)[missing_github], collapse = ", "),
-    "\nInstall subset dependencies before running sandbox --subset:\n",
-    "  ./bootstrap.sh --subset\n",
-    "or run/source src/R/install_load_libs.R --install in your R environment."
+    "\n",
+    install_hint
   )
 }
 
@@ -261,9 +272,8 @@ if (os_type == "Linux") {
       stop(
         "WhiteboxTools executable not found: ",
         wbt_expected,
-        "\nInstall subset dependencies before running sandbox --subset:\n",
-        "  ./bootstrap.sh --subset\n",
-        "or run/source src/R/install_load_libs.R --install in your R environment."
+        "\n",
+        install_hint
       )
     }
 
@@ -289,9 +299,7 @@ if (os_type == "Linux") {
     if (mode == "check") {
       stop(
         "WhiteboxTools executable not found for the whitebox R package.\n",
-        "Install subset dependencies before running sandbox --subset:\n",
-        "  ./bootstrap.sh --subset\n",
-        "or run/source src/R/install_load_libs.R --install in your R environment."
+        install_hint
       )
     }
     whitebox::install_whitebox()

@@ -385,26 +385,59 @@ package-extraction errors, see the
 
 #### macOS
 
-Install R from a trusted distribution. RStudio is optional. Some source
-packages may also require the Xcode Command Line Tools and a compatible Fortran
-compiler.
+`./bootstrap.sh --subset` is not supported on macOS; it stops and prints these
+steps. On macOS, subsetting uses your own R installation.
 
-Install the required R packages using the system R installation:
+1. **Install R**, if it is not already installed. Use either option:
 
-```bash
-Rscript "$SANDBOX_DIR/src/R/install_load_libs.R" --install
-```
+    ```bash
+    brew install --cask r-app
+    ```
 
-Do not use `./bootstrap.sh --subset` on Apple Silicon when its conda package set
-cannot resolve the required R packages.
+    or download the installer from <https://cran.r-project.org/bin/macosx/>.
 
-To install through RStudio instead, open
-`src/R/install_load_libs.R` and click **Source**, or run:
+    Both install CRAN's official R, which downloads ready-made (binary) packages
+    such as `sf`, `terra`, and `arrow`, so nothing needs to be compiled. Avoid
+    the Homebrew formula `brew install r`: it compiles every package from
+    source, which needs GDAL, PROJ, compilers, and a long build.
 
-```r
-Sys.setenv(SANDBOX_R_DEPS_MODE = "install")
-source(file.path(Sys.getenv("SANDBOX_DIR"), "src/R/install_load_libs.R"))
-```
+2. **Install the subsetting packages**, from either Terminal or RStudio.
+
+    Terminal:
+
+    ```bash
+    source ./sandbox_profile.sh
+    Rscript "$SANDBOX_DIR/src/R/install_load_libs.R" --install
+    ```
+
+    RStudio: RStudio uses the R from step 1; it does not include R itself.
+    Open `src/R/install_load_libs.R` and click **Source**, or run this in the
+    Console with the full path to your clone:
+
+    ```r
+    source("~/path/to/NextGenSandbox/src/R/install_load_libs.R")
+    ```
+
+    Use the full path: RStudio opened from the Dock or Finder does not see
+    variables set by `sandbox_profile.sh`, such as `SANDBOX_DIR`.
+
+    The first run downloads the R packages, their dependencies, and the
+    WhiteboxTools program, so it can take several minutes.
+
+3. **Confirm** that the packages are found:
+
+    ```bash
+    ./bootstrap.sh --check
+    ```
+
+`sandbox --subset` runs the `Rscript` on your `PATH`, and `./bootstrap.sh
+--check` reports which one it checked. If you have more than one R installed
+(for example, CRAN's R and Homebrew's formula), make sure RStudio and that
+`Rscript` are the same R; packages installed in one are not visible to the
+other.
+
+If a package fails with a compiler error, install the Xcode Command Line Tools
+(`xcode-select --install`) and repeat step 2.
 
 During a later `sandbox --subset` run, NextGenSandbox checks that the required R
 packages are available. It does not install or compile missing packages while

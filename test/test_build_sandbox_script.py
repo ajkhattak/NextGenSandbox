@@ -573,5 +573,62 @@ class TestBuildSandboxScript(unittest.TestCase):
         )
 
 
+    def _fake_macos_path(self, root):
+        """PATH with a uname that reports macOS (Darwin)."""
+        fake_bin = root / "fake-macos"
+        fake_bin.mkdir()
+        uname = fake_bin / "uname"
+        uname.write_text(
+            '#!/bin/sh\nif [ "$1" = "-s" ]; then echo Darwin; else exec /usr/bin/uname "$@"; fi\n'
+        )
+        uname.chmod(0o755)
+        return f"{fake_bin}:{os.environ['PATH']}"
+
+    def test_subset_stops_on_macos_before_any_step_runs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, PATH=self._fake_macos_path(Path(tmp)))
+
+            result = subprocess.run(
+                [str(self.repo_root / "bootstrap.sh"), "--sandbox", "--subset"],
+                cwd=self.repo_root,
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("./bootstrap.sh --subset is not supported on macOS.", output)
+            self.assertIn('Rscript "$SANDBOX_DIR/src/R/install_load_libs.R" --install', output)
+            self.assertIn("brew install --cask r-app", output)
+            self.assertIn("RStudio:   open src/R/install_load_libs.R and click Source", output)
+            self.assertIn("No steps were run.", output)
+            self.assertNotIn("Building locked environments", output)
+            self.assertNotIn("solving from YAML", output)
+
+            result = subprocess.run(
+                [str(self.repo_root / "scripts" / "bootstrap" / "build_venv_subset.sh")],
+                cwd=self.repo_root,
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("not supported on macOS", result.stderr)
+
+    def test_r_install_hints_point_macos_users_to_system_r(self):
+        r_script = (
+            self.repo_root / "src" / "R" / "install_load_libs.R"
+        ).read_text()
+        self.assertIn('install_hint <- if (os_type == "Darwin")', r_script)
+        self.assertIn("in RStudio, open src/R/install_load_libs.R and click Source", r_script)
+
+        install_doc = (self.repo_root / "docs" / "install.md").read_text()
+        self.assertIn("brew install --cask r-app", install_doc)
+        # RStudio does not inherit SANDBOX_DIR from the shell profile.
+        self.assertNotIn('Sys.getenv("SANDBOX_DIR")', install_doc)
+        self.assertNotIn('"  ./bootstrap.sh --subset\\n",\n      "or run', r_script)
+        self.assertEqual(r_script.count("./bootstrap.sh --subset\\n"), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

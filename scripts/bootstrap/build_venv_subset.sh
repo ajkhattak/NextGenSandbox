@@ -1,6 +1,32 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Subsetting on macOS uses the system R installation; this script builds the
+# managed R environment for Linux only. Stop before doing anything else.
+if [ "$(uname -s)" = "Darwin" ]; then
+  cat >&2 <<'EOF'
+./bootstrap.sh --subset is not supported on macOS.
+
+On macOS, hydrofabric subsetting uses your own R installation. To set it up:
+
+  1. Install R, if it is not already installed (either option):
+       brew install --cask r-app
+       or download R from https://cran.r-project.org/bin/macosx/
+     Both install CRAN's R, which downloads ready-made packages. Avoid
+     `brew install r`: it compiles every package from source.
+  2. Install the subsetting packages (either option):
+       Terminal:  source ./sandbox_profile.sh
+                  Rscript "$SANDBOX_DIR/src/R/install_load_libs.R" --install
+       RStudio:   open src/R/install_load_libs.R and click Source
+  3. Confirm the packages are found:
+       ./bootstrap.sh --check
+
+sandbox --subset then uses the Rscript on your PATH.
+Details: "Step 4" in docs/install.md (macOS section).
+EOF
+  exit 1
+fi
+
 find_conda_exe() {
   if command -v conda >/dev/null 2>&1; then
     command -v conda

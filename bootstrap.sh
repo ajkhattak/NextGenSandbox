@@ -82,6 +82,19 @@ echo "  MODELS   : $BUILD_MODELS"
 echo "  TROUTE   : $BUILD_TROUTE"
 echo "========================================="
 
+# --subset is Linux-only (macOS uses the system R). Stop before any step runs,
+# so a combined request does not fail partway through a long build.
+if [ "$BUILD_SUBSET" = "ON" ] && [ "$(uname -s)" = "Darwin" ]; then
+    echo ""
+    "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/scripts/bootstrap/build_venv_subset.sh" || true
+    if [ "$RUN_CHECK" = "ON" ] || [ "$BUILD_SANDBOX" = "ON" ] || [ "$BUILD_NGEN" = "ON" ] \
+        || [ "$BUILD_MODELS" = "ON" ] || [ "$BUILD_TROUTE" = "ON" ]; then
+        echo "" >&2
+        echo "No steps were run. Rerun the other options without --subset." >&2
+    fi
+    exit 1
+fi
+
 status_ok() {
     printf "  %b%-9s%b %s\n" "$COLOR_GREEN" "[OK]" "$COLOR_RESET" "$1"
 }
@@ -117,7 +130,7 @@ recommendation_priority() {
         *"Install pixi"*) echo 15 ;;
         *"--sandbox"*) echo 20 ;;
         *"conda activate"*|*"bin/activate"*) echo 25 ;;
-        *"--subset"*|*"Install R packages"*) echo 30 ;;
+        *"--subset"*|*"Install R packages"*|*"Install R and"*) echo 30 ;;
         *"Set MPI compiler wrappers"*) echo 35 ;;
         *"--ngen"*) echo 40 ;;
         *"--models"*) echo 50 ;;
@@ -522,7 +535,11 @@ run_check() {
     if command -v Rscript >/dev/null 2>&1; then
         status_ok "Rscript: $(command -v Rscript)"
     else
-        status_warn "Rscript not found in PATH; this is OK on Linux, where --subset builds its own R environment"
+        if [ "$(uname -s)" = "Darwin" ]; then
+            status_warn "Rscript not found in PATH; subsetting on macOS needs the system R"
+        else
+            status_warn "Rscript not found in PATH; this is OK on Linux, where --subset builds its own R environment"
+        fi
     fi
     echo ""
 
@@ -692,28 +709,28 @@ run_check() {
         echo "           Run: ./bootstrap.sh --sandbox"
         add_recommendation "Run: ./bootstrap.sh --sandbox"
     fi
-    if [ -x "$subset_env/bin/Rscript" ]; then
+    if [ "$os_name" = "Darwin" ]; then
+        # macOS subsetting uses the system R; there is no managed environment.
+        if command -v Rscript >/dev/null 2>&1; then
+            status_ok "Subset Rscript (system R on macOS): $(command -v Rscript)"
+        else
+            status_warn "Rscript not found; subsetting on macOS uses the system R"
+            echo "           Install R (brew install --cask r-app, or https://cran.r-project.org/bin/macosx/), then run:"
+            echo "             Rscript \$SANDBOX_DIR/src/R/install_load_libs.R --install"
+            echo "           or, in RStudio, open src/R/install_load_libs.R and click Source."
+            add_recommendation "Install R and the subset R packages: brew install --cask r-app (or https://cran.r-project.org/bin/macosx/), then run: Rscript \$SANDBOX_DIR/src/R/install_load_libs.R --install"
+        fi
+    elif [ -x "$subset_env/bin/Rscript" ]; then
         status_ok "Subset Rscript: $subset_env/bin/Rscript"
     elif command -v Rscript >/dev/null 2>&1; then
         status_warn "Subset R env not found: $subset_env"
         echo "           System Rscript is available and will be checked below."
-        if [ "$os_name" = "Darwin" ]; then
-            echo "           On macOS, prefer installing subset R packages with:"
-            echo "             Rscript \$SANDBOX_DIR/src/R/install_load_libs.R --install"
-        else
-            echo "           On HPC/Linux, run ./bootstrap.sh --subset if you want the managed subset R env."
-            echo "           A loaded R module is OK only if the same module is loaded for sandbox --subset."
-        fi
+        echo "           On HPC/Linux, run ./bootstrap.sh --subset if you want the managed subset R env."
+        echo "           A loaded R module is OK only if the same module is loaded for sandbox --subset."
     else
         status_warn "Subset R env not found: $subset_env"
-        if [ "$os_name" = "Darwin" ]; then
-            echo "           Install R, then run:"
-            echo "             Rscript \$SANDBOX_DIR/src/R/install_load_libs.R --install"
-            add_recommendation "Install R packages: Rscript \$SANDBOX_DIR/src/R/install_load_libs.R --install"
-        else
-            echo "           Run: ./bootstrap.sh --subset"
-            add_recommendation "Run: ./bootstrap.sh --subset"
-        fi
+        echo "           Run: ./bootstrap.sh --subset"
+        add_recommendation "Run: ./bootstrap.sh --subset"
     fi
     echo ""
 
@@ -727,7 +744,7 @@ run_check() {
     echo ""
 
     echo "R Packages"
-    if [ -x "$subset_env/bin/Rscript" ]; then
+    if [ "$os_name" != "Darwin" ] && [ -x "$subset_env/bin/Rscript" ]; then
         check_r_package "$subset_env/bin/Rscript" "sf" "subset R"
         check_r_package "$subset_env/bin/Rscript" "terra" "subset R"
         check_r_package "$subset_env/bin/Rscript" "hfsubsetR" "subset R"
