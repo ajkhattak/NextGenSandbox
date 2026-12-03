@@ -18,7 +18,8 @@ macOS. It uses a Unix-like shell and requires:
 
 - Git
 - Bash
-- Python 3.11 or newer
+- [pixi](https://pixi.sh), which installs the locked Python and R
+  environments (no administrator rights needed)
 - internet access while downloading packages and source repositories
 - a C, C++, and Fortran build toolchain
 - CMake, MPI, and NetCDF development libraries for building ngen and its models
@@ -72,6 +73,14 @@ are expected because they have not been built yet.
 
 ### 2. Build and activate the Python environment
 
+Install pixi once if it is not already available:
+
+```bash
+curl -fsSL https://pixi.sh/install.sh | bash
+```
+
+Then build the environments and load them:
+
 ```bash
 ./bootstrap.sh --sandbox
 source ./sandbox_profile.sh
@@ -83,16 +92,15 @@ lets both Sandbox and direct `mpirun` commands use the required Python and C++
 libraries while retaining the MPI, NetCDF, and compiler paths supplied by the
 loaded modules. No shell-startup-file changes are required.
 
-Sourcing the profile again activates either the Conda environment or Python
-virtual environment created by the build. The shell prompt should indicate the
-Sandbox environment is active, and
+Sourcing the profile again activates the environment created by the build.
+The shell prompt should indicate the Sandbox environment is active, and
 `which sandbox` should point inside `$SANDBOX_ENV`. When the environment is not
 active, `./bootstrap.sh --check` also reports the appropriate activation
 command.
 
 ### 3. Install subsetting dependencies
 
-On Linux or an HPC system, ensure the profile loads conda, then run:
+On Linux or an HPC system, run:
 
 ```bash
 ./bootstrap.sh --subset
@@ -242,9 +250,18 @@ This creates:
 - the forcing Python environment at `$FORCING_ENV`
 - the `sandbox` command in `$SANDBOX_ENV/bin`
 
-The first command creates the environments. Sourcing the profile again detects
-and activates the newly created Conda environment or Python virtual
-environment.
+pixi installs each environment exactly as recorded in `pixi.lock`, under
+`$SANDBOX_BUILD_DIR/pixi_envs`, and links it to `$SANDBOX_ENV` or
+`$FORCING_ENV`. Package caches go to `$SANDBOX_BUILD_DIR/pixi_cache`, so HPC
+home-directory quotas are not used. An environment already present at either
+path is moved aside, not deleted. The build prints its new name; delete it once
+the new environment works.
+
+The first command creates the environments. Sourcing the profile again
+activates the Sandbox environment; conda is not needed.
+
+Without pixi, or with `SANDBOX_ENV_TOOL=legacy`, the build falls back to the
+previous conda/pip method. Those environments are not locked.
 
 Verify the active command:
 
@@ -265,17 +282,21 @@ subset hydrofabric resources for a project.
 
 #### Linux and HPC systems
 
-The managed subset environment requires conda. If conda is provided through an
-environment module, configure that module in `sandbox_profile.sh`, source the
-profile, and run:
+Run:
 
 ```bash
 ./bootstrap.sh --subset
 ```
 
-The environment and package caches are created under
-`$SANDBOX_BUILD_DIR/rvenv`. If the build reports `~/.conda/pkgs`,
-`Disk quota exceeded`, or package-extraction errors, see the
+With pixi, this installs the locked `subset` environment from `pixi.lock`,
+links it to `$SANDBOX_BUILD_DIR/rvenv/venv_subset`, and then installs the
+pinned GitHub R packages and WhiteboxTools into it.
+
+Without pixi, the build uses conda instead. If conda is provided through an
+environment module, configure that module in `sandbox_profile.sh` first. Its
+environment and package caches are created under `$SANDBOX_BUILD_DIR/rvenv`.
+If that build reports `~/.conda/pkgs`, `Disk quota exceeded`, or
+package-extraction errors, see the
 [subset build diagnostics](./diagnostics.md#subset-build-cannot-find-conda-or-hits-home-quota).
 
 #### macOS
@@ -359,12 +380,16 @@ moving branch.
 | CASAM (LGAR-C), Snow17, SAC-SMA | `*_REPOSITORY` and `*_COMMIT` variables in `scripts/bootstrap/build_models.sh` |
 | t-route, ngen-cal, LSTM, dHBV2, forcing tools | Git submodule commits under `extern/` |
 | hfsubsetR, zonal (R subsetting) | `github_packages` in `src/R/install_load_libs.R` |
+| Python and R environments | `pixi.lock`, generated from `pixi.toml` |
 
 `./bootstrap.sh --models` refuses to move a model checkout that has
 uncommitted changes to tracked files. Commit or save those changes first.
 
 To update a component, change its commit, rebuild it, and rerun the smoke
-test before committing the new pin.
+test before committing the new pin. To change a Python or R dependency, edit
+`pixi.toml`, run `pixi lock`, rebuild with `./bootstrap.sh --sandbox` (or
+`--subset`), and commit both files. The build stops if `pixi.toml` changed
+without a matching `pixi.lock`.
 
 ### Step 6: Run the final installation check
 

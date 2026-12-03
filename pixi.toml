@@ -1,0 +1,146 @@
+# NextGenSandbox environments, solved together and locked in pixi.lock.
+#
+# Build them with ./bootstrap.sh --sandbox (and --subset on Linux). The build
+# links each environment to the path the rest of the workflow already uses:
+#   sandbox -> $SANDBOX_BUILD_DIR/venv/sandbox       (SANDBOX_ENV)
+#   forcing -> $SANDBOX_BUILD_DIR/venv/forcing       (FORCING_ENV)
+#   subset  -> $SANDBOX_BUILD_DIR/rvenv/venv_subset  (R subsetting, Linux)
+#
+# After changing a dependency, run `pixi lock` and commit pixi.lock.
+
+[workspace]
+name = "nextgensandbox"
+requires-pixi = ">=0.85"
+channels = ["conda-forge"]
+# Conda packages that are also PyPI packages. A local map keeps `pixi lock`
+# working where the online mapping service is unreachable.
+conda-pypi-map = { "conda-forge" = { location = "pixi-conda-pypi-map.json", mapping-mode = "replace" } }
+# Several geospatial wheels (rasterio, pyproj, netCDF4) require macOS 14+.
+platforms = [
+    "linux-64",
+    { name = "osx-arm64-macos14", subdir = "osx-arm64", macos = "14.0" },
+]
+
+# ---------------------------------------------------------------------------
+# Sandbox: CLI, ngen-cal, t-route runtime, ML models (LSTM, dHBV2)
+# ---------------------------------------------------------------------------
+# Conda provides Python and its packaging tools (pip builds t-route).
+# Everything else comes from PyPI, as in the previous pip-based build.
+[feature.sandbox.dependencies]
+python = "3.11.*"
+pip = "*"
+setuptools = ">=64,<69"
+wheel = "*"
+
+[feature.sandbox.pypi-dependencies]
+numba = "==0.63.*"
+llvmlite = "*"
+pycares = "==4.11.0"
+sandbox = { path = ".", editable = true, extras = ["test"] }
+ngen-cal = { path = "extern/ngen-cal/python/ngen_cal", extras = ["netcdf", "pso"] }
+ngen-config = { path = "extern/ngen-cal/python/ngen_conf" }
+ngen-cal-plugins = { path = "plugins/ngen_cal_plugins", editable = true }
+lstm = { path = "extern/lstm", editable = true }
+dhbv2 = { path = "extern/dhbv2", editable = true }
+aiohttp = "<3.14"
+
+# ngen-cal requests ngen_config from NOAA-OWP master. Use the copy in the
+# pinned ngen-cal submodule instead, as the previous pip build did.
+[feature.sandbox.pypi-options.dependency-overrides]
+ngen-config = { path = "extern/ngen-cal/python/ngen_conf" }
+
+# ---------------------------------------------------------------------------
+# Forcing: CIROH_DL_NextGen forcing preparation (kept separate: NumPy 2)
+# ---------------------------------------------------------------------------
+[feature.forcing.dependencies]
+python = "3.11.*"
+pip = "*"
+setuptools = "==69.2.0"
+
+[feature.forcing.pypi-dependencies]
+affine = "==2.4.0"
+aiobotocore = "==2.19.0"
+aiohttp = "==3.11.12"
+cftime = "==1.6.4.post1"
+dask = "==2025.1.0"
+deprecated = "==1.2.18"
+exactextract = "==0.2.0"
+fsspec = "==2025.2.0"
+geopandas = "==1.0.1"
+netcdf4 = "==1.7.2"
+numcodecs = "==0.15.0"
+numpy = "==2.2.2"
+pandas = "==2.2.3"
+pyarrow = "==19.0.0"
+pyogrio = "==0.10.0"
+pyproj = "==3.7.0"
+pyyaml = "==6.0.2"
+rasterio = "==1.4.3"
+rioxarray = "==0.18.2"
+s3fs = "==2025.2.0"
+shapely = "==2.0.7"
+toolz = "==1.0.0"
+xarray = "==2025.1.2"
+zarr = "==2.18.7"
+
+# ---------------------------------------------------------------------------
+# Subset: R hydrofabric subsetting and divide attributes (Linux only)
+# ---------------------------------------------------------------------------
+[feature.subset]
+platforms = ["linux-64"]
+
+[feature.subset.dependencies]
+r-base = ">=4.4,<4.5"
+r-terra = "*"
+r-sf = "*"
+r-exactextractr = "*"
+r-raster = "*"
+r-dplyr = "*"
+r-glue = "*"
+r-ggplot2 = "*"
+r-jsonlite = "*"
+r-yaml = "*"
+r-pbapply = "*"
+r-dataretrieval = "*"
+r-remotes = "*"
+gdal = "*"
+proj = "*"
+geos = "*"
+udunits2 = "*"
+r-readr = "*"
+r-lubridate = "*"
+"r-data.table" = "*"
+r-vroom = "*"
+r-tzdb = "*"
+r-timechange = "*"
+r-curl = "*"
+r-httr = "*"
+r-httr2 = "*"
+r-xml2 = "*"
+r-rann = "*"
+r-arrow = "*"
+r-dbplyr = "*"
+r-collapse = "*"
+r-santoku = "*"
+r-rcpp = "*"
+r-gifski = "*"
+r-sourcetools = "*"
+r-rnaturalearth = "*"
+r-later = "*"
+r-promises = "*"
+r-httpuv = "*"
+r-shiny = "*"
+r-leaflet = "*"
+r-units = "*"
+r-maptiles = "*"
+r-fst = "*"
+"r-leaflet.extras" = "*"
+r-ncdf4 = "*"
+# Also required by src/R/install_load_libs.R; locked here instead of CRAN.
+# (whitebox is not on conda-forge and still comes from CRAN.)
+r-metrics = "*"
+
+[environments]
+sandbox = { features = ["sandbox"], no-default-feature = true }
+forcing = { features = ["forcing"], no-default-feature = true }
+subset = { features = ["subset"], no-default-feature = true }

@@ -111,6 +111,7 @@ recommendation_priority() {
     case "$1" in
         *"Install Python >= 3.11"*) echo 5 ;;
         *"sandbox_profile.sh"*) echo 10 ;;
+        *"Install pixi"*) echo 15 ;;
         *"--sandbox"*) echo 20 ;;
         *"conda activate"*|*"bin/activate"*) echo 25 ;;
         *"--subset"*|*"Install R packages"*) echo 30 ;;
@@ -136,7 +137,7 @@ print_recommended_next_steps() {
         return
     fi
 
-    for priority in 5 10 20 25 30 35 40 50 60 70 80; do
+    for priority in 5 10 15 20 25 30 35 40 50 60 70 80; do
         for recommendation in "${RECOMMENDED_NEXT_STEPS[@]}"; do
             recommendation_order="$(recommendation_priority "$recommendation")"
             if [ "$recommendation_order" -eq "$priority" ]; then
@@ -482,6 +483,15 @@ run_check() {
     echo "System Tools"
     check_command git "git"
     check_python_version
+    if command -v pixi >/dev/null 2>&1; then
+        status_ok "pixi: $(command -v pixi)"
+    elif [ -x "$HOME/.pixi/bin/pixi" ]; then
+        status_ok "pixi: $HOME/.pixi/bin/pixi"
+    else
+        status_warn "pixi not found; environments will be built without lock files"
+        echo "           Install pixi: curl -fsSL https://pixi.sh/install.sh | bash"
+        add_recommendation "Install pixi for locked environments: curl -fsSL https://pixi.sh/install.sh | bash"
+    fi
     if command -v conda >/dev/null 2>&1; then
         status_ok "conda: $(command -v conda)"
     elif [ -n "${CONDA_EXE:-}" ] && [ -x "$CONDA_EXE" ]; then
@@ -632,7 +642,9 @@ run_check() {
             status_warn "Sandbox environment is not active"
             echo "           Expected: $expected_env"
             echo "           Current : ${active_env:-<none>}"
-            if [ -d "$sandbox_env/conda-meta" ]; then
+            if [ -f "$sandbox_env/conda-meta/pixi" ]; then
+                activate_command="source ./sandbox_profile.sh"
+            elif [ -d "$sandbox_env/conda-meta" ]; then
                 activate_command="conda activate \"$sandbox_env\""
             else
                 activate_command="source \"$sandbox_env/bin/activate\""

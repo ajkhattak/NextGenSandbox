@@ -85,6 +85,9 @@ basin_workflow/ngen_cal_plugins/build
 .Rhistory
 .Rproj
 
+# pixi: per-checkout config and default environment location
+.pixi/
+
 # Sandbox runtime subdirs
 build/
 data/

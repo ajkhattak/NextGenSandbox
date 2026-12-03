@@ -48,10 +48,6 @@ EOF
   exit "$status"
 }
 
-trap on_error ERR
-
-CONDA_EXE_PATH="$(find_conda_exe)"
-
 if [ -z "${SANDBOX_BUILD_DIR:-}" ] || [ -z "${SANDBOX_DIR:-}" ]; then
   cat >&2 <<'EOF'
 ERROR: SANDBOX_DIR and SANDBOX_BUILD_DIR must be set before building subset dependencies.
@@ -65,6 +61,25 @@ Then rerun:
 EOF
   exit 2
 fi
+
+# Locked subset environment from pixi.toml and pixi.lock (Linux only).
+source "${SANDBOX_DIR}/scripts/bootstrap/pixi_envs.sh"
+if [ "$(uname -s)" = "Linux" ] && PIXI_BIN="$(find_pixi)"; then
+  echo "Building the locked subset environment with pixi: $PIXI_BIN"
+  SUBSET_ENV="${SANDBOX_BUILD_DIR}/rvenv/venv_subset"
+  require_inactive_legacy_environment "$SUBSET_ENV"
+  install_pixi_environment "$PIXI_BIN" subset "$SUBSET_ENV"
+  # pixi run activates the environment, including its R compiler settings.
+  "$PIXI_BIN" run --manifest-path "${SANDBOX_DIR}/pixi.toml" --frozen -e subset \
+    Rscript "${SANDBOX_DIR}/src/R/install_load_libs.R" --install
+  echo "Environment setup complete."
+  exit 0
+fi
+
+trap on_error ERR
+
+CONDA_EXE_PATH="$(find_conda_exe)"
+
 
 export CONDA_NO_PLUGINS=true
 # Disabling plugins also disables Conda's libmamba solver plugin. Use Conda's

@@ -368,5 +368,96 @@ class TestBuildSandboxScript(unittest.TestCase):
                 self.assertIn("ref = ", call)
 
 
+    def test_pixi_manifest_defines_locked_environments(self):
+        import tomllib
+
+        manifest = tomllib.loads((self.repo_root / "pixi.toml").read_text())
+        environments = manifest["environments"]
+        self.assertEqual(set(environments), {"sandbox", "forcing", "subset"})
+        for name in environments:
+            with self.subTest(environment=name):
+                self.assertTrue(environments[name]["no-default-feature"])
+
+        mapping = manifest["workspace"]["conda-pypi-map"]["conda-forge"]
+        self.assertEqual(mapping["mapping-mode"], "replace")
+        self.assertTrue((self.repo_root / mapping["location"]).is_file())
+
+        lock = (self.repo_root / "pixi.lock").read_text()
+        for name in environments:
+            with self.subTest(locked_environment=name):
+                self.assertRegex(lock, rf"(?m)^  {name}:$")
+
+    def test_build_scripts_install_locked_pixi_environments(self):
+        self.assertIn(
+            'source "$SANDBOX_DIR/scripts/bootstrap/pixi_envs.sh"', self.script
+        )
+        self.assertIn(
+            'install_pixi_environment "$pixi_bin" sandbox "$SANDBOX_ENV"',
+            self.script,
+        )
+        self.assertIn(
+            'install_pixi_environment "$pixi_bin" forcing "$FORCING_ENV"',
+            self.script,
+        )
+        self.assertIn(
+            'install_pixi_environment "$PIXI_BIN" subset "$SUBSET_ENV"',
+            self.subset_script,
+        )
+        helpers = (
+            self.repo_root / "scripts" / "bootstrap" / "pixi_envs.sh"
+        ).read_text()
+        self.assertIn("--locked", helpers)
+        self.assertIn("$SANDBOX_BUILD_DIR/pixi_envs", helpers)
+        self.assertIn("$SANDBOX_BUILD_DIR/pixi_cache", helpers)
+
+    def test_pixi_link_moves_previous_environment_aside(self):
+        helpers = self.repo_root / "scripts" / "bootstrap" / "pixi_envs.sh"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = root / "envs" / "first"
+            second = root / "envs" / "second"
+            first.mkdir(parents=True)
+            second.mkdir(parents=True)
+            link = root / "venv" / "sandbox"
+            link.mkdir(parents=True)
+            (link / "MARKER").write_text("previous environment\n")
+
+            def link_to(prefix):
+                return subprocess.run(
+                    [
+                        "bash",
+                        "-c",
+                        'source "$1" && link_pixi_environment "$2" "$3"',
+                        "_",
+                        str(helpers),
+                        str(prefix),
+                        str(link),
+                    ],
+                    capture_output=True,
+                    text=True,
+                )
+
+            result = link_to(first)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(link.is_symlink())
+            self.assertEqual(link.resolve(), first.resolve())
+            backups = list(link.parent.glob("sandbox.pre-pixi.*"))
+            self.assertEqual(len(backups), 1)
+            self.assertTrue((backups[0] / "MARKER").is_file())
+
+            result = link_to(second)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(link.resolve(), second.resolve())
+            self.assertEqual(len(list(link.parent.glob("sandbox.pre-pixi.*"))), 1)
+
+    def test_profile_activates_pixi_environment_without_conda(self):
+        self.assertIn('if [ -f "$SANDBOX_ENV/conda-meta/pixi" ]; then', self.profile)
+        self.assertIn('export CONDA_PREFIX="$SANDBOX_ENV"', self.profile)
+        self.assertIn(
+            'EXPECTED_ENV=$(realpath "$SANDBOX_ENV"', self.model_script
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

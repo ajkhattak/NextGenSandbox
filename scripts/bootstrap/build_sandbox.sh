@@ -147,9 +147,42 @@ summarize_sandbox_build()
     echo "  Forcing     : $FORCING_ENV"
 }
 
+source "$SANDBOX_DIR/scripts/bootstrap/pixi_envs.sh"
+
+#####################################################
+# Locked environments from pixi.toml and pixi.lock (preferred)
+build_sandbox_with_pixi()
+{
+    local pixi_bin="$1"
+
+    echo "Building locked environments with pixi: $pixi_bin ($("$pixi_bin" --version))"
+
+    require_inactive_legacy_environment "$SANDBOX_ENV" || return 1
+    require_inactive_legacy_environment "$FORCING_ENV" || return 1
+
+    # The Sandbox environment installs packages from these submodules.
+    git -C "$SANDBOX_DIR" submodule update --init --recursive || return 1
+
+    install_pixi_environment "$pixi_bin" sandbox "$SANDBOX_ENV" || return 1
+    install_pixi_environment "$pixi_bin" forcing "$FORCING_ENV" || return 1
+
+    summarize_sandbox_build
+}
+
 #####################################################
 build_sandbox()
 {
+    if PIXI_BIN="$(find_pixi)"; then
+        build_sandbox_with_pixi "$PIXI_BIN"
+        return
+    fi
+
+    if [ "${SANDBOX_ENV_TOOL:-auto}" != "legacy" ]; then
+        print_pixi_install_hint
+        echo "Continuing with the previous conda/pip build; its environments are not locked."
+        echo ""
+    fi
+
     SANDBOX_ENV_FILE="$SANDBOX_DIR/scripts/bootstrap/venv/venv_sandbox.yaml"
 
     if [ ! -f "$SANDBOX_ENV_FILE" ]; then

@@ -125,7 +125,31 @@ export CONDA_CHANGEPS1="${CONDA_CHANGEPS1:-true}"
 export CONDA_ENV_PROMPT='({name}) '
 
 if [ -x "$SANDBOX_ENV/bin/python" ]; then
-    if [ -d "$SANDBOX_ENV/conda-meta" ]; then
+    if [ -f "$SANDBOX_ENV/conda-meta/pixi" ]; then
+        # Locked pixi environment: activate it directly, without conda or pixi.
+        export CONDA_PREFIX="$SANDBOX_ENV"
+        export CONDA_DEFAULT_ENV="sandbox"
+        SANDBOX_ACTIVATE_SCRIPTS="$(find "$SANDBOX_ENV/etc/conda/activate.d" \
+            -name '*.sh' 2>/dev/null | sort)"
+        if [ -n "$SANDBOX_ACTIVATE_SCRIPTS" ]; then
+            while IFS= read -r SANDBOX_ACTIVATE_SCRIPT; do
+                . "$SANDBOX_ACTIVATE_SCRIPT"
+            done <<EOF
+$SANDBOX_ACTIVATE_SCRIPTS
+EOF
+        fi
+        unset SANDBOX_ACTIVATE_SCRIPTS SANDBOX_ACTIVATE_SCRIPT
+        case "$-" in
+            *i*)
+                if [ "$CONDA_CHANGEPS1" != "false" ]; then
+                    case "${PS1:-}" in
+                        "(sandbox) "*) ;;
+                        *) PS1="(sandbox) ${PS1:-}" ;;
+                    esac
+                fi
+                ;;
+        esac
+    elif [ -d "$SANDBOX_ENV/conda-meta" ]; then
         if command -v conda >/dev/null 2>&1; then
             CONDA_COMMAND="conda"
         elif [ -n "${CONDA_EXE:-}" ] && [ -x "$CONDA_EXE" ]; then

@@ -80,7 +80,10 @@ else
     CURRENT_ENV=""
 fi
 
-if [ "$CURRENT_ENV" != "$SANDBOX_ENV" ]; then
+# Compare resolved paths: a pixi-built SANDBOX_ENV is a link to its prefix.
+EXPECTED_ENV=$(realpath "$SANDBOX_ENV" 2>/dev/null || printf "%s\n" "$SANDBOX_ENV")
+
+if [ "$CURRENT_ENV" != "$EXPECTED_ENV" ]; then
     echo "Error: This script must be run inside the sandbox environment:"
     echo "Expected: $SANDBOX_ENV"
     echo "Current : ${CURRENT_ENV:-<none>}"
