@@ -63,18 +63,18 @@ class UsgsWaterDataObservations:
                 sites=str(station_id), startDT=start_time, endDT=end_time
             )
         except Exception as error:
-            from sandbox_workflow.usgs_waterdata import is_rate_limited
+            from sandbox_workflow.usgs_waterdata import access_guidance
 
             message = (
                 "failed to retrieve observations from the USGS Water Data API "
                 f"for usgs gage: {station_id}"
             )
-            if is_rate_limited(error):
+            guidance = access_guidance(error)
+            if guidance is not None:
                 message += (
-                    ". The hourly request limit was reached; set API_USGS_PAT to a "
-                    "free key from https://api.waterdata.usgs.gov/signup/, or "
-                    "download observations with utils/python/download_usgs_streamflow.py "
-                    "and configure the observations block"
+                    f"\n{guidance}\nFor calibration across many gages, download "
+                    "observations once with utils/python/download_usgs_streamflow.py "
+                    "and configure them in the observations block."
                 )
             raise RuntimeError(message) from error
 

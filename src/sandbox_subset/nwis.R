@@ -4,6 +4,44 @@
   gsub(paste0(intToUtf8(27), "\\[[0-9;]*[[:alpha:]]"), "", text)
 }
 
+# Guidance for USGS Water Data API key and hourly request-limit failures, or ""
+# for any other error. dataRetrieval reads the key from API_USGS_PAT.
+usgs_access_hint <- function(message) {
+  text <- .strip_ansi(message)
+  has_key <- nzchar(trimws(Sys.getenv("API_USGS_PAT")))
+  setup <- paste0(
+    "Each user needs their own free USGS API key:\n",
+    "  1. Register at https://api.waterdata.usgs.gov/signup/\n",
+    "  2. Add this line to sandbox_settings.sh in the NextGenSandbox folder:\n",
+    "       export API_USGS_PAT=\"your-key\"\n",
+    "  3. Run: source ./sandbox_activate.sh"
+  )
+  if (grepl("\\b429\\b|Too Many Requests", text, ignore.case = TRUE)) {
+    if (!has_key) {
+      return(paste0(
+        "USGS refused the request: the hourly limit for requests without an API key ",
+        "was reached (no key is set in API_USGS_PAT).\n", setup
+      ))
+    }
+    return(paste0(
+      "USGS refused the request: the hourly limit for your API key ",
+      "(API_USGS_PAT, 1,000 requests per hour) was reached. ",
+      "Wait for the limit to reset, at most an hour."
+    ))
+  }
+  if (grepl("\\b40[13]\\b|Forbidden|Unauthorized", text, ignore.case = TRUE)) {
+    if (!has_key) {
+      return(paste0("USGS denied the request, and no API key is set in API_USGS_PAT.\n", setup))
+    }
+    return(paste0(
+      "USGS refused the API key in API_USGS_PAT: it may be mistyped, expired, or revoked. ",
+      "Check the value in sandbox_settings.sh, or register a new key at ",
+      "https://api.waterdata.usgs.gov/signup/, then run: source ./sandbox_activate.sh"
+    ))
+  }
+  ""
+}
+
 get_gage_state_code <- function(gage_id) {
   state_code <- tryCatch(
     get_gage_state_code_waterdata(gage_id),
@@ -11,6 +49,15 @@ get_gage_state_code <- function(gage_id) {
       tryCatch(
         get_gage_state_code_nwis(gage_id),
         error = function(nwis_error) {
+          hint <- usgs_access_hint(conditionMessage(waterdata_error))
+          if (nzchar(hint)) {
+            stop(sprintf(
+              "Failed to retrieve USGS gage metadata for gage ID '%s': %s\n%s",
+              gage_id,
+              .strip_ansi(conditionMessage(waterdata_error)),
+              hint
+            ))
+          }
           stop(sprintf(
             paste0(
               "Failed to retrieve USGS gage metadata for gage ID '%s'. ",

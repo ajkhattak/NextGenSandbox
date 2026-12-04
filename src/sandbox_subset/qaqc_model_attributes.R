@@ -22,6 +22,7 @@ load_subset_dependencies <- function(sandbox_dir) {
   # explicitly through src/sandbox_subset/install_load_libs.R --install or RStudio.
   Sys.setenv(SANDBOX_R_DEPS_MODE = "check")
   source(file.path(sandbox_dir, "src/sandbox_subset/install_load_libs.R"))
+  source(file.path(sandbox_dir, "src/sandbox_subset/nwis.R"))
 }
 
 setup <-function() {
@@ -334,11 +335,20 @@ check_subset <- function(tolerance = 5, plot = FALSE){
   # monitoring-locations collection; it replaces NWIS drain_area_va, because
   # the legacy WaterServices behind readNWISsite() are decommissioned on
   # February 22, 2027.
-  gage_meta <- suppressMessages(dataRetrieval::read_waterdata_monitoring_location(
-    monitoring_location_id = paste0("USGS-", basin),
-    properties = c("monitoring_location_id", "drainage_area"),
-    skipGeometry = TRUE
-  ))
+  gage_meta <- tryCatch(
+    suppressMessages(dataRetrieval::read_waterdata_monitoring_location(
+      monitoring_location_id = paste0("USGS-", basin),
+      properties = c("monitoring_location_id", "drainage_area"),
+      skipGeometry = TRUE
+    )),
+    error = function(error) {
+      hint <- usgs_access_hint(conditionMessage(error))
+      stop(sprintf(
+        "USGS monitoring-location request failed for 'USGS-%s': %s%s",
+        basin, conditionMessage(error), if (nzchar(hint)) paste0("\n", hint) else ""
+      ), call. = FALSE)
+    }
+  )
   if (nrow(gage_meta) == 0 || !"drainage_area" %in% names(gage_meta)) {
     stop(sprintf("No drainage_area returned for monitoring location 'USGS-%s'.", basin))
   }

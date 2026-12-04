@@ -165,24 +165,60 @@ decommissions on February 22, 2027. Two parts of the Sandbox use it:
   It returns the same series as ngen-cal's built-in provider, which still uses
   WaterServices: the observation nearest each simulation step, in m3/s.
 
-The API limits requests per IP address per hour, and anonymous use allows only
-a few requests. Register a free key at <https://api.waterdata.usgs.gov/signup/>
-for 1,000 requests per hour, and set it before downloading or calibrating:
+### API key
+
+Each user needs their own free API key. Register at
+<https://api.waterdata.usgs.gov/signup/>, then add the key to
+`sandbox_settings.sh` in the NextGenSandbox folder and load it:
 
 ```bash
-export API_USGS_PAT="your-key"
+export API_USGS_PAT="your-key"     # in sandbox_settings.sh
+source ./sandbox_activate.sh
 ```
 
-To set it for every session, add that line to `sandbox_settings.sh`, which Git
-ignores. Keep the key out of shared scripts and committed files. Launcher jobs
-inherit it from the shell that submits them.
+`sandbox_settings.sh` is ignored by Git. Do not share a key or put it in a
+committed file: the limit applies per key, so users sharing one key share one
+allowance. Launcher jobs inherit the key from the shell that submits them. The
+R subset scripts read the same variable.
+
+### Request limits
+
+| | Requests per hour |
+|---|---|
+| With an API key | 1,000 per key |
+| Without a key | A few per IP address |
+
+Without a key, the Sandbox works for a quick test with one or two gages and
+little more. On an HPC cluster, the login and compute nodes often reach the
+internet through one shared address, so every user without a key draws on the
+same small allowance.
 
 A year of 15-minute streamflow takes about one request per gage, so a 7-year
-period for 100 gages needs about 700 requests. When the limit is reached, the
-download utility says so; wait for the limit to reset and rerun the same command
-with `--skip-existing`. For calibration across many gages, download the
-observations once with the utility and configure them in the `observations`
-block, instead of having every calibration job request them.
+period for 100 gages needs about 700 requests. For calibration across many
+gages, download the observations once with the utility and configure them in
+the `observations` block, instead of having every calibration job request them.
+
+### When a request is refused
+
+The download utility, the calibration plugin, and the basin-area and subset
+scripts explain USGS key and limit failures:
+
+- **Limit reached without a key:** the message gives the three steps above.
+- **Limit reached with a key:** wait for the limit to reset, at most an hour.
+- **Key refused:** the key in `API_USGS_PAT` is mistyped, expired, or revoked;
+  check it in `sandbox_settings.sh` or register a new one.
+
+Without a key, the download utility also warns before it starts. Once USGS
+refuses a request, it stops requesting, so the remaining gages do not fail one
+by one, and it ends with the fix and the gages not downloaded:
+
+```text
+[ERROR] Not downloaded because of this: 2 gage(s): 08070500, 07335700
+[ERROR] Then rerun the same command with --skip-existing to keep the gages already downloaded.
+```
+
+After setting the key or waiting, rerun the same command with
+`--skip-existing`.
 
 ## Layouts
 

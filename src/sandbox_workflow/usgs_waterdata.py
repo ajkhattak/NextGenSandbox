@@ -8,8 +8,19 @@ February 22, 2027.
 
 from __future__ import annotations
 
+import os
+
 import numpy as np
 import pandas as pd
+
+SIGNUP_URL = "https://api.waterdata.usgs.gov/signup/"
+API_KEY_SETUP = (
+    "Each user needs their own free USGS API key:\n"
+    f"  1. Register at {SIGNUP_URL}\n"
+    "  2. Add this line to sandbox_settings.sh in the NextGenSandbox folder:\n"
+    '       export API_USGS_PAT="your-key"\n'
+    "  3. Run: source ./sandbox_activate.sh"
+)
 
 
 class USGSWaterDataService:
@@ -159,13 +170,65 @@ class USGSWaterDataService:
         return timestamp.tz_convert("UTC")
 
 
-def is_rate_limited(error: BaseException) -> bool:
-    """Return True when a dataretrieval error comes from the hourly request limit."""
+def _error_chain(error: BaseException):
     seen = set()
     current: BaseException | None = error
     while current is not None and id(current) not in seen:
         seen.add(id(current))
-        if type(current).__name__ in {"QuotaExhausted", "RateLimited"} or "429" in str(current):
-            return True
+        yield current
         current = current.__cause__ or current.__context__
-    return False
+
+
+def access_problem(error: BaseException) -> str | None:
+    """Classify a USGS API failure as ``"rate_limited"``, ``"forbidden"`` or None."""
+    for current in _error_chain(error):
+        status = getattr(current, "status_code", None)
+        text = str(current)
+        if (
+            type(current).__name__ in {"QuotaExhausted", "RateLimited"}
+            or status == 429
+            or text.startswith("429")
+        ):
+            return "rate_limited"
+        if status in (401, 403) or text.startswith(("401", "403")):
+            return "forbidden"
+    return None
+
+
+def is_rate_limited(error: BaseException) -> bool:
+    """Return True when a dataretrieval error comes from the hourly request limit."""
+    return access_problem(error) == "rate_limited"
+
+
+def access_guidance(error: BaseException, api_key: str | None = None) -> str | None:
+    """Explain a USGS API key or request-limit failure, or return None.
+
+    ``api_key`` defaults to the ``API_USGS_PAT`` environment variable.
+    """
+    problem = access_problem(error)
+    if problem is None:
+        return None
+    if api_key is None:
+        api_key = os.environ.get("API_USGS_PAT", "")
+    has_key = bool(api_key.strip())
+    if problem == "rate_limited" and not has_key:
+        return (
+            "USGS refused the request: the hourly limit for requests without an "
+            "API key was reached (no key is set in API_USGS_PAT).\n" + API_KEY_SETUP
+        )
+    if problem == "rate_limited":
+        return (
+            "USGS refused the request: the hourly limit for your API key "
+            "(API_USGS_PAT, 1,000 requests per hour) was reached. Wait for the "
+            "limit to reset, at most an hour."
+        )
+    if not has_key:
+        return (
+            "USGS denied the request, and no API key is set in API_USGS_PAT.\n"
+            + API_KEY_SETUP
+        )
+    return (
+        "USGS refused the API key in API_USGS_PAT: it may be mistyped, expired, "
+        "or revoked. Check the value in sandbox_settings.sh, or register a new key "
+        f"at {SIGNUP_URL}, then run: source ./sandbox_activate.sh"
+    )

@@ -32,9 +32,11 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   `src/R/install_load_libs.R` become `src/sandbox_subset/install_load_libs.R`.
 - **USGS data now come from the USGS Water Data API.** USGS decommissions the
   legacy NWIS WaterServices on February 22, 2027, with outages on January 27
-  and February 15-17. The new API limits requests per hour: register a free key
-  at https://api.waterdata.usgs.gov/signup/ and set `API_USGS_PAT`, for example
-  in `sandbox_settings.sh`. Calibration runs without local streamflow
+  and February 15-17. The new API limits requests per hour, so each user needs
+  their own free key: register at https://api.waterdata.usgs.gov/signup/ and add
+  `export API_USGS_PAT="your-key"` to `sandbox_settings.sh`. Without a key, only
+  a few requests per hour are allowed; the tools explain what to do when USGS
+  refuses a request. Calibration runs without local streamflow
   observations now download them through the new API as well. For many gages,
   download observations once with `utils/python/download_usgs_streamflow.py`
   and configure them in the `observations` block. See "USGS Water Data API" in

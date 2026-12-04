@@ -244,7 +244,18 @@ def fetch_usgs_drainage_areas(
     )
     for start in range(0, len(ids), batch_size):
         batch = ids[start : start + batch_size]
-        table = fetch([f"USGS-{gage_id}" for gage_id in batch])
+        try:
+            table = fetch([f"USGS-{gage_id}" for gage_id in batch])
+        except Exception as error:
+            from sandbox_workflow.usgs_waterdata import access_guidance
+
+            guidance = access_guidance(error)
+            if guidance is None:
+                raise
+            raise RuntimeError(
+                f"USGS monitoring-location request failed: {error}\n{guidance}\n"
+                "Then rerun this check."
+            ) from error
         if table is not None and not table.empty:
             tables.append(table)
         batch_number = start // batch_size + 1

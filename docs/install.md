@@ -273,6 +273,20 @@ Using the header directory directly does not require switching the GCC, MPI,
 or NetCDF modules to the compiler used to package that Boost installation.
 Keep downloads out of the settings file so build jobs use the same location.
 
+Downloading USGS streamflow, or calibrating without local observation files,
+uses the USGS Water Data API, which needs a personal API key for anything beyond
+a quick test. Each user registers their own free key at
+<https://api.waterdata.usgs.gov/signup/> and adds it to `sandbox_settings.sh`:
+
+```bash
+export API_USGS_PAT="your-key"
+```
+
+Do not share a key or put it in a file that is committed; `sandbox_settings.sh`
+is ignored by Git. See
+[USGS Water Data API](./observations.md#usgs-water-data-api) for the request
+limits.
+
 After editing the settings, source `sandbox_activate.sh` again and run the initial check:
 
 ```bash

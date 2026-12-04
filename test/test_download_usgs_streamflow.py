@@ -322,6 +322,52 @@ class TestDownloadUsgsStreamflow(unittest.TestCase):
         self.assertIn("API_USGS_PAT", messages)
         self.assertIn("--skip-existing", messages)
 
+    def test_driver_stops_requesting_after_the_hourly_limit_and_lists_the_rest(self):
+        class RateLimited(Exception):
+            pass
+
+        requests = []
+
+        class LimitedService:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return None
+
+            def get(self, **query):
+                requests.append(query["sites"])
+                raise RateLimited("429: Too many requests made.")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                patch.dict("os.environ", {}, clear=True),
+                patch.object(downloader, "USGSWaterDataService", LimitedService),
+                patch("builtins.print") as output,
+            ):
+                with self.assertRaises(RuntimeError) as raised:
+                    downloader.get_usgs_data_driver(
+                        ["01109403", "08070500", "07335700"],
+                        tmp,
+                        "2020-10-01",
+                        "2020-10-02",
+                        workers=1,
+                    )
+            qc = pd.read_csv(Path(tmp) / "hourly_streamflow_qc.csv", dtype={"gage_id": str})
+
+        messages = "\n".join(str(call.args[0]) for call in output.call_args_list)
+        self.assertEqual(requests, ["01109403"])
+        self.assertEqual(
+            qc["exclusion_reasons"].tolist(),
+            ["download_failed", "download_not_attempted", "download_not_attempted"],
+        )
+        self.assertIn("Not downloaded because of this: 2 gage(s): 08070500, 07335700", messages)
+        self.assertIn('export API_USGS_PAT="your-key"', messages)
+        self.assertIn("--skip-existing", messages)
+        error = str(raised.exception)
+        self.assertIn("01109403, 08070500, 07335700", error)
+        self.assertIn("Each user needs their own free USGS API key", error)
+
     def test_skip_existing_keeps_downloaded_gages_and_fetches_the_rest(self):
         fetched = []
 

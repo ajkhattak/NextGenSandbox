@@ -611,6 +611,30 @@ class TestUsgsDrainageAreas(unittest.TestCase):
             table.columns.tolist(), ["gage_id", "station_name", "usgs_area_sqmi", "usgs_area_sqkm"]
         )
 
+    def test_key_or_limit_failure_explains_the_api_key_setup(self):
+        class RateLimited(Exception):
+            pass
+
+        def limited(ids):
+            raise RateLimited("429: Too many requests made.")
+
+        with (
+            patch.dict("os.environ", {}, clear=True),
+            patch("builtins.print"),
+            self.assertRaises(RuntimeError) as raised,
+        ):
+            checker.fetch_usgs_drainage_areas(["01491000"], fetch=limited)
+
+        self.assertIn('export API_USGS_PAT="your-key"', str(raised.exception))
+        self.assertIn("rerun this check", str(raised.exception))
+
+    def test_other_failures_are_not_reworded(self):
+        def broken(ids):
+            raise ValueError("bad response")
+
+        with patch("builtins.print"), self.assertRaisesRegex(ValueError, "bad response"):
+            checker.fetch_usgs_drainage_areas(["01491000"], fetch=broken)
+
     def test_default_fetch_uses_supported_dataretrieval_arguments(self):
         import inspect
 

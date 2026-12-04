@@ -44,6 +44,8 @@ import argparse
 import glob
 import os
 import re
+import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -51,14 +53,15 @@ import numpy as np
 import pandas as pd
 
 # The USGS Water Data API client is shared with the ngen-cal observation plugin.
-from sandbox_workflow.usgs_waterdata import USGSWaterDataService, is_rate_limited
+from sandbox_workflow.usgs_waterdata import (
+    API_KEY_SETUP,
+    USGSWaterDataService,
+    access_guidance,
+)
 
-
-RATE_LIMIT_HINT = (
-    "The USGS Water Data API hourly request limit was reached. Set API_USGS_PAT "
-    "to a free key from https://api.waterdata.usgs.gov/signup/ for a higher limit, "
-    "wait for the limit to reset, then rerun with --skip-existing to keep the "
-    "gages already downloaded."
+RESUME_HINT = (
+    "Then rerun the same command with --skip-existing to keep the gages "
+    "already downloaded."
 )
 
 
@@ -375,7 +378,8 @@ def fetch_and_save_hourly_usgs_data(service,
                                     end,
                                     cfs_to_cms=0.028316847,
                                     output_dir=".",
-                                    aggregate=True
+                                    aggregate=True,
+                                    access_problems=None,
                                     ) -> bool:
     """
     Fetches 15-min USGS streamflow data for a given gage ID, filters to hourly values,
@@ -388,6 +392,8 @@ def fetch_and_save_hourly_usgs_data(service,
         end:              str or datetime, end date (e.g., '2015-11-01 00:00:00')
         cfs_to_cms:       float, conversion factor from ft3/s to m3/s
         output_dir:       str, directory to save the CSV file in
+        access_problems:  list collecting USGS API key or request-limit guidance;
+                          when omitted, the guidance is printed here
     """
     try:
         # Fetch data
@@ -485,8 +491,12 @@ def fetch_and_save_hourly_usgs_data(service,
 
     except Exception as e:
         print(f"[ERROR] Failed to fetch/process data for gage {gage_id}: {e}")
-        if is_rate_limited(e):
-            print(f"[ERROR] {RATE_LIMIT_HINT}")
+        guidance = access_guidance(e)
+        if guidance is not None:
+            if access_problems is None:
+                print(f"[ERROR] {guidance}\n{RESUME_HINT}")
+            else:
+                access_problems.append(guidance)
         return False
 
 
@@ -541,20 +551,32 @@ def get_usgs_data_driver(
     if workers not in (1, 2, 3):
         raise ValueError("--workers must be 1, 2, or 3")
 
-    if not audit_existing and not os.environ.get("API_USGS_PAT"):
+    if not audit_existing and not os.environ.get("API_USGS_PAT", "").strip():
         print(
-            "[INFO] No USGS API key found in API_USGS_PAT. Anonymous requests are "
-            "limited per hour; get a free key at https://api.waterdata.usgs.gov/signup/"
+            "[WARN] No USGS API key is set in API_USGS_PAT. Without one, USGS "
+            "allows only a few requests per hour, and downloads stop when the "
+            "limit is reached.\n" + API_KEY_SETUP
         )
 
     failed_gages = []
+    not_attempted = []
     qc_rows = []
     output_dir = Path(output_dir)
+    # Once USGS refuses the key or the hourly limit is reached, every further
+    # request fails the same way; stop requesting and report once.
+    access_problems: list[str] = []
+    access_lock = threading.Lock()
+    reported = []
+
     def process_gage(gage_id: str) -> tuple[str, bool, dict[str, object]]:
         success = True
+        attempted = True
         output_path = output_dir / f"gage_{gage_id}_hourly_streamflow.csv"
         if skip_existing and not audit_existing and output_path.is_file():
             print(f"[INFO] Gage {gage_id}: keeping existing {output_path} (--skip-existing)")
+        elif not audit_existing and access_problems:
+            success = False
+            attempted = False
         elif not audit_existing:
             with USGSWaterDataService() as service:
                 success = fetch_and_save_hourly_usgs_data(
@@ -564,7 +586,17 @@ def get_usgs_data_driver(
                     end=end,
                     output_dir=output_dir,
                     aggregate=aggregate,
+                    access_problems=access_problems,
                 )
+            with access_lock:
+                if access_problems and not reported:
+                    reported.append(True)
+                    reason = access_problems[0].splitlines()[0]
+                    print(
+                        f"[ERROR] {reason}\n"
+                        "[ERROR] Stopping further USGS requests; how to fix this is "
+                        "shown at the end."
+                    )
         qc = audit_hourly_streamflow(
             output_path,
             gage_id,
@@ -576,12 +608,16 @@ def get_usgs_data_driver(
         )
         if not success:
             qc["passes_hourly_qc"] = False
-            qc["exclusion_reasons"] = "download_failed"
+            qc["exclusion_reasons"] = (
+                "download_failed" if attempted else "download_not_attempted"
+            )
         return gage_id, success, qc
 
     def record_result(result: tuple[str, bool, dict[str, object]]) -> None:
         gage_id, success, qc = result
-        if not success:
+        if not success and qc["exclusion_reasons"] == "download_not_attempted":
+            not_attempted.append(gage_id)
+        elif not success:
             failed_gages.append(gage_id)
         qc_rows.append(qc)
         status = "PASS" if qc["passes_hourly_qc"] else "FAIL"
@@ -617,11 +653,21 @@ def get_usgs_data_driver(
     excluded.to_csv(excluded_path, index=False)
     print(f"[INFO] Saved {len(excluded)} hourly QC exclusions to {excluded_path}")
 
-    if failed_gages:
-        raise RuntimeError(
-            "USGS streamflow download failed for gage(s): "
-            + ", ".join(failed_gages)
+    if access_problems:
+        print(f"[ERROR] {access_problems[0]}")
+        if not_attempted:
+            print(
+                f"[ERROR] Not downloaded because of this: {len(not_attempted)} gage(s): "
+                + ", ".join(not_attempted)
+            )
+        print(f"[ERROR] {RESUME_HINT}")
+    if failed_gages or not_attempted:
+        message = "USGS streamflow download failed for gage(s): " + ", ".join(
+            failed_gages + not_attempted
         )
+        if access_problems:
+            message += f"\n{access_problems[0]}\n{RESUME_HINT}"
+        raise RuntimeError(message)
 
     passed = sum(bool(row["passes_hourly_qc"]) for row in qc_rows)
     print(
@@ -634,19 +680,24 @@ def get_usgs_data_driver(
 # ============================================================
 if __name__ == "__main__":
     args = parse_args()
-    get_usgs_data_driver(
-        gage_ids=resolve_gage_ids(args),
-        output_dir=args.output_dir,
-        start=args.start,
-        end=args.end,
-        aggregate=args.aggregate,
-        audit_existing=args.audit_existing,
-        skip_existing=args.skip_existing,
-        qc_start=args.qc_start,
-        qc_end=args.qc_end,
-        min_hourly_coverage=args.min_hourly_coverage,
-        min_water_year_coverage=args.min_water_year_coverage,
-        max_gap_hours=args.max_gap_hours,
-        qc_summary=args.qc_summary,
-        workers=args.workers,
-    )
+    try:
+        get_usgs_data_driver(
+            gage_ids=resolve_gage_ids(args),
+            output_dir=args.output_dir,
+            start=args.start,
+            end=args.end,
+            aggregate=args.aggregate,
+            audit_existing=args.audit_existing,
+            skip_existing=args.skip_existing,
+            qc_start=args.qc_start,
+            qc_end=args.qc_end,
+            min_hourly_coverage=args.min_hourly_coverage,
+            min_water_year_coverage=args.min_water_year_coverage,
+            max_gap_hours=args.max_gap_hours,
+            qc_summary=args.qc_summary,
+            workers=args.workers,
+        )
+    except RuntimeError as error:
+        # The details and how to fix them were printed above.
+        print(f"[ERROR] {str(error).splitlines()[0]}", file=sys.stderr)
+        sys.exit(1)
