@@ -43,6 +43,10 @@ ngen-cal-plugins = { path = "plugins/ngen_cal_plugins", editable = true }
 lstm = { path = "extern/lstm", editable = true }
 dhbv2 = { path = "extern/dhbv2", editable = true }
 aiohttp = "<3.14"
+# Used by utils/python/download_nwm_streamflow.py (USGS site metadata and
+# NWM retrospective data on S3).
+dataretrieval = "*"
+s3fs = "*"
 
 # ngen-cal requests ngen_config from NOAA-OWP master. Use the copy in the
 # pinned ngen-cal submodule instead, as the previous pip build did.

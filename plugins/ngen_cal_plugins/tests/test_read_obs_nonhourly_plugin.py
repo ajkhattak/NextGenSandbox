@@ -3,6 +3,7 @@ import tempfile
 import unittest
 
 import pandas as pd
+from ngen.cal._plugin_system import setup_plugin_manager
 
 import ngen_cal_plugins.read_obs_nonhourly_plugin as plugin_module
 from ngen_cal_plugins.read_obs_nonhourly_plugin import ReadObservedData
@@ -29,7 +30,12 @@ class TestReadObservedDataNonHourly(unittest.TestCase):
         self.assertEqual(list(daily.index), list(observation_index))
         self.assertEqual(daily.tolist(), [1.0, 3.0])
 
-    def test_finish_creates_output_directory_and_writes_csv(self):
+    def test_finish_writes_csv_after_normal_and_failed_runs(self):
+        for exception in (None, RuntimeError("calibration stopped")):
+            with self.subTest(exception=exception):
+                self._assert_finish_writes_csv(exception)
+
+    def _assert_finish_writes_csv(self, exception):
         index = pd.date_range("2020-01-01", periods=2, freq="D")
         previous = (
             plugin_module._workdir,
@@ -47,7 +53,9 @@ class TestReadObservedDataNonHourly(unittest.TestCase):
             plugin_module.ds_sim_test = pd.Series([1.0, 2.0], index=index, name="sim_flow")
             plugin_module.ds_obs_test = pd.Series([1.5, 2.5], index=index, name="obs_flow")
 
-            ReadObservedData.ngen_cal_finish(RuntimeError("calibration stopped"))
+            # Call through ngen-cal's plugin manager, as a real run does.
+            manager = setup_plugin_manager([ReadObservedData])
+            manager.hook.ngen_cal_finish(exception=exception)
 
             output = Path(tmp) / "output_sim_obs" / "sim_obs_validation.csv"
             self.assertTrue(output.is_file())

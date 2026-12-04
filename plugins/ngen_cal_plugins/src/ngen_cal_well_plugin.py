@@ -230,11 +230,9 @@ class WellPlugin:
         df.to_csv(f"{out_dir}/sim_obs_{iteration}.csv")
 
     @hookimpl
-    def ngen_cal_finish(exception: Exception | None) -> None:
-
-        if exception is None:
-            print("validation: not saving obs/sim output")
-            return
+    def ngen_cal_finish(self, exception: Exception | None) -> None:
+        # Write the simulated and observed series after every run, whether it
+        # finished normally (exception is None) or stopped with an error.
         global _workdir
 
         assert _workdir is not None, "invariant"

@@ -9,7 +9,7 @@ from matplotlib import pyplot as plt
 import matplotlib.dates as mdates
 from pathlib import Path
 
-from dataretrieval import nwis, utils, codes, nldi
+from dataretrieval import nldi
 import s3fs
 import fsspec
 
