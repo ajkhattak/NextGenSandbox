@@ -76,6 +76,12 @@ class ConfigurationCalib:
     OBSERVATION_PLUGIN = (
         "ngen_cal_plugins.read_obs_plugin.ReadObservedData"
     )
+    # Without local observation files, streamflow is downloaded from the USGS
+    # Water Data API. ngen-cal's built-in provider uses the legacy NWIS
+    # WaterServices, which USGS decommissions on February 22, 2027.
+    USGS_OBSERVATION_PLUGIN = (
+        "ngen_cal_plugins.usgs_observations_plugin.UsgsWaterDataObservations"
+    )
     DEFAULT_PLUGINS = [
         "ngen_cal_plugins.objective_plugin.ConfigureObjective",
         "ngen_cal_plugins.save_divide_output_plugin.SaveData",
@@ -597,19 +603,25 @@ class ConfigurationCalib:
             observation_settings[name] = settings
 
         if not observation_settings:
-            plugins = model_config.get("plugins") or []
-            model_config["plugins"] = [
+            plugins = [
                 plugin
-                for plugin in plugins
+                for plugin in model_config.get("plugins") or []
                 if plugin != self.OBSERVATION_PLUGIN
             ]
+            if self.USGS_OBSERVATION_PLUGIN not in plugins:
+                plugins.append(self.USGS_OBSERVATION_PLUGIN)
+            model_config["plugins"] = plugins
 
             plugin_settings = model_config.get("plugin_settings")
             if isinstance(plugin_settings, dict):
                 plugin_settings.pop("read_obs_data", None)
             return
 
-        plugins = list(model_config.get("plugins") or [])
+        plugins = [
+            plugin
+            for plugin in model_config.get("plugins") or []
+            if plugin != self.USGS_OBSERVATION_PLUGIN
+        ]
         if self.OBSERVATION_PLUGIN not in plugins:
             plugins.append(self.OBSERVATION_PLUGIN)
         model_config["plugins"] = plugins

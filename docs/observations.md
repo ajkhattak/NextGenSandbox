@@ -10,8 +10,8 @@ The optional `observations` block configures one or more local CSV or Parquet
 datasets for the selected simulation gages. During configuration generation,
 the sandbox resolves file paths and validates the file schema without loading
 the observation values. When local streamflow observations are not configured,
-ngen-cal uses its built-in provider to download streamflow observations from
-USGS.
+the Sandbox downloads streamflow observations from the USGS Water Data API
+during calibration (see [USGS Water Data API](#usgs-water-data-api)).
 
 ```yaml
 observations:
@@ -48,8 +48,9 @@ instantaneous streamflow and writes one hourly CSV file per gage. Run it from
 the NextGenSandbox repository with the Sandbox environment active.
 
 `--start` and `--end` accept either `YYYY-MM-DD` or a timestamp such as
-`YYYY-MM-DD HH:MM:SS`. The utility converts these values to the UTC timestamp
-format required by the USGS service.
+`YYYY-MM-DD HH:MM:SS`, interpreted as UTC. Data come from the USGS Water Data
+API; set an API key first for more than a few gages (see
+[USGS Water Data API](#usgs-water-data-api)).
 
 Select gages in exactly one of three ways.
 
@@ -102,10 +103,12 @@ python utils/python/download_usgs_streamflow.py \
 By default, the utility averages instantaneous values into hourly values and
 keeps missing hours as `NaN`. Add `--no-aggregate` to retain only observations
 recorded exactly on the hour.
-Downloads use two concurrent gage workers by default, each with its own HTTP
-session. Use `--workers 1` for serial downloads or `--workers 3` for a third
-worker. Transient USGS errors are retried with backoff. `--audit-existing`
-does not make network requests and runs serially.
+Downloads use two concurrent gage workers by default. Use `--workers 1` for
+serial downloads or `--workers 3` for a third worker. Transient USGS errors are
+retried with backoff. `--audit-existing` does not make network requests and
+runs serially. `--skip-existing` downloads only gages that do not yet have a
+file in `--output-dir` and audits the rest; use it to resume after reaching
+the hourly request limit.
 
 The downloader also writes `hourly_streamflow_qc.csv` and
 `excluded_hourly_gages.csv` in `--output-dir`. The latter uses a `STAID`
@@ -148,6 +151,38 @@ observations:
     value_column: value
     units: "m3/s"
 ```
+
+## USGS Water Data API
+
+USGS streamflow comes from the modernized
+[USGS Water Data API](https://api.waterdata.usgs.gov/) through the
+`dataretrieval` package. It replaces the legacy NWIS WaterServices, which USGS
+decommissions on February 22, 2027. Two parts of the Sandbox use it:
+
+- `utils/python/download_usgs_streamflow.py`, described above;
+- calibration runs without local streamflow observations, through the
+  `ngen_cal_plugins.usgs_observations_plugin.UsgsWaterDataObservations` plugin.
+  It returns the same series as ngen-cal's built-in provider, which still uses
+  WaterServices: the observation nearest each simulation step, in m3/s.
+
+The API limits requests per IP address per hour, and anonymous use allows only
+a few requests. Register a free key at <https://api.waterdata.usgs.gov/signup/>
+for 1,000 requests per hour, and set it before downloading or calibrating:
+
+```bash
+export API_USGS_PAT="your-key"
+```
+
+To set it for every session, add that line to `sandbox_settings.sh`, which Git
+ignores. Keep the key out of shared scripts and committed files. Launcher jobs
+inherit it from the shell that submits them.
+
+A year of 15-minute streamflow takes about one request per gage, so a 7-year
+period for 100 gages needs about 700 requests. When the limit is reached, the
+download utility says so; wait for the limit to reset and rerun the same command
+with `--skip-existing`. For calibration across many gages, download the
+observations once with the utility and configure them in the `observations`
+block, instead of having every calibration job request them.
 
 ## Layouts
 

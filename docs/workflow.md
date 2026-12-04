@@ -101,8 +101,10 @@ bash utils/check_hydrofabric_basin_area.sh \
 The utility finds `*.gpkg` files recursively, extracts the gage ID from each
 filename, and evaluates three independently useful areas: the sum of
 `areasqkm` in the hydrofabric `divides` layer, the network-derived NLDI basin
-area, and the documented NWIS `drain_area_va` value. The default classifications
-are:
+area, and the documented USGS drainage area (`drainage_area` from the USGS
+Water Data API monitoring locations, formerly NWIS `drain_area_va`). Set
+`API_USGS_PAT` for more than a few gages (see the USGS Water Data API section in
+`docs/observations.md`). The default classifications are:
 
 - `CLEAN_PASS`: hydrofabric–NLDI difference is no more than 5%, and NLDI–NWIS
   difference is no more than 10%.

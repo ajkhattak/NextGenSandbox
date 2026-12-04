@@ -535,7 +535,7 @@ class TestObservationLoader(unittest.TestCase):
 
         self.assertIn(generator.OBSERVATION_PLUGIN, model_config["plugins"])
 
-    def test_uses_ngen_cal_streamflow_when_local_observations_are_absent(self):
+    def test_downloads_usgs_streamflow_when_local_observations_are_absent(self):
         generator = ConfigurationCalib.__new__(ConfigurationCalib)
         generator.ctx = SimpleNamespace(observation_files={})
         model_config = {
@@ -551,10 +551,47 @@ class TestObservationLoader(unittest.TestCase):
 
         generator.configure_observations(model_config, "12345678")
 
-        self.assertEqual(model_config["plugins"], ["existing.Plugin"])
+        # The Water Data API plugin replaces ngen-cal's built-in provider,
+        # which used the decommissioned NWIS WaterServices.
+        self.assertEqual(
+            model_config["plugins"],
+            ["existing.Plugin", generator.USGS_OBSERVATION_PLUGIN],
+        )
         self.assertEqual(
             model_config["plugin_settings"],
             {"existing": {"enabled": True}},
+        )
+
+        generator.configure_observations(model_config, "12345678")
+        self.assertEqual(
+            model_config["plugins"].count(generator.USGS_OBSERVATION_PLUGIN), 1
+        )
+
+    def test_local_observations_replace_the_usgs_download_plugin(self):
+        generator = ConfigurationCalib.__new__(ConfigurationCalib)
+        generator.ctx = SimpleNamespace(
+            observation_files={
+                "streamflow": {
+                    "12345678": {
+                        "path": Path("/absolute/streamflow.csv"),
+                        "layout": "point",
+                        "time_column": "value_time",
+                        "value_column": "value",
+                        "id_column": None,
+                        "units": "m3/sec",
+                    }
+                },
+            }
+        )
+        model_config = {
+            "plugins": ["existing.Plugin", generator.USGS_OBSERVATION_PLUGIN],
+        }
+
+        generator.configure_observations(model_config, "12345678")
+
+        self.assertEqual(
+            model_config["plugins"],
+            ["existing.Plugin", generator.OBSERVATION_PLUGIN],
         )
 
 

@@ -31,156 +31,35 @@ By default, instantaneous observations are averaged to hourly values. Add
 ``--no-aggregate`` to retain only observations recorded exactly on the hour.
 Each output is named ``gage_<gage_id>_hourly_streamflow.csv`` and contains
 ``value_time`` and ``value`` columns, with streamflow in m3/s.
+
+Data come from the USGS Water Data API (api.waterdata.usgs.gov), which limits
+requests per IP address per hour. Set ``API_USGS_PAT`` to a free key from
+https://api.waterdata.usgs.gov/signup/ for a higher limit. If the limit is
+reached, rerun with ``--skip-existing`` to keep gages already downloaded.
 """
 
 from __future__ import annotations
 
 import argparse
 import glob
-import html
+import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import pandas as pd
-import requests
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
+
+# The USGS Water Data API client is shared with the ngen-cal observation plugin.
+from sandbox_workflow.usgs_waterdata import USGSWaterDataService, is_rate_limited
 
 
-class USGSIVDataService:
-    """Synchronous client for the USGS instantaneous-values JSON service."""
-
-    URL = "https://nwis.waterservices.usgs.gov/nwis/iv/"
-
-    def __init__(self, session: requests.Session | None = None):
-        self.session = session or requests.Session()
-        self._owns_session = session is None
-        if self._owns_session:
-            retries = Retry(
-                total=3,
-                connect=3,
-                read=2,
-                status=3,
-                backoff_factor=2,
-                status_forcelist=(429, 500, 502, 503, 504),
-                allowed_methods={"GET"},
-                respect_retry_after_header=True,
-            )
-            self.session.mount("https://", HTTPAdapter(max_retries=retries))
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *args):
-        if self._owns_session:
-            self.session.close()
-
-    def get(
-        self,
-        *,
-        sites: str,
-        startDT: str,
-        endDT: str,
-        parameterCd: str = "00060",
-        siteStatus: str = "all",
-    ) -> pd.DataFrame:
-        start_time = self._parse_request_time(startDT, "startDT")
-        end_time = self._parse_request_time(endDT, "endDT")
-        if end_time < start_time:
-            raise ValueError("USGS request endDT must not be before startDT")
-
-        response = self.session.get(
-            self.URL,
-            params={
-                "format": "json",
-                "sites": str(sites),
-                "startDT": start_time.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                "endDT": end_time.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                "parameterCd": parameterCd,
-                "siteStatus": siteStatus,
-            },
-            headers={"Accept-Encoding": "gzip, compress"},
-            timeout=(30, 900),
-        )
-        try:
-            response.raise_for_status()
-        except requests.HTTPError as error:
-            detail = html.unescape(
-                re.sub(r"<[^>]+>", " ", getattr(response, "text", ""))
-            )
-            detail = " ".join(detail.split())[:600]
-            message = (
-                f"USGS IV request failed for gage {sites} from "
-                f"{start_time:%Y-%m-%d %H:%M:%S UTC} to "
-                f"{end_time:%Y-%m-%d %H:%M:%S UTC}"
-            )
-            if detail:
-                message = f"{message}: {detail}"
-            raise requests.HTTPError(message, response=response) from error
-        return self._parse_response(response.json())
-
-    @staticmethod
-    def _parse_request_time(value: str, name: str) -> pd.Timestamp:
-        """Return a UTC timestamp accepted by the USGS IV service."""
-        try:
-            timestamp = pd.Timestamp(value)
-        except (TypeError, ValueError) as error:
-            raise ValueError(f"USGS request {name} is not a valid timestamp: {value!r}") from error
-
-        if pd.isna(timestamp):
-            raise ValueError(f"USGS request {name} is not a valid timestamp: {value!r}")
-        if timestamp.tzinfo is None:
-            return timestamp.tz_localize("UTC")
-        return timestamp.tz_convert("UTC")
-
-    @staticmethod
-    def _parse_response(payload: dict[str, Any]) -> pd.DataFrame:
-        rows = []
-        time_series = payload.get("value", {}).get("timeSeries", [])
-        for series_index, series in enumerate(time_series):
-            source_info = series.get("sourceInfo", {})
-            site_codes = source_info.get("siteCode", [])
-            site_code = site_codes[0].get("value", "") if site_codes else ""
-            unit = (
-                series.get("variable", {})
-                .get("unit", {})
-                .get("unitCode", "")
-            )
-            for values_group in series.get("values", []):
-                for observation in values_group.get("value", []):
-                    rows.append(
-                        {
-                            "value_time": observation.get("dateTime"),
-                            "value": observation.get("value"),
-                            "usgs_site_code": site_code,
-                            "measurement_unit": unit,
-                            "series": series_index,
-                        }
-                    )
-
-        columns = [
-            "value_time",
-            "value",
-            "usgs_site_code",
-            "measurement_unit",
-            "series",
-        ]
-        if not rows:
-            return pd.DataFrame(columns=columns)
-
-        dataframe = pd.DataFrame(rows, columns=columns)
-        dataframe["value_time"] = (
-            pd.to_datetime(dataframe["value_time"], utc=True)
-            .dt.tz_localize(None)
-        )
-        dataframe["value"] = pd.to_numeric(
-            dataframe["value"],
-            errors="coerce",
-        )
-        return dataframe.sort_values("value_time", ignore_index=True)
+RATE_LIMIT_HINT = (
+    "The USGS Water Data API hourly request limit was reached. Set API_USGS_PAT "
+    "to a free key from https://api.waterdata.usgs.gov/signup/ for a higher limit, "
+    "wait for the limit to reset, then rerun with --skip-existing to keep the "
+    "gages already downloaded."
+)
 
 
 # ============================================================
@@ -314,6 +193,14 @@ def parse_args() -> argparse.Namespace:
         "--audit-existing",
         action="store_true",
         help="Audit existing hourly CSV files without downloading them again.",
+    )
+    parser.add_argument(
+        "--skip-existing",
+        action="store_true",
+        help=(
+            "Download only gages without an hourly CSV file in --output-dir; "
+            "audit the rest. Use it to resume after the hourly request limit."
+        ),
     )
     parser.add_argument(
         "--workers",
@@ -598,6 +485,8 @@ def fetch_and_save_hourly_usgs_data(service,
 
     except Exception as e:
         print(f"[ERROR] Failed to fetch/process data for gage {gage_id}: {e}")
+        if is_rate_limited(e):
+            print(f"[ERROR] {RATE_LIMIT_HINT}")
         return False
 
 
@@ -612,6 +501,7 @@ def get_usgs_data_driver(
     aggregate: bool = True,
     *,
     audit_existing: bool = False,
+    skip_existing: bool = False,
     qc_start: str | None = None,
     qc_end: str | None = None,
     min_hourly_coverage: float = 0.95,
@@ -651,13 +541,22 @@ def get_usgs_data_driver(
     if workers not in (1, 2, 3):
         raise ValueError("--workers must be 1, 2, or 3")
 
+    if not audit_existing and not os.environ.get("API_USGS_PAT"):
+        print(
+            "[INFO] No USGS API key found in API_USGS_PAT. Anonymous requests are "
+            "limited per hour; get a free key at https://api.waterdata.usgs.gov/signup/"
+        )
+
     failed_gages = []
     qc_rows = []
     output_dir = Path(output_dir)
     def process_gage(gage_id: str) -> tuple[str, bool, dict[str, object]]:
         success = True
-        if not audit_existing:
-            with USGSIVDataService() as service:
+        output_path = output_dir / f"gage_{gage_id}_hourly_streamflow.csv"
+        if skip_existing and not audit_existing and output_path.is_file():
+            print(f"[INFO] Gage {gage_id}: keeping existing {output_path} (--skip-existing)")
+        elif not audit_existing:
+            with USGSWaterDataService() as service:
                 success = fetch_and_save_hourly_usgs_data(
                     service=service,
                     gage_id=gage_id,
@@ -667,7 +566,7 @@ def get_usgs_data_driver(
                     aggregate=aggregate,
                 )
         qc = audit_hourly_streamflow(
-            output_dir / f"gage_{gage_id}_hourly_streamflow.csv",
+            output_path,
             gage_id,
             qc_start,
             qc_end,
@@ -742,6 +641,7 @@ if __name__ == "__main__":
         end=args.end,
         aggregate=args.aggregate,
         audit_existing=args.audit_existing,
+        skip_existing=args.skip_existing,
         qc_start=args.qc_start,
         qc_end=args.qc_end,
         min_hourly_coverage=args.min_hourly_coverage,

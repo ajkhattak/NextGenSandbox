@@ -62,6 +62,13 @@
 # given to the pixi installer.
 # export PIXI_HOME="/path/to/pixi"
 
+# --- USGS Water Data API --------------------------------------------------------
+# Streamflow downloads and calibration without local observations use the USGS
+# Water Data API, which limits requests per hour. A free key from
+# https://api.waterdata.usgs.gov/signup/ raises the limit to 1,000 per hour.
+# This file is ignored by Git; keep the key out of shared scripts.
+# export API_USGS_PAT="your-key"
+
 # --- Other setups (optional) -------------------------------------------------
 # To keep several setups side by side (compiler stacks, clusters, build types),
 # copy this file to sandbox_settings_<name>.sh, give each its own

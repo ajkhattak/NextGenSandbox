@@ -330,9 +330,19 @@ check_subset <- function(tolerance = 5, plot = FALSE){
   
   # We COULD check if these match, but I think they always do. 
   
-  # Pull the NWIS metadata for this gage to get the drainage area
-  gage_meta <- suppressMessages(readNWISsite(basin))
-  usgs_area_sqmi <- gage_meta$drain_area_va
+  # Documented drainage area (square miles) from the USGS Water Data API
+  # monitoring-locations collection; it replaces NWIS drain_area_va, because
+  # the legacy WaterServices behind readNWISsite() are decommissioned on
+  # February 22, 2027.
+  gage_meta <- suppressMessages(dataRetrieval::read_waterdata_monitoring_location(
+    monitoring_location_id = paste0("USGS-", basin),
+    properties = c("monitoring_location_id", "drainage_area"),
+    skipGeometry = TRUE
+  ))
+  if (nrow(gage_meta) == 0 || !"drainage_area" %in% names(gage_meta)) {
+    stop(sprintf("No drainage_area returned for monitoring location 'USGS-%s'.", basin))
+  }
+  usgs_area_sqmi <- as.numeric(gage_meta$drainage_area[1])
 
   # Convert the USGS area to km^2
   usgs_area_sqkm <- usgs_area_sqmi*2.58999

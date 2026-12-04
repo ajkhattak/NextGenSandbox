@@ -3,8 +3,11 @@
 
 The hydrofabric area is the sum of ``areasqkm`` in the GeoPackage ``divides``
 layer. The NLDI area is calculated from its network-derived basin boundary.
-The documented USGS drainage area is ``drain_area_va`` from the NWIS site
-service, reported in square miles and converted here to square kilometers.
+The documented USGS drainage area is ``drainage_area`` from the USGS Water
+Data API monitoring-locations collection (formerly ``drain_area_va`` from the
+NWIS site service), reported in square miles and converted here to square
+kilometers. Set ``API_USGS_PAT`` to a free key from
+https://api.waterdata.usgs.gov/signup/ for a higher hourly request limit.
 
 Examples
 --------
@@ -41,7 +44,6 @@ import sqlite3
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from io import StringIO
 from pathlib import Path
 from threading import Lock
 from typing import Iterable
@@ -53,7 +55,6 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 
-NWIS_SITE_URL = "https://waterservices.usgs.gov/nwis/site/"
 NLDI_BASIN_URL = (
     "https://api.water.usgs.gov/nldi/linked-data/nwissite/"
     "USGS-{gage_id}/basin"
@@ -210,70 +211,60 @@ def _nwis_session() -> requests.Session:
     return session
 
 
-def _parse_nwis_rdb(text: str) -> pd.DataFrame:
-    lines = [line for line in text.splitlines() if line and not line.startswith("#")]
-    if len(lines) < 2:
-        return pd.DataFrame()
-    table = pd.read_csv(StringIO("\n".join(lines)), sep="\t", dtype="string")
-    if not table.empty and table.iloc[0].astype(str).str.match(r"^\d+[a-z]$").mean() > 0.5:
-        table = table.iloc[1:].reset_index(drop=True)
-    return table
+def _fetch_monitoring_locations(monitoring_location_ids: list[str]) -> pd.DataFrame:
+    from dataretrieval import waterdata
+
+    dataframe, _metadata = waterdata.get_monitoring_locations(
+        monitoring_location_id=monitoring_location_ids,
+        properties=["monitoring_location_name", "drainage_area"],
+        skip_geometry=True,
+    )
+    return dataframe
 
 
 def fetch_usgs_drainage_areas(
     gage_ids: Iterable[str],
     *,
     batch_size: int = 50,
-    timeout_seconds: int = 60,
+    fetch=None,
 ) -> pd.DataFrame:
-    """Fetch NWIS station name and drainage area for each requested gage."""
+    """Fetch USGS station name and drainage area for each requested gage.
+
+    Uses the monitoring-locations collection of the USGS Water Data API, whose
+    ``drainage_area`` is in square miles (the former NWIS ``drain_area_va``).
+    """
+    fetch = fetch or _fetch_monitoring_locations
     ids = sorted(set(map(str, gage_ids)))
-    session = _nwis_session()
     tables: list[pd.DataFrame] = []
     batch_count = max(1, (len(ids) + batch_size - 1) // batch_size)
     print(
-        f"Fetching NWIS metadata for {len(ids)} gage(s) in {batch_count} batch(es)...",
+        f"Fetching USGS monitoring-location metadata for {len(ids)} gage(s) "
+        f"in {batch_count} batch(es)...",
         flush=True,
     )
     for start in range(0, len(ids), batch_size):
         batch = ids[start : start + batch_size]
-        response = session.get(
-            NWIS_SITE_URL,
-            params={
-                "format": "rdb",
-                "sites": ",".join(batch),
-                "siteOutput": "expanded",
-                "siteStatus": "all",
-            },
-            timeout=timeout_seconds,
-        )
-        response.raise_for_status()
-        table = _parse_nwis_rdb(response.text)
-        if not table.empty:
+        table = fetch([f"USGS-{gage_id}" for gage_id in batch])
+        if table is not None and not table.empty:
             tables.append(table)
         batch_number = start // batch_size + 1
-        print(f"NWIS metadata: batch {batch_number}/{batch_count}", flush=True)
+        print(f"USGS monitoring-location metadata: batch {batch_number}/{batch_count}", flush=True)
 
+    columns = ["gage_id", "station_name", "usgs_area_sqmi", "usgs_area_sqkm"]
     if not tables:
-        return pd.DataFrame(columns=["gage_id", "station_name", "usgs_area_sqmi", "usgs_area_sqkm"])
+        return pd.DataFrame(columns=columns)
     sites = pd.concat(tables, ignore_index=True)
-    if "agency_cd" in sites:
-        sites = sites.loc[sites["agency_cd"].astype("string").str.strip().eq("USGS")]
-    required = {"site_no", "station_nm", "drain_area_va"}
+    required = {"monitoring_location_id", "monitoring_location_name", "drainage_area"}
     missing = sorted(required - set(sites))
     if missing:
-        raise KeyError(f"NWIS response is missing columns: {missing}")
-    sites = sites.rename(
-        columns={
-            "site_no": "gage_id",
-            "station_nm": "station_name",
-            "drain_area_va": "usgs_area_sqmi",
-        }
-    )
-    sites["gage_id"] = sites["gage_id"].astype("string").str.strip()
-    sites["usgs_area_sqmi"] = pd.to_numeric(sites["usgs_area_sqmi"], errors="coerce")
+        raise KeyError(f"USGS monitoring-locations response is missing columns: {missing}")
+    location = sites["monitoring_location_id"].astype("string").str.strip()
+    sites = sites.loc[location.str.startswith("USGS-")].copy()
+    sites["gage_id"] = location.loc[sites.index].str.removeprefix("USGS-")
+    sites["station_name"] = sites["monitoring_location_name"]
+    sites["usgs_area_sqmi"] = pd.to_numeric(sites["drainage_area"], errors="coerce")
     sites["usgs_area_sqkm"] = sites["usgs_area_sqmi"] * SQUARE_MILES_TO_SQUARE_KM
-    return sites[["gage_id", "station_name", "usgs_area_sqmi", "usgs_area_sqkm"]].drop_duplicates("gage_id")
+    return sites[columns].drop_duplicates("gage_id").reset_index(drop=True)
 
 
 def compare_basin_areas(
@@ -349,9 +340,7 @@ def compare_basin_areas(
         )
 
     query_ids = local.loc[local["gage_id"].ne(""), "gage_id"].tolist()
-    usgs = fetch_usgs_drainage_areas(
-        query_ids, batch_size=batch_size, timeout_seconds=timeout_seconds
-    )
+    usgs = fetch_usgs_drainage_areas(query_ids, batch_size=batch_size)
     nldi = fetch_nldi_basin_areas(
         query_ids,
         timeout_seconds=timeout_seconds,

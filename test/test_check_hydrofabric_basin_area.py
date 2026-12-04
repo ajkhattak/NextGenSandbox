@@ -565,5 +565,73 @@ class TestHydrofabricBasinArea(unittest.TestCase):
             self.assertEqual(rendered.loc["08070500", "figure_page"], 2)
 
 
+class TestUsgsDrainageAreas(unittest.TestCase):
+    def test_drainage_areas_come_from_monitoring_locations_in_square_miles(self):
+        requests = []
+
+        def fake_fetch(ids):
+            requests.append(ids)
+            return pd.DataFrame(
+                {
+                    "monitoring_location_id": ["USGS-01491000", "USGS-08070500"],
+                    "monitoring_location_name": [
+                        "CHOPTANK RIVER NEAR GREENSBORO, MD",
+                        "CANEY CK NR SPLENDORA, TX",
+                    ],
+                    "drainage_area": [113.0, None],
+                }
+            )
+
+        with patch("builtins.print"):
+            table = checker.fetch_usgs_drainage_areas(
+                ["08070500", "01491000", "01491000"], fetch=fake_fetch
+            )
+
+        self.assertEqual(requests, [["USGS-01491000", "USGS-08070500"]])
+        self.assertEqual(table["gage_id"].tolist(), ["01491000", "08070500"])
+        self.assertEqual(table.loc[0, "station_name"], "CHOPTANK RIVER NEAR GREENSBORO, MD")
+        self.assertAlmostEqual(table.loc[0, "usgs_area_sqmi"], 113.0)
+        self.assertAlmostEqual(table.loc[0, "usgs_area_sqkm"], 113.0 * 2.589988110336)
+        self.assertTrue(pd.isna(table.loc[1, "usgs_area_sqkm"]))
+
+    def test_drainage_area_requests_are_batched(self):
+        sizes = []
+
+        def fake_fetch(ids):
+            sizes.append(len(ids))
+            return pd.DataFrame()
+
+        with patch("builtins.print"):
+            table = checker.fetch_usgs_drainage_areas(
+                [f"{n:08d}" for n in range(120)], batch_size=50, fetch=fake_fetch
+            )
+
+        self.assertEqual(sizes, [50, 50, 20])
+        self.assertEqual(
+            table.columns.tolist(), ["gage_id", "station_name", "usgs_area_sqmi", "usgs_area_sqkm"]
+        )
+
+    def test_default_fetch_uses_supported_dataretrieval_arguments(self):
+        import inspect
+
+        from dataretrieval import waterdata
+
+        captured = {}
+
+        def fake_get_monitoring_locations(**query):
+            inspect.signature(waterdata.get_monitoring_locations).bind(**query)
+            captured.update(query)
+            return pd.DataFrame(), None
+
+        with (
+            patch.object(waterdata, "get_monitoring_locations", fake_get_monitoring_locations),
+            patch("builtins.print"),
+        ):
+            checker.fetch_usgs_drainage_areas(["01491000"])
+
+        self.assertEqual(captured["monitoring_location_id"], ["USGS-01491000"])
+        self.assertIn("drainage_area", captured["properties"])
+
+
 if __name__ == "__main__":
     unittest.main()

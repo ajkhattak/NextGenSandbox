@@ -30,11 +30,27 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   imports keep working for this release with a warning when the repository
   folder is on the import path. R paths such as
   `src/R/install_load_libs.R` become `src/sandbox_subset/install_load_libs.R`.
+- **USGS data now come from the USGS Water Data API.** USGS decommissions the
+  legacy NWIS WaterServices on February 22, 2027, with outages on January 27
+  and February 15-17. The new API limits requests per hour: register a free key
+  at https://api.waterdata.usgs.gov/signup/ and set `API_USGS_PAT`, for example
+  in `sandbox_settings.sh`. Calibration runs without local streamflow
+  observations now download them through the new API as well. For many gages,
+  download observations once with `utils/python/download_usgs_streamflow.py`
+  and configure them in the `observations` block. See "USGS Water Data API" in
+  `docs/observations.md`.
 - `./bootstrap.sh --subset` is no longer supported on macOS. Install the
   subsetting R packages into your own R installation instead (see Step 4 in
   `docs/install.md`).
 
 ### Added
+
+- `ngen_cal_plugins.usgs_observations_plugin.UsgsWaterDataObservations`, which
+  supplies USGS streamflow from the Water Data API when no local observations
+  are configured, in place of ngen-cal's built-in WaterServices provider. It
+  returns the same series as that provider.
+- `--skip-existing` for `download_usgs_streamflow.py`, to resume after the
+  hourly request limit without downloading finished gages again.
 
 - `sandbox_activate.sh`, a tracked activation script that is updated with the
   repository, and the site settings file `sandbox_settings.sh` it creates on
@@ -48,6 +64,13 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 - pixi troubleshooting sections in `docs/diagnostics.md`.
 
 ### Changed
+
+- `utils/python/download_usgs_streamflow.py`,
+  `utils/python/check_hydrofabric_basin_area.py`, and
+  `src/sandbox_subset/qaqc_model_attributes.R` read from the USGS Water Data API
+  instead of NWIS WaterServices. Command-line options and output files are
+  unchanged. `install_load_libs.R` updates `dataRetrieval` when the installed
+  version lacks the Water Data API functions.
 
 - ngen models (Noah-OWP-Modular, CFE, PET, SoilFreezeThaw,
   SoilMoistureProfiles, CASAM/LGAR-C, Snow17, SAC-SMA), the hfsubsetR and zonal

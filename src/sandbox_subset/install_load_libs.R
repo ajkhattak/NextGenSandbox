@@ -157,6 +157,40 @@ if (mode == "install") {
   }
 }
 
+# The subset step reads gage metadata from the USGS Water Data API (the legacy
+# NWIS WaterServices are decommissioned on February 22, 2027). That needs a dataRetrieval
+# release with read_waterdata_monitoring_location(). Read the NAMESPACE file
+# instead of loading the package, so an upgrade in this session is detected.
+dataretrieval_has_waterdata_api <- function() {
+  namespace_file <- system.file("NAMESPACE", package = "dataRetrieval")
+  nzchar(namespace_file) &&
+    any(grepl("read_waterdata_monitoring_location", readLines(namespace_file), fixed = TRUE))
+}
+
+if ("dataRetrieval" %in% rownames(installed.packages()) && !dataretrieval_has_waterdata_api()) {
+  old_version <- as.character(utils::packageVersion("dataRetrieval"))
+  if (mode == "install") {
+    message(
+      "Updating CRAN package dataRetrieval ", old_version,
+      ": it lacks the USGS Water Data API functions"
+    )
+    install.packages("dataRetrieval", dependencies = TRUE)
+    if (!dataretrieval_has_waterdata_api()) {
+      stop(
+        "dataRetrieval is still missing read_waterdata_monitoring_location() after the update.\n",
+        "Update it in your R environment: install.packages(\"dataRetrieval\")"
+      )
+    }
+  } else {
+    stop(
+      "dataRetrieval ", old_version, " is too old: it lacks ",
+      "read_waterdata_monitoring_location(), which the subset step needs for the ",
+      "USGS Water Data API.\n",
+      install_hint
+    )
+  }
+}
+
 installed <- rownames(installed.packages())
 
 if (mode == "install") {
