@@ -26,31 +26,24 @@ instances. Edit them only when you need different parameter ranges, initial
 conditions, model switches, static attributes, or trained-model paths.
 
 For a custom project, make a project-specific copy of the relevant top-level
-configuration file rather than repeatedly changing the distributed sample.
-`sandbox init` writes that copy for you (see
+configuration file rather than repeatedly changing the distributed sample (see
 [Start a New Configuration](#start-a-new-configuration)).
 
 ## Start a New Configuration
 
-`sandbox init` writes a starter configuration from
-`configs/sandbox_config.yaml`, with its comments kept and any values you give
-filled in:
+Copy the starter configuration and edit the copy:
 
 ```bash
-sandbox init -o configs/my_project.yaml \
-  --gage 01491000 08070500 \
-  --formulation "NOM, CFE, T-ROUTE" \
-  --input-dir /path/to/inputs \
-  --output-dir /path/to/outputs
+cp configs/sandbox_config.yaml configs/my_project.yaml
 ```
 
-All options are optional. `--formulation` takes the models in order, as listed
-by `sandbox --formulations`, and names the formulation from them (`nom_cfe`
-above) unless you add `--name`. `--input-dir` and `--output-dir` are written as
-full paths: `~`, `$HOME`, and relative paths are expanded from the folder you
-run the command in, and the command prints each path it expanded. The command
-refuses to replace an existing file unless you add `--force`. Replace any
-`<...>` placeholders it leaves, then check the file.
+Replace every `<...>` placeholder. Write `general.input_dir` and
+`general.output_dir` as full paths, starting with `/`, and quote gage IDs, for
+example `ids: ["01491000"]`. Then check the file, as described next.
+
+Keep the copy in `configs/` so your editor still finds the schema (see
+[Editor completion and checking](#editor-completion-and-checking)); a copy in
+another folder needs its first line changed.
 
 ## Check a Configuration
 
@@ -124,9 +117,13 @@ use the schema automatically:
 # yaml-language-server: $schema=./sandbox_config.schema.json
 ```
 
-The path is relative to the configuration file. The distributed samples and
-files written by `sandbox init` already have the line. For a file outside the
-repository, `sandbox init` writes the absolute path to the schema.
+The path is relative to the configuration file. The distributed samples already
+have the line, so a copy in `configs/` works as it is. For a copy in another
+folder, point the line to the schema with a full path:
+
+```yaml
+# yaml-language-server: $schema=/path/to/NextGenSandbox/configs/sandbox_config.schema.json
+```
 
 The schema is generated from `src/sandbox_workflow/config_schema.py`; a test
 keeps the two in step.

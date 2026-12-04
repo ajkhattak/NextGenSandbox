@@ -62,9 +62,7 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 ### Added
 
 - `sandbox validate`, which checks a configuration file and lists every
-  problem with its line number, and `sandbox init`, which writes a starter
-  configuration with your gages, formulation, and folders filled in. It
-  writes the folders as full paths, expanding `~`, `$HOME`, and relative paths.
+  problem with its line number.
 - `configs/sandbox_config.schema.json`, generated from
   `src/sandbox_workflow/config_schema.py`, for key completion and checking in
   editors such as VS Code with the YAML extension.

@@ -347,11 +347,10 @@ def write_gage_override_config(
     return temp_path, temp_path
 
 
-SUBCOMMANDS = ("validate", "init")
+SUBCOMMANDS = ("validate",)
 OTHER_COMMANDS_HELP = """other commands:
   sandbox validate [-i FILE]   check a configuration file and list every problem
-  sandbox init [-o FILE]       write a starter configuration file
-Run "sandbox validate -h" or "sandbox init -h" for their options."""
+Run "sandbox validate -h" for its options."""
 
 
 def default_config_path() -> Path:
@@ -405,10 +404,7 @@ def check_config_before_run(path) -> None:
 def main():
 
     if len(sys.argv) > 1 and sys.argv[1] in SUBCOMMANDS:
-        from .config_init import run_init
-
-        command = {"validate": run_validate, "init": run_init}[sys.argv[1]]
-        sys.exit(command(sys.argv[2:]))
+        sys.exit(run_validate(sys.argv[2:]))
 
     parser = argparse.ArgumentParser(
         description="NextGenSandbox workflow",

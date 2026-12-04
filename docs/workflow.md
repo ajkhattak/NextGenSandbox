@@ -41,21 +41,15 @@ All commands use the same project `sandbox_config.yaml`.
 
 ## Step 1: Create Project Configuration
 
-Write a starter configuration, filling in what you already know:
+Start from the distributed samples:
 
 ```bash
-sandbox init -o configs/my_project.yaml \
-  --gage 01308000 --formulation "PET, CFE, T-ROUTE"
+cp configs/sandbox_config.yaml configs/my_project.yaml
 ```
-
-`sandbox init` copies `configs/sandbox_config.yaml` with its comments; you can
-also copy that file yourself. Add `--input-dir` and `--output-dir` to fill in
-the two project folders; they are written as full paths, which the workflow
-requires.
 
 Review the following project decisions in `my_project.yaml`:
 
-1. Choose reusable resource and generated output directories.
+1. Choose reusable resource and generated output directories, as full paths.
 2. Choose one resource layout for the project.
 3. Define the complete project gage set.
 4. Configure the hydrofabric source or existing geopackages.

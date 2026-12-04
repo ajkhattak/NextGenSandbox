@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import yaml
 
-from sandbox_workflow import cli, config_init, config_schema
+from sandbox_workflow import cli, config_schema
 
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = REPO / "configs" / "sandbox_config.yaml"
@@ -426,74 +426,18 @@ class TestCommands(unittest.TestCase):
         runtime.assert_not_called()
         self.assertIn("sandbox validate -i", err.getvalue())
 
-    def test_init_writes_a_filled_in_starter_config(self):
+    def test_sandbox_validate_runs_from_the_main_command(self):
         with tempfile.TemporaryDirectory() as tmp:
-            output = Path(tmp) / "runs" / "my_config.yaml"
-            code, out, _ = self.run_command(
-                config_init.run_init,
-                [
-                    "-o", str(output),
-                    "--gage", "01491000", "08070500",
-                    "--formulation", "nom, cfe",
-                    "--input-dir", str(Path(tmp) / "in"),
-                    "--output-dir", str(Path(tmp) / "out"),
-                ],
-            )
-            text = output.read_text()
-            config = yaml.safe_load(text)
-            _, report = config_schema.load_and_validate(output)
-
-            self.assertEqual(code, 0, out)
-            self.assertEqual(config["general"]["gages"]["ids"], ["01491000", "08070500"])
-            self.assertEqual(config["formulations"], {"nom_cfe": {"models": "NOM, CFE, T-ROUTE", "verbosity": 0}})
-            self.assertEqual(config["simulation"]["label"], "nom_cfe")
-            self.assertIn("# Minimal NextGenSandbox project configuration.", text)
-            self.assertEqual(report.errors, [], report.format())
-            # Outside the repository, editors get the absolute schema path.
-            self.assertEqual(
-                text.splitlines()[0],
-                f"# yaml-language-server: $schema={(REPO / 'configs' / config_schema.SCHEMA_FILE).as_posix()}",
-            )
-
-            code, _, err = self.run_command(config_init.run_init, ["-o", str(output)])
-            self.assertEqual(code, 2)
-            self.assertIn("already exists", err)
-
-    def test_init_writes_project_folders_as_full_paths(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp) / "home"
-            work = Path(tmp) / "work"
-            work.mkdir()
-            output = Path(tmp) / "my_config.yaml"
-            previous = os.getcwd()
-            os.chdir(work)
-            try:
-                with patch.dict("os.environ", {"HOME": str(home)}):
-                    code, out, _ = self.run_command(
-                        config_init.run_init,
-                        ["-o", str(output), "--input-dir", "inputs", "--output-dir", "~/outputs"],
-                    )
-            finally:
-                os.chdir(previous)
-            general = yaml.safe_load(output.read_text())["general"]
-
-        self.assertEqual(code, 0, out)
-        self.assertEqual(general["input_dir"], str(Path(os.path.realpath(work)) / "inputs"))
-        self.assertEqual(general["output_dir"], str(home / "outputs"))
-        self.assertIn(f"general.output_dir: ~/outputs -> {home / 'outputs'}", out)
-
-    def test_init_rejects_an_unsupported_formulation(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            code, _, err = self.run_command(
-                config_init.run_init,
-                ["-o", str(Path(tmp) / "x.yaml"), "--formulation", "PET, CFE-X"],
-            )
-        self.assertEqual(code, 2)
-        self.assertIn("unsupported formulation", err)
-
-    def test_init_inside_the_repository_uses_a_relative_schema_path(self):
-        line = config_init.schema_modeline(REPO / "configs" / "mine.yaml")
-        self.assertEqual(line, f"# yaml-language-server: $schema={config_schema.SCHEMA_FILE}\n")
+            path = Path(tmp) / "config.yaml"
+            path.write_text(yaml.safe_dump(ready_config(Path(tmp))))
+            with (
+                patch.object(cli.sys, "argv", ["sandbox", "validate", "--schema-only", str(path)]),
+                contextlib.redirect_stdout(io.StringIO()) as out,
+                self.assertRaises(SystemExit) as stop,
+            ):
+                cli.main()
+        self.assertEqual(stop.exception.code, 0, out.getvalue())
+        self.assertIn("Checked", out.getvalue())
 
 
 if __name__ == "__main__":
