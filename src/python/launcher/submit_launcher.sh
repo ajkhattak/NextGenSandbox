@@ -63,7 +63,7 @@ unset PYTHONPATH
 
 if [ -z "${SANDBOX_ENV:-}" ]; then
     echo "ERROR: SANDBOX_ENV is not set. Configure launcher.environment_script"
-    echo "or source the Sandbox profile before launching:"
+    echo "or source sandbox_activate.sh before launching:"
     echo "  source ./sandbox_activate.sh"
     exit 1
 fi

@@ -10,9 +10,9 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   `sandbox_profile.sh` copy that earlier versions asked you to make from
   `configs/sandbox_profile.sh`. Your old copy keeps working after `git pull`,
   but it no longer receives updates, and `./bootstrap.sh --check` warns about
-  it. To switch, run `source ./sandbox_activate.sh` (it creates
-  `sandbox_settings.sh`), copy the active module loads and other settings from
-  your old copy into `sandbox_settings.sh`, and delete the old copy. See
+  it, listing the lines you added or changed in it. To switch, run
+  `source ./sandbox_activate.sh` (it creates `sandbox_settings.sh`), paste only
+  those listed lines into `sandbox_settings.sh`, and delete the old copy. See
   "Switching From An Old sandbox_profile.sh" in `docs/diagnostics.md`.
 - **Environments are now built with pixi.** Install pixi once
   (`docs/install.md`), then rebuild: `./bootstrap.sh --sandbox`, and on Linux
@@ -42,7 +42,8 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   R packages, and the NetCDF releases in `utils/setup_ec2.sh` are pinned to
   fixed versions instead of following moving branches.
 - `bootstrap.sh --check` reports pixi, the activation script and settings file,
-  and profile copies made from the old template.
+  and profile copies made from the old template, listing the lines the user
+  added or changed by comparing the copy with the template in Git history.
 - macOS setup recommends CRAN's R (`brew install --cask r-app`) or RStudio for
   subsetting.
 

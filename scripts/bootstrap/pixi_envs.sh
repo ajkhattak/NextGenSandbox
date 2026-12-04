@@ -48,7 +48,7 @@ print_pixi_install_hint() {
     echo "To install somewhere other than ~/.pixi (for example, outside a small"
     echo "home quota), add PIXI_HOME=/path/to/pixi before bash in that command,"
     echo "and set the same PIXI_HOME in sandbox_settings.sh."
-    echo "Then source the profile and rerun this step. See docs/install.md."
+    echo "Then source sandbox_activate.sh and rerun this step. See docs/install.md."
 }
 
 # Point an environment path at a pixi prefix. A previous environment found at

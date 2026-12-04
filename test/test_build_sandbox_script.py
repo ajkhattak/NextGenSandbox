@@ -177,7 +177,7 @@ class TestBuildSandboxScript(unittest.TestCase):
             self.assertFalse((root / "home" / ".bashrc").exists())
 
     def _profile_checkout(self, root):
-        """A minimal checkout with the profile, its helper, and the settings example."""
+        """A minimal checkout with sandbox_activate.sh, its helper, and the settings example."""
         (root / "scripts" / "bootstrap").mkdir(parents=True)
         (root / "configs").mkdir()
         shutil.copy2(self.repo_root / "sandbox_activate.sh", root / "sandbox_activate.sh")
@@ -337,6 +337,73 @@ class TestBuildSandboxScript(unittest.TestCase):
         self.assertTrue((self.repo_root / "sandbox_activate.sh").is_file())
         self.assertFalse((self.repo_root / "configs" / "sandbox_activate.sh").exists())
         self.assertTrue((self.repo_root / "configs" / "sandbox_settings.example.sh").is_file())
+
+    def test_check_lists_lines_changed_in_old_profile_copy(self):
+        template = (
+            "#!/usr/bin/env bash\n"
+            "# Uncomment and adjust on HPC systems:\n"
+            "# module load gcc openmpi\n"
+            'export SANDBOX_BUILD_DIR="${SANDBOX_BUILD_DIR:-$SANDBOX_REPO/build}"\n'
+            "if command -v mpicc >/dev/null 2>&1; then\n"
+            '    export CC="$(command -v mpicc)"\n'
+            "fi\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            (root / "configs").mkdir(parents=True)
+            (root / "scripts" / "bootstrap").mkdir(parents=True)
+            for name in ("bootstrap.sh", "scripts/bootstrap/pixi_envs.sh"):
+                shutil.copy2(self.repo_root / name, root / name)
+            (root / "configs" / "sandbox_profile.sh").write_text(template)
+            git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t"]
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            subprocess.run([*git, "add", "-A"], check=True)
+            subprocess.run([*git, "commit", "-qm", "template"], check=True)
+            subprocess.run([*git, "rm", "-q", "configs/sandbox_profile.sh"], check=True)
+            subprocess.run([*git, "commit", "-qm", "remove template"], check=True)
+
+            unchanged = Path(tmp) / "unchanged.sh"
+            unchanged.write_text(template)
+            edited = Path(tmp) / "edited.sh"
+            edited.write_text(
+                template.replace("# module load gcc openmpi", "module load gcc/13 openmpi/4")
+                .replace("$SANDBOX_REPO/build}", "/scratch/me/build}")
+                + "\n# my compilers\nexport FC=gfortran\n"
+            )
+
+            def check(repo, profile):
+                return subprocess.run(
+                    [str(repo / "bootstrap.sh"), "--check"],
+                    cwd=repo,
+                    env={"PATH": os.environ["PATH"], "HOME": tmp, "TERM": "dumb",
+                         "SANDBOX_PROFILE": str(profile)},
+                    capture_output=True,
+                    text=True,
+                ).stdout
+
+            output = check(root, unchanged)
+            self.assertIn("This copy is the unchanged template from commit", output)
+            self.assertIn("Delete your unchanged old profile copy", output)
+
+            output = check(root, edited)
+            self.assertIn("Lines you added or changed", output)
+            listed = output.split("Move these into sandbox_settings.sh:")[1].split("Full comparison:")[0]
+            self.assertEqual(
+                [line.strip() for line in listed.strip().splitlines()],
+                [
+                    "module load gcc/13 openmpi/4",
+                    'export SANDBOX_BUILD_DIR="${SANDBOX_BUILD_DIR:-/scratch/me/build}"',
+                    "export FC=gfortran",
+                ],
+            )
+            self.assertNotIn("command -v mpicc", listed)
+
+            no_history = Path(tmp) / "no_history"
+            (no_history / "scripts" / "bootstrap").mkdir(parents=True)
+            for name in ("bootstrap.sh", "scripts/bootstrap/pixi_envs.sh"):
+                shutil.copy2(self.repo_root / name, no_history / name)
+            output = check(no_history, edited)
+            self.assertIn("changes cannot be listed", output)
 
     def test_check_flags_profiles_copied_from_old_template(self):
         with tempfile.TemporaryDirectory() as tmp:

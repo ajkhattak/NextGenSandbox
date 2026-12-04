@@ -282,9 +282,11 @@ it loaded.
 **Upgrading from an earlier version.** Earlier versions asked you to copy
 `configs/sandbox_profile.sh` to `sandbox_profile.sh` and edit the copy. That
 copy keeps working after `git pull`, but it no longer receives updates, and
-`./bootstrap.sh --check` warns about it. To switch, run
-`source ./sandbox_activate.sh` (it creates `sandbox_settings.sh`), copy the
-active module loads and other settings from your old copy into
+`./bootstrap.sh --check` warns about it. With the old copy loaded, the check
+also lists the lines you added or changed in it (module loads,
+`SANDBOX_BUILD_DIR`, compilers, and similar settings), or says the copy is
+unchanged. To switch, run `source ./sandbox_activate.sh` in a new terminal (it
+creates `sandbox_settings.sh`), paste only those listed lines into
 `sandbox_settings.sh`, and delete the old copy. See
 [Switching From An Old sandbox_profile.sh](./diagnostics.md#switching-from-an-old-sandbox_profilesh).
 

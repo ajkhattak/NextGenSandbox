@@ -56,20 +56,43 @@ Symptom from `./bootstrap.sh --check`:
 
 ```text
 [WARN] Loaded an old profile copy: .../sandbox_profile.sh
+       ...
+       Lines you added or changed (compared with the template from commit 0c4957c).
+       Move these into sandbox_settings.sh:
+         module load gcc/13.2.0 openmpi/4.1.6
+         export SANDBOX_BUILD_DIR="${SANDBOX_BUILD_DIR:-/scratch/me/build}"
 ```
 
-To switch, open a new terminal in the repository folder and run:
+Most of an old copy is the template's own logic, which `sandbox_activate.sh`
+now provides. Move only the lines you added or changed yourself, typically:
+
+- `module load` (or `module purge`) commands;
+- `SANDBOX_BUILD_DIR`, including a default you edited in place, such as
+  `${SANDBOX_BUILD_DIR:-/scratch/me/build}`;
+- compilers (`CC`, `CXX`, `FC`), `NETCDF_ROOT`, `BOOST_ROOT`, or `PIXI_HOME`.
+
+`./bootstrap.sh --check` lists these lines for you. It compares the loaded copy
+with the template version in Git history that it came from. If the copy is
+unchanged, the check says there is nothing to move. In a shallow clone, which
+has no history, the check cannot compare, so look for the lines above by hand.
+
+To switch, open a new terminal in the repository folder:
+
+```bash
+source ./sandbox_profile.sh         # load the old copy
+./bootstrap.sh --check              # lists the lines you added or changed
+```
+
+Then open a new terminal again and run:
 
 ```bash
 source ./sandbox_activate.sh        # creates sandbox_settings.sh
 ```
 
-Copy any active (uncommented) module loads, `SANDBOX_BUILD_DIR`, compilers,
-`NETCDF_ROOT`, `BOOST_ROOT`, or `PIXI_HOME` lines from your old
-`sandbox_profile.sh` into `sandbox_settings.sh`, then source
+Paste the listed lines into `sandbox_settings.sh` and source
 `sandbox_activate.sh` again. For a second copy such as
-`sandbox_profile_intel.sh`, put its settings in `sandbox_settings_intel.sh` and
-load it with:
+`sandbox_profile_intel.sh`, source that copy and run the check in the same way,
+put its lines in `sandbox_settings_intel.sh`, and load it with:
 
 ```bash
 SANDBOX_SETTINGS=sandbox_settings_intel.sh source ./sandbox_activate.sh

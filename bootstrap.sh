@@ -36,7 +36,7 @@ Usage:
   ./bootstrap.sh [OPTIONS]
 
 Common first-time sequence (site settings, such as HPC modules, go in
-sandbox_settings.sh, which the profile creates on first use):
+sandbox_settings.sh, which sandbox_activate.sh creates on first use):
   source ./sandbox_activate.sh
   ./bootstrap.sh --check
   ./bootstrap.sh --sandbox
@@ -419,6 +419,62 @@ check_r_package() {
     fi
 }
 
+show_old_profile_changes() {
+    # List the lines a user added or changed in a copy of the old
+    # configs/sandbox_profile.sh template, by comparing the copy with the
+    # template version in Git history that it differs from least.
+    local copy="$1" repo="$2" commit best_commit="" best_count="" count template best lines
+    OLD_PROFILE_UNCHANGED=0
+    if ! command -v git >/dev/null 2>&1 || ! git -C "$repo" rev-parse --git-dir >/dev/null 2>&1; then
+        echo "           This folder is not a Git clone (or Git is not installed), so your"
+        echo "           changes cannot be listed."
+        echo "           Move the lines you added or changed yourself: module loads and any"
+        echo "           SANDBOX_BUILD_DIR, CC, CXX, FC, NETCDF_ROOT, BOOST_ROOT or PIXI_HOME"
+        echo "           settings."
+        return 0
+    fi
+    template="$(mktemp)" || return 0
+    best="$(mktemp)" || { rm -f "$template"; return 0; }
+    for commit in $(git -C "$repo" log --format=%h -- configs/sandbox_profile.sh 2>/dev/null); do
+        git -C "$repo" show "$commit:configs/sandbox_profile.sh" >"$template" 2>/dev/null || continue
+        count="$(diff -b "$template" "$copy" | grep -c '^[<>]' || true)"
+        if [ -z "$best_count" ] || [ "$count" -lt "$best_count" ]; then
+            best_count="$count"
+            best_commit="$commit"
+            cp "$template" "$best"
+        fi
+        if [ "$count" -eq 0 ]; then
+            break
+        fi
+    done
+    if [ -z "$best_commit" ]; then
+        echo "           The old template is not in this clone's Git history (for example, a"
+        echo "           shallow clone), so your changes cannot be listed. Move the lines you"
+        echo "           added or changed yourself: module loads and any SANDBOX_BUILD_DIR, CC,"
+        echo "           CXX, FC, NETCDF_ROOT, BOOST_ROOT or PIXI_HOME settings."
+    elif [ "$best_count" -eq 0 ]; then
+        OLD_PROFILE_UNCHANGED=1
+        echo "           This copy is the unchanged template from commit $best_commit, so there is"
+        echo "           nothing to move. Delete it."
+    else
+        lines="$(diff -b "$best" "$copy" | sed -n 's/^> //p' | grep -v -e '^[[:space:]]*$' -e '^[[:space:]]*#' || true)"
+        if [ -n "$lines" ]; then
+            echo "           Lines you added or changed (compared with the template from commit"
+            echo "           $best_commit). Move these into sandbox_settings.sh:"
+            printf '%s\n' "$lines" | head -n 40 | sed 's/^/             /'
+            if [ "$(printf '%s\n' "$lines" | wc -l)" -gt 40 ]; then
+                echo "             ... (more lines; see the full comparison below)"
+            fi
+        else
+            echo "           You only changed comments or removed lines from the template (commit"
+            echo "           $best_commit); there are no settings to move."
+        fi
+        echo "           Full comparison:"
+        echo "             git show $best_commit:configs/sandbox_profile.sh | diff - $copy"
+    fi
+    rm -f "$template" "$best"
+}
+
 run_check() {
     local script_dir
     local sandbox_dir
@@ -487,11 +543,16 @@ run_check() {
         else
             status_warn "Loaded an old profile copy: $SANDBOX_PROFILE"
             echo "           Copies made from the old configs/sandbox_profile.sh template no longer"
-            echo "           receive updates. Run: source ./sandbox_activate.sh (it creates"
-            echo "           sandbox_settings.sh), copy your module loads and other settings into"
-            echo "           sandbox_settings.sh, then delete the old copy. See \"Switching From An"
-            echo "           Old sandbox_profile.sh\" in docs/diagnostics.md."
-            add_recommendation "Switch from your old profile copy: source ./sandbox_activate.sh, then move your settings into sandbox_settings.sh (docs/diagnostics.md)"
+            echo "           receive updates. To switch, run: source ./sandbox_activate.sh (it"
+            echo "           creates sandbox_settings.sh), move only the lines you added or changed"
+            echo "           into sandbox_settings.sh, then delete the old copy. See \"Switching"
+            echo "           From An Old sandbox_profile.sh\" in docs/diagnostics.md."
+            show_old_profile_changes "$SANDBOX_PROFILE" "$script_dir"
+            if [ "$OLD_PROFILE_UNCHANGED" -eq 1 ]; then
+                add_recommendation "Delete your unchanged old profile copy ($SANDBOX_PROFILE) and use: source ./sandbox_activate.sh"
+            else
+                add_recommendation "Switch from your old profile copy: source ./sandbox_activate.sh, move the lines listed under Environment Setup into sandbox_settings.sh, then delete the copy (docs/diagnostics.md)"
+            fi
         fi
         if [ -n "${SANDBOX_SETTINGS:-}" ] && [ -r "$SANDBOX_SETTINGS" ]; then
             status_ok "Settings file: $SANDBOX_SETTINGS"
