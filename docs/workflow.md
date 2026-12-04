@@ -49,7 +49,9 @@ sandbox init -o configs/my_project.yaml \
 ```
 
 `sandbox init` copies `configs/sandbox_config.yaml` with its comments; you can
-also copy that file yourself.
+also copy that file yourself. Add `--input-dir` and `--output-dir` to fill in
+the two project folders; they are written as full paths, which the workflow
+requires.
 
 Review the following project decisions in `my_project.yaml`:
 

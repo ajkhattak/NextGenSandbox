@@ -14,7 +14,7 @@ import os
 import re
 from pathlib import Path
 
-from .config_schema import SCHEMA_FILE, load_and_validate
+from .config_schema import SCHEMA_FILE, full_path, load_and_validate
 from .formulations_registry import (
     get_supported_formulations,
     is_registered_formulation,
@@ -70,10 +70,12 @@ def render_starter_config(
     text = MODELINE.sub("", TEMPLATE.read_text())
     text = schema_modeline(output) + text
 
+    # The workflow needs full paths, so ~, $VARIABLES, and relative paths are
+    # expanded here, relative to the current folder.
     if input_dir:
-        text = _replace(text, r"^  input_dir: .*$", f"  input_dir: {_quoted(str(input_dir))}", "general.input_dir")
+        text = _replace(text, r"^  input_dir: .*$", f"  input_dir: {_quoted(full_path(str(input_dir)))}", "general.input_dir")
     if output_dir:
-        text = _replace(text, r"^  output_dir: .*$", f"  output_dir: {_quoted(str(output_dir))}", "general.output_dir")
+        text = _replace(text, r"^  output_dir: .*$", f"  output_dir: {_quoted(full_path(str(output_dir)))}", "general.output_dir")
     if gages:
         ids = ", ".join(_quoted(str(gage)) for gage in gages)
         text = _replace(text, r"^    ids: \[.*\]$", f"    ids: [{ids}]", "general.gages.ids")
@@ -115,8 +117,10 @@ def run_init(argv) -> int:
     parser.add_argument("--formulation", metavar="MODELS",
                         help='models in order, for example "NOM, CFE, T-ROUTE" (see sandbox --formulations)')
     parser.add_argument("--name", help="name for the formulation (default: from the models, for example nom_cfe)")
-    parser.add_argument("--input-dir", metavar="DIR", help="general.input_dir")
-    parser.add_argument("--output-dir", metavar="DIR", help="general.output_dir")
+    parser.add_argument("--input-dir", metavar="DIR",
+                        help="general.input_dir; written as a full path (~ and relative paths are expanded)")
+    parser.add_argument("--output-dir", metavar="DIR",
+                        help="general.output_dir; written as a full path (~ and relative paths are expanded)")
     parser.add_argument("--force", action="store_true", help="replace FILE if it already exists")
     args = parser.parse_args(argv)
 
@@ -138,6 +142,9 @@ def run_init(argv) -> int:
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(text)
     print(f"Wrote {output}")
+    for key, value in (("input_dir", args.input_dir), ("output_dir", args.output_dir)):
+        if value and full_path(value) != value:
+            print(f"  general.{key}: {value} -> {full_path(value)}")
     _, report = load_and_validate(output)
     if report.issues:
         print(report.format())

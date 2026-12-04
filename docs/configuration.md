@@ -46,9 +46,11 @@ sandbox init -o configs/my_project.yaml \
 
 All options are optional. `--formulation` takes the models in order, as listed
 by `sandbox --formulations`, and names the formulation from them (`nom_cfe`
-above) unless you add `--name`. The command refuses to replace an existing file
-unless you add `--force`. Replace any `<...>` placeholders it leaves, then check
-the file.
+above) unless you add `--name`. `--input-dir` and `--output-dir` are written as
+full paths: `~`, `$HOME`, and relative paths are expanded from the folder you
+run the command in, and the command prints each path it expanded. The command
+refuses to replace an existing file unless you add `--force`. Replace any
+`<...>` placeholders it leaves, then check the file.
 
 ## Check a Configuration
 
@@ -72,14 +74,16 @@ It checks two things, in order:
 1. **Keys, types, and values:** unknown or misspelled keys, missing required
    keys, values of the wrong type (for example `rechunk: yes please`), values
    outside the allowed set (for example `retention: some`), unreplaced `<...>`
-   placeholders, gage IDs written as numbers, and keys from older versions with
-   what to use instead.
+   placeholders, `general.input_dir` or `general.output_dir` written as a
+   relative path or with `~` or `$HOME`, gage IDs written as numbers, and keys
+   from older versions with what to use instead.
 2. **Settings that depend on each other or on small files:** time periods,
    gage lists and gage files, calibration settings, and the formulation. This
    part stops at its first problem and runs only when the first part passes.
 
 Errors stop a run; warnings do not. Notes, such as an unused `general.gages.file`
-block when `option` is `ids`, appear only in `sandbox validate`. Every `sandbox`
+block when `option` is `ids`, or a `general.input_dir` that does not exist yet,
+appear only in `sandbox validate`. Every `sandbox`
 command also runs the first part before it starts, so a misspelled key stops the
 command at once instead of being ignored. Sandbox Launcher runs the same check on
 its configuration before it submits any job. Add `--schema-only` to
@@ -227,8 +231,8 @@ full set of gages available to workflow steps.
 
 | Field | Meaning |
 |---|---|
-| `input_dir` | Root directory for reusable resources, including hydrofabric and forcing files. |
-| `output_dir` | Root directory for generated configurations, realizations, simulation outputs, and calibration artifacts. |
+| `input_dir` | Root directory for reusable resources, including hydrofabric and forcing files. Use a full path, starting with `/`; `sandbox --subset` creates the folder if it does not exist. |
+| `output_dir` | Root directory for generated configurations, realizations, simulation outputs, and calibration artifacts. Use a full path, starting with `/`. |
 | `resource_layout` | Resource organization. Options: `gage` or `resource`. Use one layout consistently within a project. |
 | `domain` | Common project domain: `conus`, `hi`, `ak`, or `prvi`. `pr` and `vi` are accepted as aliases for `prvi`. Set this for batch subsetting to avoid a USGS metadata request for every gage. |
 | `gages.option` | How the project gage set is defined. Options: `ids`, `file`, or `gpkg`. |
@@ -237,6 +241,11 @@ full set of gages available to workflow steps.
 | `gages.file.column` | CSV column containing gage IDs. |
 | `gages.gpkg.dir` | Existing geopackage directory, individual geopackage, or path template used with `option: gpkg`. A custom template must contain `<gage_id>`, for example `/path/to/*_<gage_id>_*.gpkg`. If omitted, Sandbox searches `input_dir` using `resource_layout`. |
 | `gages.gpkg.select` | Optional subset selected from the discovered geopackages. |
+
+`sandbox` uses `input_dir` and `output_dir` exactly as written and changes
+folders while it runs, so `sandbox validate` reports a relative path, `~`, or
+`$HOME` there as an error. Sandbox Launcher configurations are the exception:
+the launcher resolves relative paths from its configuration file's folder.
 
 `general.gages` is the authoritative project gage set. The `gages` fields under
 `subsetting`, `forcings`, and `simulation` only filter that set for an

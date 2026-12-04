@@ -1,5 +1,7 @@
 # yaml-language-server: $schema=../../configs/sandbox_config.schema.json
 # Configuration used by test/sandbox_test.py for the installation smoke test.
+# sandbox_test.py replaces input_dir and output_dir with full paths before it
+# runs; a project configuration must use full paths there.
 
 general:
   input_dir: "./input"

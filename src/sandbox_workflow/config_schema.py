@@ -16,6 +16,7 @@ from __future__ import annotations
 import datetime as _dt
 import difflib
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -188,8 +189,10 @@ class GeneralGages(Strict):
 
 
 class General(Strict):
-    input_dir: StrictStr = Field(..., description="Folder for subset inputs (hydrofabric, forcing).")
-    output_dir: StrictStr = Field(..., description="Folder for model outputs.")
+    input_dir: StrictStr = Field(
+        ..., description="Full path of the folder for subset inputs (hydrofabric, forcing), starting with /."
+    )
+    output_dir: StrictStr = Field(..., description="Full path of the folder for model outputs, starting with /.")
     resource_layout: exact_choice("gage", "resource") = "gage"
     domain: exact_choice("conus", "hi", "ak", "prvi") = "conus"
     gages: GeneralGages
@@ -721,6 +724,62 @@ def _walk_strings(value, path=()):
 
 
 PLACEHOLDER = re.compile(r"<[^<>]*>")
+PROJECT_PATHS = (("general", "input_dir"), ("general", "output_dir"))
+
+
+def full_path(value: str, base=None) -> str:
+    """Return ``value`` as a full path.
+
+    ``~`` and environment variables such as ``$HOME`` are expanded, and a
+    relative path is joined to ``base`` (default: the current folder).
+    """
+    expanded = os.path.expanduser(os.path.expandvars(value.strip()))
+    if not os.path.isabs(expanded):
+        expanded = os.path.join(str(base) if base is not None else os.getcwd(), expanded)
+    return os.path.normpath(expanded)
+
+
+def _path_checks(raw: dict, add, config_dir: Optional[Path]) -> None:
+    # The workflow uses general.input_dir and general.output_dir exactly as
+    # written and changes folders while it runs, so both must be full paths.
+    # Sandbox Launcher configurations are exempt: the launcher resolves these
+    # paths against its configuration file's folder.
+    if "launcher" in raw:
+        return
+    for loc in PROJECT_PATHS:
+        value = _get(raw, loc)
+        if not isinstance(value, str) or PLACEHOLDER.search(value):
+            continue  # wrong types and placeholders are reported elsewhere
+        text = value.strip()
+        if not text:
+            add("error", loc, "is empty; write the full path of the folder, starting with /")
+            continue
+        if text.startswith("~") or "$" in text:
+            add(
+                "error",
+                loc,
+                "Sandbox does not expand ~ or environment variables such as $HOME in this "
+                f"setting; write the full path instead, for example {full_path(text)}",
+            )
+            continue
+        if not os.path.isabs(text):
+            base = config_dir if config_dir is not None else Path.cwd()
+            where = "this file's folder" if config_dir is not None else "the current folder"
+            add(
+                "error",
+                loc,
+                "is a relative path, which breaks because Sandbox changes folders while it "
+                f"runs; write the full path instead. Taken from {where}, that is "
+                f"{full_path(text, base)}",
+            )
+            continue
+        if config_dir is not None and loc == ("general", "input_dir") and not Path(text).is_dir():
+            add(
+                "note",
+                loc,
+                f"{text} does not exist on this computer yet. sandbox --subset creates it; "
+                "if you expected existing inputs there, check the path",
+            )
 
 
 def _content_checks(raw: dict, add) -> None:
@@ -828,11 +887,15 @@ def validate_config(
     text: Optional[str] = None,
     path=None,
     allow_missing: bool = False,
+    check_paths: bool = True,
 ) -> ValidationReport:
     """Check a loaded configuration and return every problem found.
 
     ``allow_missing`` skips "is required" errors, for callers such as Sandbox
-    Launcher that check required settings themselves.
+    Launcher that check required settings themselves. ``check_paths`` checks
+    that ``general.input_dir`` and ``general.output_dir`` are full paths; when
+    ``path`` is also given, relative paths are explained against that file's
+    folder, and a missing ``general.input_dir`` is reported as a note.
     """
     report = ValidationReport(Path(path) if path else None)
     lines = _line_index(text) if text else {}
@@ -874,6 +937,8 @@ def validate_config(
             else:
                 add("error", loc, _friendly(item, raw))
 
+    if check_paths:
+        _path_checks(raw, add, Path(path).resolve().parent if path else None)
     _content_checks(raw, add)
     return report
 
@@ -959,7 +1024,9 @@ def check_launcher_sandbox_config(sandbox_cfg: dict, formulations, *, text=None,
 
     Each launcher formulation, without its launcher-only ``selection``, is
     checked together with the shared sections, so a typo stops the launcher
-    before any job starts.
+    before any job starts. Project folders are not checked here: the launcher
+    resolves them against its configuration file's folder and checks them
+    itself.
     """
     report = ValidationReport(Path(path) if path else None)
     specs = formulations if isinstance(formulations, dict) and formulations else {}
@@ -972,7 +1039,7 @@ def check_launcher_sandbox_config(sandbox_cfg: dict, formulations, *, text=None,
         candidates.append(dict(sandbox_cfg))
     seen = set()
     for candidate in candidates:
-        for issue in validate_config(candidate, text=text, allow_missing=True).issues:
+        for issue in validate_config(candidate, text=text, allow_missing=True, check_paths=False).issues:
             key = (issue.level, issue.path, issue.message)
             if key not in seen:
                 seen.add(key)

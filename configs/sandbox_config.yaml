@@ -5,6 +5,7 @@
 # https://ajkhattak.github.io/NextGenSandbox/configuration/
 
 general:
+  # Full paths, starting with /. ~, $HOME, and relative paths are not expanded.
   input_dir: "<path_to_input_directory>"
   output_dir: "<path_to_output_directory>"
   resource_layout: gage

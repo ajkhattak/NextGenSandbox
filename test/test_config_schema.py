@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -41,7 +42,18 @@ class TestShippedConfigs(unittest.TestCase):
                     self.assertIn("replace the placeholder", issue.message, issue.format())
 
     def test_smoke_test_config_is_valid(self):
-        _, report = config_schema.load_and_validate(SMOKE_CONFIG)
+        # test/sandbox_test.py replaces the relative input_dir and output_dir
+        # with full paths before it runs; nothing else needs changing.
+        config = yaml.safe_load(SMOKE_CONFIG.read_text())
+        report = config_schema.validate_config(config)
+        self.assertEqual(
+            {issue.path for issue in report.errors},
+            {"general.input_dir", "general.output_dir"},
+            report.format(),
+        )
+        config["general"]["input_dir"] = str(SMOKE_CONFIG.parents[1] / "input")
+        config["general"]["output_dir"] = str(SMOKE_CONFIG.parents[1] / "output")
+        report = config_schema.validate_config(config)
         self.assertEqual(report.errors, [], report.format())
 
     def test_default_config_is_valid_once_placeholders_are_replaced(self):
@@ -177,6 +189,60 @@ class TestSchemaMessages(unittest.TestCase):
         report, found = issues(self.config)
         self.assertIn(("warning", "subsetting.hydrofabric.gpkg_path"), found)
         self.assertIn(("error", "general.input_dir"), found)
+
+    def test_project_folders_must_be_full_paths(self):
+        cases = {
+            "inputs": ("is a relative path", os.path.join(os.getcwd(), "inputs")),
+            "./inputs": ("is a relative path", os.path.join(os.getcwd(), "inputs")),
+            "~/inputs": ("does not expand ~", os.path.expanduser("~/inputs")),
+            "$HOME/inputs": ("does not expand ~", os.path.expanduser("~/inputs")),
+            "/data/$USER/inputs": ("does not expand ~", None),
+            "  ": ("is empty", None),
+        }
+        for value, (problem, suggestion) in cases.items():
+            with self.subTest(value=value):
+                self.config["general"]["input_dir"] = value
+                _, found = issues(self.config)
+                message = found[("error", "general.input_dir")]
+                self.assertIn(problem, message)
+                if suggestion:
+                    self.assertIn(suggestion, message)
+
+        self.config["general"]["input_dir"] = str(Path(self.tmp.name) / "inputs")
+        self.config["general"]["output_dir"] = "outputs"
+        _, found = issues(self.config)
+        self.assertNotIn(("error", "general.input_dir"), found)
+        self.assertIn(("error", "general.output_dir"), found)
+
+    def test_launcher_configs_may_use_relative_project_folders(self):
+        # Sandbox Launcher resolves them against its configuration file's folder.
+        self.config["general"]["input_dir"] = "inputs"
+        self.config["launcher"] = {"campaign_name": "x"}
+        _, found = issues(self.config)
+        self.assertNotIn(("error", "general.input_dir"), found)
+
+    def test_relative_paths_are_explained_from_the_file_folder(self):
+        folder = Path(self.tmp.name) / "project"
+        folder.mkdir()
+        self.config["general"]["input_dir"] = "inputs"
+        path = folder / "config.yaml"
+        path.write_text(yaml.safe_dump(self.config))
+        _, report = config_schema.load_and_validate(path)
+        message = {issue.path: issue.message for issue in report.errors}["general.input_dir"]
+        self.assertIn("Taken from this file's folder", message)
+        self.assertIn(str(folder.resolve() / "inputs"), message)
+
+    def test_a_missing_input_folder_is_a_note(self):
+        path = Path(self.tmp.name) / "config.yaml"
+        path.write_text(yaml.safe_dump(self.config))
+        _, report = config_schema.load_and_validate(path)
+        self.assertTrue(report.ok, report.format())
+        self.assertEqual([issue.path for issue in report.notes], ["general.input_dir"])
+        self.assertIn("sandbox --subset creates it", report.notes[0].message)
+
+        Path(self.config["general"]["input_dir"]).mkdir()
+        _, report = config_schema.load_and_validate(path)
+        self.assertEqual(report.notes, [])
 
     def test_gage_placeholders_are_allowed(self):
         self.config["forcings"]["forcing_dir"] = "/data/forcing/*<gage_id>*_corrected.nc"
@@ -329,6 +395,7 @@ class TestCommands(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             good = Path(tmp) / "good.yaml"
             good.write_text(yaml.safe_dump(ready_config(Path(tmp))))
+            (Path(tmp) / "inputs").mkdir()
             bad = Path(tmp) / "bad.yaml"
             config = ready_config(Path(tmp))
             config["simulation"]["lable"] = "x"
@@ -391,6 +458,29 @@ class TestCommands(unittest.TestCase):
             code, _, err = self.run_command(config_init.run_init, ["-o", str(output)])
             self.assertEqual(code, 2)
             self.assertIn("already exists", err)
+
+    def test_init_writes_project_folders_as_full_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            work = Path(tmp) / "work"
+            work.mkdir()
+            output = Path(tmp) / "my_config.yaml"
+            previous = os.getcwd()
+            os.chdir(work)
+            try:
+                with patch.dict("os.environ", {"HOME": str(home)}):
+                    code, out, _ = self.run_command(
+                        config_init.run_init,
+                        ["-o", str(output), "--input-dir", "inputs", "--output-dir", "~/outputs"],
+                    )
+            finally:
+                os.chdir(previous)
+            general = yaml.safe_load(output.read_text())["general"]
+
+        self.assertEqual(code, 0, out)
+        self.assertEqual(general["input_dir"], str(Path(os.path.realpath(work)) / "inputs"))
+        self.assertEqual(general["output_dir"], str(home / "outputs"))
+        self.assertIn(f"general.output_dir: ~/outputs -> {home / 'outputs'}", out)
 
     def test_init_rejects_an_unsupported_formulation(self):
         with tempfile.TemporaryDirectory() as tmp:
