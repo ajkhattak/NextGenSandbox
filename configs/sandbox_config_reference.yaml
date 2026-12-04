@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=./sandbox_config.schema.json
 # Complete NextGenSandbox configuration reference.
 # Copy the sections you need into sandbox_config.yaml.
 # Do not enable mutually exclusive alternatives simultaneously.

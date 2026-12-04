@@ -81,6 +81,7 @@ HARD_FAILURE_STATES = {
     "SPECIAL_EXIT",
 }
 from sandbox_workflow import helper
+from sandbox_workflow.config_schema import check_launcher_sandbox_config
 from sandbox_workflow.calibration_config import (
     absolutize_optimizer_settings_file,
     load_calibration_settings,
@@ -1157,6 +1158,18 @@ def load_context(config_file: Path, *, status_only: bool = False) -> LauncherCon
         config_file,
     )
     validate_sandbox_config(sandbox_cfg)
+    if not status_only:
+        # Catch misspelled keys and wrong values before any job is submitted.
+        schema_report = check_launcher_sandbox_config(
+            sandbox_cfg,
+            launcher_cfg.get("formulations"),
+            text=Path(config_file).read_text(),
+            path=config_file,
+        )
+        if not schema_report.ok:
+            raise ValueError(schema_report.format())
+        if schema_report.warnings:
+            print(schema_report.format())
     calibration_settings = load_calibration_settings(
         sandbox_cfg,
         config_file,

@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=./sandbox_config.schema.json
 # Minimal NextGenSandbox project configuration.
 # For all supported fields and correctly indented alternatives, see:
 # configs/sandbox_config_reference.yaml

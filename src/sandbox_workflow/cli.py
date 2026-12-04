@@ -16,6 +16,7 @@ import platform
 
 from . import forcing, driver, helper, runner
 from .calibration_config import absolutize_optimizer_settings_file
+from .config_schema import check_config, load_and_validate
 from .context import SandboxContext
 from .formulations_registry import get_supported_formulations
 
@@ -346,9 +347,74 @@ def write_gage_override_config(
     return temp_path, temp_path
 
 
+SUBCOMMANDS = ("validate", "init")
+OTHER_COMMANDS_HELP = """other commands:
+  sandbox validate [-i FILE]   check a configuration file and list every problem
+  sandbox init [-o FILE]       write a starter configuration file
+Run "sandbox validate -h" or "sandbox init -h" for their options."""
+
+
+def default_config_path() -> Path:
+    return sandbox_dir / "configs" / "sandbox_config.yaml"
+
+
+def run_validate(argv) -> int:
+    parser = argparse.ArgumentParser(
+        prog="sandbox validate",
+        description=(
+            "Check a NextGenSandbox configuration file and list every problem: "
+            "unknown or misspelled keys, wrong types or values, leftover "
+            "placeholders, then dates, gage lists, calibration settings, and "
+            "the formulation."
+        ),
+    )
+    parser.add_argument("config", nargs="?", metavar="FILE", help="configuration file")
+    parser.add_argument("-i", dest="config_option", metavar="FILE", help="configuration file (same as FILE)")
+    parser.add_argument(
+        "--schema-only",
+        action="store_true",
+        help="check keys, types, and values only; skip the dates, gage lists, and formulation checks",
+    )
+    args = parser.parse_args(argv)
+    if args.config and args.config_option and args.config != args.config_option:
+        parser.error("give the configuration file once, either as FILE or with -i")
+    path = Path(args.config_option or args.config or default_config_path())
+    if args.schema_only:
+        _, report = load_and_validate(path)
+    else:
+        report = check_config(path, sandbox_dir)
+    print(report.format())
+    return 0 if report.ok else 1
+
+
+def check_config_before_run(path) -> None:
+    """Stop before any workflow step when the configuration has structural errors."""
+    _, report = load_and_validate(path)
+    if report.errors:
+        print(report.format(), file=sys.stderr)
+        print(
+            "\nFix the errors above, then run the command again. To check the file "
+            f"on its own: sandbox validate -i {path}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    if report.warnings:
+        print(report.format(include_notes=False))
+
+
 def main():
 
-    parser = argparse.ArgumentParser(description="NextGenSandbox workflow")
+    if len(sys.argv) > 1 and sys.argv[1] in SUBCOMMANDS:
+        from .config_init import run_init
+
+        command = {"validate": run_validate, "init": run_init}[sys.argv[1]]
+        sys.exit(command(sys.argv[2:]))
+
+    parser = argparse.ArgumentParser(
+        description="NextGenSandbox workflow",
+        epilog=OTHER_COMMANDS_HELP,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     parser.add_argument("--subset", action='store_true',    help="Subset basin")
     parser.add_argument("--forc",   action='store_true',    help="Download forcing data")
     parser.add_argument("--conf",   action='store_true',    help="Generate config files")
@@ -410,6 +476,9 @@ def main():
             )
     else:
         sandbox_config = f"{sandbox_dir}/configs/sandbox_config.yaml"
+
+    if len(sys.argv) >= 2:
+        check_config_before_run(sandbox_config)
 
     temp_config = None
     if args.gage_id:

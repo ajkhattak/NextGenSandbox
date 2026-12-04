@@ -41,11 +41,15 @@ All commands use the same project `sandbox_config.yaml`.
 
 ## Step 1: Create Project Configuration
 
-Start from the distributed samples:
+Write a starter configuration, filling in what you already know:
 
 ```bash
-cp configs/sandbox_config.yaml configs/my_project.yaml
+sandbox init -o configs/my_project.yaml \
+  --gage 01308000 --formulation "PET, CFE, T-ROUTE"
 ```
+
+`sandbox init` copies `configs/sandbox_config.yaml` with its comments; you can
+also copy that file yourself.
 
 Review the following project decisions in `my_project.yaml`:
 
@@ -57,6 +61,12 @@ Review the following project decisions in `my_project.yaml`:
 6. Select the formulation and any custom model instances.
 7. Select the simulation task, time periods, outputs, and partitioning.
 8. Add local observations only when the run uses them.
+
+Then check the file; the check lists every problem with its line number:
+
+```bash
+sandbox validate -i configs/my_project.yaml
+```
 
 Use [configuration.md](./configuration.md) as the field reference. For
 calibration or validation, also review [calibration.md](./calibration.md) and

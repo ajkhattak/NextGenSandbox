@@ -27,6 +27,105 @@ conditions, model switches, static attributes, or trained-model paths.
 
 For a custom project, make a project-specific copy of the relevant top-level
 configuration file rather than repeatedly changing the distributed sample.
+`sandbox init` writes that copy for you (see
+[Start a New Configuration](#start-a-new-configuration)).
+
+## Start a New Configuration
+
+`sandbox init` writes a starter configuration from
+`configs/sandbox_config.yaml`, with its comments kept and any values you give
+filled in:
+
+```bash
+sandbox init -o configs/my_project.yaml \
+  --gage 01491000 08070500 \
+  --formulation "NOM, CFE, T-ROUTE" \
+  --input-dir /path/to/inputs \
+  --output-dir /path/to/outputs
+```
+
+All options are optional. `--formulation` takes the models in order, as listed
+by `sandbox --formulations`, and names the formulation from them (`nom_cfe`
+above) unless you add `--name`. The command refuses to replace an existing file
+unless you add `--force`. Replace any `<...>` placeholders it leaves, then check
+the file.
+
+## Check a Configuration
+
+Check a configuration file before running it:
+
+```bash
+sandbox validate -i configs/my_project.yaml
+```
+
+The check lists every problem at once, each with its line number:
+
+```text
+Checked configs/my_project.yaml: 2 errors, 1 warning
+  ERROR   line 49: formulations.pet_cfe.verbosty: unknown key in formulations.pet_cfe. Did you mean 'verbosity'?
+  ERROR   line 58: simulation.time.calibration.spinnup: unknown key in simulation.time.calibration. Did you mean 'spinup'?
+  WARNING line 18: subsetting.hydrofabric.gpkg_path: still contains the placeholder <path_to>; replace it before running the step that uses it
+```
+
+It checks two things, in order:
+
+1. **Keys, types, and values:** unknown or misspelled keys, missing required
+   keys, values of the wrong type (for example `rechunk: yes please`), values
+   outside the allowed set (for example `retention: some`), unreplaced `<...>`
+   placeholders, gage IDs written as numbers, and keys from older versions with
+   what to use instead.
+2. **Settings that depend on each other or on small files:** time periods,
+   gage lists and gage files, calibration settings, and the formulation. This
+   part stops at its first problem and runs only when the first part passes.
+
+Errors stop a run; warnings do not. Notes, such as an unused `general.gages.file`
+block when `option` is `ids`, appear only in `sandbox validate`. Every `sandbox`
+command also runs the first part before it starts, so a misspelled key stops the
+command at once instead of being ignored. Sandbox Launcher runs the same check on
+its configuration before it submits any job. Add `--schema-only` to
+`sandbox validate` to run only the first part.
+
+To keep an unused block in the file, for example an alternative calibration
+period, comment it out or start its name with `_`; the check ignores such keys:
+
+```yaml
+simulation:
+  time:
+    calibration:
+      start: "2016-10-01 00:00:00"
+      spinup: "12 months"
+      evaluation: "1 year"
+    _calibration_wet:          # kept for later; ignored
+      start: "2013-10-01 00:00:00"
+      spinup: "12 months"
+      evaluation: "2 years"
+```
+
+Formulation names are the exception: every entry under `formulations` counts,
+so comment out a formulation you are not running.
+
+!!! note "Quote gage IDs"
+    YAML reads an unquoted ID made only of the digits 0-7 with a leading zero,
+    such as `01234567`, as an octal number, so the ID silently changes. Always
+    quote gage IDs: `ids: ["01234567"]`. The check reports unquoted numeric IDs.
+
+### Editor completion and checking
+
+`configs/sandbox_config.schema.json` describes every key, so editors can
+complete keys and underline mistakes as you type. In VS Code, install the
+**YAML** extension (Red Hat). Configuration files that start with this line
+use the schema automatically:
+
+```yaml
+# yaml-language-server: $schema=./sandbox_config.schema.json
+```
+
+The path is relative to the configuration file. The distributed samples and
+files written by `sandbox init` already have the line. For a file outside the
+repository, `sandbox init` writes the absolute path to the schema.
+
+The schema is generated from `src/sandbox_workflow/config_schema.py`; a test
+keeps the two in step.
 
 ## First Look at `sandbox_config.yaml`
 

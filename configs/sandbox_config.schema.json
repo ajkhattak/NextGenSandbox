@@ -1,0 +1,1187 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/ajkhattak/NextGenSandbox/configs/sandbox_config.schema.json",
+  "title": "NextGenSandbox configuration",
+  "description": "Schema for sandbox_config.yaml. Generated from src/sandbox_workflow/config_schema.py; do not edit by hand.",
+  "type": "object",
+  "properties": {
+    "general": {
+      "$ref": "#/definitions/General"
+    },
+    "subsetting": {
+      "$ref": "#/definitions/Subsetting"
+    },
+    "forcings": {
+      "$ref": "#/definitions/Forcings"
+    },
+    "observations": {
+      "title": "Observations",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/Observation"
+      }
+    },
+    "calibration": {
+      "$ref": "#/definitions/Calibration"
+    },
+    "formulations": {
+      "title": "Formulations",
+      "description": "Exactly one named formulation.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/Formulation"
+      }
+    },
+    "simulation": {
+      "$ref": "#/definitions/Simulation"
+    }
+  },
+  "required": [
+    "general",
+    "forcings",
+    "formulations",
+    "simulation"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "GageFile": {
+      "title": "GageFile",
+      "type": "object",
+      "properties": {
+        "path": {
+          "title": "Path",
+          "description": "CSV file listing gage IDs.",
+          "type": "string"
+        },
+        "column": {
+          "title": "Column",
+          "description": "Column holding the gage IDs.",
+          "default": "gage_id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "GageGpkg": {
+      "title": "GageGpkg",
+      "type": "object",
+      "properties": {
+        "dir": {
+          "title": "Dir",
+          "description": "Geopackage path template, for example \"/path/*_<gage_id>_*.gpkg\".",
+          "type": "string"
+        },
+        "select": {
+          "title": "Select",
+          "description": "Optional subset of gage IDs.",
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "dir"
+      ],
+      "additionalProperties": false
+    },
+    "GeneralGages": {
+      "title": "GeneralGages",
+      "type": "object",
+      "properties": {
+        "option": {
+          "title": "Option",
+          "description": "How gages are listed: ids, file, or gpkg.",
+          "type": "string",
+          "anyOf": [
+            {
+              "enum": [
+                "ids",
+                "file",
+                "gpkg"
+              ]
+            },
+            {
+              "pattern": "^([iI][dD][sS]|[fF][iI][lL][eE]|[gG][pP][kK][gG])$"
+            }
+          ]
+        },
+        "ids": {
+          "title": "Ids",
+          "description": "Gage IDs; quote them, for example [\"01308000\"].",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "file": {
+          "$ref": "#/definitions/GageFile"
+        },
+        "gpkg": {
+          "$ref": "#/definitions/GageGpkg"
+        }
+      },
+      "required": [
+        "option"
+      ],
+      "additionalProperties": false
+    },
+    "General": {
+      "title": "General",
+      "type": "object",
+      "properties": {
+        "input_dir": {
+          "title": "Input Dir",
+          "description": "Folder for subset inputs (hydrofabric, forcing).",
+          "type": "string"
+        },
+        "output_dir": {
+          "title": "Output Dir",
+          "description": "Folder for model outputs.",
+          "type": "string"
+        },
+        "resource_layout": {
+          "title": "Resource Layout",
+          "default": "gage",
+          "type": "string",
+          "enum": [
+            "gage",
+            "resource"
+          ]
+        },
+        "domain": {
+          "title": "Domain",
+          "default": "conus",
+          "type": "string",
+          "enum": [
+            "conus",
+            "hi",
+            "ak",
+            "prvi"
+          ]
+        },
+        "gages": {
+          "$ref": "#/definitions/GeneralGages"
+        }
+      },
+      "required": [
+        "input_dir",
+        "output_dir",
+        "gages"
+      ],
+      "additionalProperties": false
+    },
+    "Hydrofabric": {
+      "title": "Hydrofabric",
+      "type": "object",
+      "properties": {
+        "version": {
+          "title": "Version",
+          "description": "Hydrofabric version; quote it, for example \"2.2\".",
+          "default": "2.2",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "gpkg_path": {
+          "title": "Gpkg Path",
+          "description": "CONUS (or domain) hydrofabric geopackage.",
+          "type": "string"
+        },
+        "compute_divide_attributes": {
+          "title": "Compute Divide Attributes",
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "gpkg_path"
+      ],
+      "additionalProperties": false
+    },
+    "Dem": {
+      "title": "Dem",
+      "type": "object",
+      "properties": {
+        "input_file": {
+          "title": "Input File",
+          "description": "DEM file; omit to use the default source.",
+          "type": "string"
+        },
+        "output_dir": {
+          "title": "Output Dir",
+          "default": "dem",
+          "type": "string"
+        },
+        "aggregate_factor": {
+          "title": "Aggregate Factor",
+          "default": 3,
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Vegetation": {
+      "title": "Vegetation",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "title": "Enabled",
+          "default": false,
+          "type": "boolean"
+        },
+        "nlcd_path": {
+          "title": "Nlcd Path",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        },
+        "classification_method": {
+          "title": "Classification Method",
+          "default": "majority",
+          "type": "string",
+          "anyOf": [
+            {
+              "enum": [
+                "fraction",
+                "majority"
+              ]
+            },
+            {
+              "pattern": "^([fF][rR][aA][cC][tT][iI][oO][nN]|[mM][aA][jJ][oO][rR][iI][tT][yY])$"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Subsetting": {
+      "title": "Subsetting",
+      "type": "object",
+      "properties": {
+        "hydrofabric": {
+          "$ref": "#/definitions/Hydrofabric"
+        },
+        "dem": {
+          "$ref": "#/definitions/Dem"
+        },
+        "vegetation": {
+          "$ref": "#/definitions/Vegetation"
+        },
+        "gages": {
+          "title": "Gages",
+          "description": "all, one gage ID, or a list of gage IDs.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "hydrofabric"
+      ],
+      "additionalProperties": false
+    },
+    "ForcingTime": {
+      "title": "ForcingTime",
+      "type": "object",
+      "properties": {
+        "start": {
+          "title": "Start",
+          "type": "string",
+          "description": "Date or time in UTC, for example \"2016-10-01\" or \"2016-10-01 00:00:00\"."
+        },
+        "end": {
+          "title": "End",
+          "type": "string",
+          "description": "Date or time in UTC, for example \"2016-10-01\" or \"2016-10-01 00:00:00\"."
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "additionalProperties": false
+    },
+    "Forcings": {
+      "title": "Forcings",
+      "type": "object",
+      "properties": {
+        "format": {
+          "title": "Format",
+          "default": ".nc",
+          "type": "string",
+          "enum": [
+            ".nc",
+            ".csv"
+          ]
+        },
+        "use_corrected": {
+          "title": "Use Corrected",
+          "default": true,
+          "type": "boolean"
+        },
+        "rechunk": {
+          "title": "Rechunk",
+          "default": true,
+          "type": "boolean"
+        },
+        "time": {
+          "$ref": "#/definitions/ForcingTime"
+        },
+        "gages": {
+          "title": "Gages",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "forcing_dir": {
+          "title": "Forcing Dir",
+          "description": "External forcing path template; must match one file per gage.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "time"
+      ],
+      "additionalProperties": false
+    },
+    "Observation": {
+      "title": "Observation",
+      "type": "object",
+      "properties": {
+        "layout": {
+          "title": "Layout",
+          "type": "string",
+          "anyOf": [
+            {
+              "enum": [
+                "point",
+                "lumped",
+                "distributed"
+              ]
+            },
+            {
+              "pattern": "^([pP][oO][iI][nN][tT]|[lL][uU][mM][pP][eE][dD]|[dD][iI][sS][tT][rR][iI][bB][uU][tT][eE][dD])$"
+            }
+          ]
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "time_column": {
+          "title": "Time Column",
+          "type": "string"
+        },
+        "value_column": {
+          "title": "Value Column",
+          "type": "string"
+        },
+        "id_column": {
+          "title": "Id Column",
+          "type": "string"
+        },
+        "units": {
+          "title": "Units",
+          "type": "string"
+        },
+        "simulated": {
+          "title": "Simulated",
+          "description": "ngen output variable compared with these observations.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "layout",
+        "path",
+        "time_column",
+        "units"
+      ],
+      "additionalProperties": false
+    },
+    "Optimizer": {
+      "title": "Optimizer",
+      "type": "object",
+      "properties": {
+        "algorithm": {
+          "title": "Algorithm",
+          "default": "dds",
+          "type": "string",
+          "anyOf": [
+            {
+              "enum": [
+                "dds",
+                "pso"
+              ]
+            },
+            {
+              "pattern": "^([dD][dD][sS]|[pP][sS][oO])$"
+            }
+          ]
+        },
+        "iterations": {
+          "title": "Iterations",
+          "default": 300,
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "random_seed": {
+          "title": "Random Seed",
+          "default": 444,
+          "type": "integer"
+        },
+        "settings_file": {
+          "title": "Settings File",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Objective": {
+      "title": "Objective",
+      "type": "object",
+      "properties": {
+        "function": {
+          "title": "Function",
+          "description": "kge, nse, nnse, a custom import path, or a mapping of metric weights.",
+          "default": "kge",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Calibration": {
+      "title": "Calibration",
+      "type": "object",
+      "properties": {
+        "optimizer": {
+          "$ref": "#/definitions/Optimizer"
+        },
+        "objective": {
+          "$ref": "#/definitions/Objective"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ModelInstance": {
+      "title": "ModelInstance",
+      "type": "object",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "basefile": {
+          "title": "Basefile",
+          "type": "string"
+        },
+        "repo_name": {
+          "title": "Repo Name",
+          "type": "string"
+        },
+        "calib_params_block": {
+          "title": "Calib Params Block",
+          "type": "string"
+        },
+        "calib_params_file": {
+          "title": "Calib Params File",
+          "type": "string"
+        },
+        "library_file": {
+          "title": "Library File",
+          "type": "string"
+        },
+        "ngen_cal_model_name": {
+          "title": "Ngen Cal Model Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "Ensemble": {
+      "title": "Ensemble",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "title": "Enabled",
+          "default": false,
+          "type": "boolean"
+        },
+        "members": {
+          "title": "Members",
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "calib_params_groups": {
+          "title": "Calib Params Groups",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "anyOf": [
+              {
+                "enum": [
+                  "local",
+                  "global"
+                ]
+              },
+              {
+                "pattern": "^([lL][oO][cC][aA][lL]|[gG][lL][oO][bB][aA][lL])$"
+              }
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "Formulation": {
+      "title": "Formulation",
+      "type": "object",
+      "properties": {
+        "models": {
+          "title": "Models",
+          "description": "Models in order, for example \"PET, CFE, T-ROUTE\".",
+          "type": "string"
+        },
+        "verbosity": {
+          "title": "Verbosity",
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "model_instances": {
+          "title": "Model Instances",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/ModelInstance"
+            }
+          }
+        },
+        "ensemble": {
+          "$ref": "#/definitions/Ensemble"
+        },
+        "schema_type": {
+          "title": "Schema Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "models"
+      ],
+      "additionalProperties": false
+    },
+    "Period": {
+      "title": "Period",
+      "type": "object",
+      "properties": {
+        "start": {
+          "title": "Start",
+          "type": "string",
+          "description": "Date or time in UTC, for example \"2016-10-01\" or \"2016-10-01 00:00:00\"."
+        },
+        "spinup": {
+          "title": "Spinup",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number",
+              "minimum": 0
+            }
+          ],
+          "description": "Duration such as \"12 months\", \"1 year\", or \"0 hours\", or a number of hours.",
+          "type": "string"
+        },
+        "evaluation": {
+          "title": "Evaluation",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number",
+              "minimum": 0
+            }
+          ],
+          "description": "Duration such as \"12 months\", \"1 year\", or \"0 hours\", or a number of hours.",
+          "type": "string"
+        },
+        "end": {
+          "title": "End",
+          "type": "string",
+          "description": "Date or time in UTC, for example \"2016-10-01\" or \"2016-10-01 00:00:00\"."
+        }
+      },
+      "required": [
+        "start",
+        "spinup"
+      ],
+      "additionalProperties": false
+    },
+    "YearSelection": {
+      "title": "YearSelection",
+      "type": "object",
+      "properties": {
+        "years": {
+          "title": "Years",
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "year_type": {
+          "title": "Year Type",
+          "default": "calendar_year",
+          "type": "string",
+          "anyOf": [
+            {
+              "enum": [
+                "water_year",
+                "calendar_year"
+              ]
+            },
+            {
+              "pattern": "^([wW][aA][tT][eE][rR]_[yY][eE][aA][rR]|[cC][aA][lL][eE][nN][dD][aA][rR]_[yY][eE][aA][rR])$"
+            }
+          ]
+        }
+      },
+      "required": [
+        "years"
+      ],
+      "additionalProperties": false
+    },
+    "CalibrationPeriod": {
+      "title": "CalibrationPeriod",
+      "type": "object",
+      "properties": {
+        "start": {
+          "title": "Start",
+          "type": "string",
+          "description": "Date or time in UTC, for example \"2016-10-01\" or \"2016-10-01 00:00:00\"."
+        },
+        "spinup": {
+          "title": "Spinup",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number",
+              "minimum": 0
+            }
+          ],
+          "description": "Duration such as \"12 months\", \"1 year\", or \"0 hours\", or a number of hours.",
+          "type": "string"
+        },
+        "evaluation": {
+          "title": "Evaluation",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/YearSelection"
+            },
+            {
+              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number",
+                  "minimum": 0
+                }
+              ],
+              "description": "Duration such as \"12 months\", \"1 year\", or \"0 hours\", or a number of hours."
+            }
+          ]
+        },
+        "end": {
+          "title": "End",
+          "type": "string",
+          "description": "Date or time in UTC, for example \"2016-10-01\" or \"2016-10-01 00:00:00\"."
+        }
+      },
+      "required": [
+        "start",
+        "spinup"
+      ],
+      "additionalProperties": false
+    },
+    "ValidationPeriod": {
+      "title": "ValidationPeriod",
+      "type": "object",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "default": "manual",
+          "type": "string",
+          "anyOf": [
+            {
+              "enum": [
+                "manual",
+                "file"
+              ]
+            },
+            {
+              "pattern": "^([mM][aA][nN][uU][aA][lL]|[fF][iI][lL][eE])$"
+            }
+          ]
+        },
+        "start": {
+          "title": "Start",
+          "type": "string",
+          "description": "Date or time in UTC, for example \"2016-10-01\" or \"2016-10-01 00:00:00\"."
+        },
+        "end": {
+          "title": "End",
+          "type": "string",
+          "description": "Date or time in UTC, for example \"2016-10-01\" or \"2016-10-01 00:00:00\"."
+        },
+        "spinup": {
+          "title": "Spinup",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number",
+              "minimum": 0
+            }
+          ],
+          "description": "Duration such as \"12 months\", \"1 year\", or \"0 hours\", or a number of hours.",
+          "type": "string"
+        },
+        "evaluation": {
+          "title": "Evaluation",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number",
+              "minimum": 0
+            }
+          ],
+          "description": "Duration such as \"12 months\", \"1 year\", or \"0 hours\", or a number of hours.",
+          "type": "string"
+        },
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "year_type": {
+          "title": "Year Type",
+          "type": "string",
+          "anyOf": [
+            {
+              "enum": [
+                "water_year",
+                "calendar_year"
+              ]
+            },
+            {
+              "pattern": "^([wW][aA][tT][eE][rR]_[yY][eE][aA][rR]|[cC][aA][lL][eE][nN][dD][aA][rR]_[yY][eE][aA][rR])$"
+            }
+          ]
+        },
+        "year_column": {
+          "title": "Year Column",
+          "type": "string"
+        },
+        "task_column": {
+          "title": "Task Column",
+          "type": "string"
+        },
+        "select": {
+          "title": "Select",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "SimulationTime": {
+      "title": "SimulationTime",
+      "type": "object",
+      "properties": {
+        "control": {
+          "$ref": "#/definitions/Period"
+        },
+        "calibration": {
+          "$ref": "#/definitions/CalibrationPeriod"
+        },
+        "validations": {
+          "title": "Validations",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ValidationPeriod"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "DivideVariable": {
+      "title": "DivideVariable",
+      "type": "object",
+      "properties": {
+        "units": {
+          "title": "Units",
+          "type": "string"
+        }
+      },
+      "required": [
+        "units"
+      ],
+      "additionalProperties": false
+    },
+    "CalibrationOutputs": {
+      "title": "CalibrationOutputs",
+      "type": "object",
+      "properties": {
+        "retention": {
+          "title": "Retention",
+          "default": "best",
+          "type": "string",
+          "anyOf": [
+            {
+              "enum": [
+                "best",
+                "all"
+              ]
+            },
+            {
+              "pattern": "^([bB][eE][sS][tT]|[aA][lL][lL])$"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Metadata": {
+      "title": "Metadata",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "title": "Enabled",
+          "default": false,
+          "type": "boolean"
+        },
+        "file": {
+          "title": "File",
+          "default": "simulation_metadata.yml",
+          "type": "string"
+        },
+        "index_dir": {
+          "title": "Index Dir",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Outputs": {
+      "title": "Outputs",
+      "type": "object",
+      "properties": {
+        "per_formulation_nexus_files": {
+          "title": "Per Formulation Nexus Files",
+          "default": false,
+          "type": "boolean"
+        },
+        "local_routing_output": {
+          "title": "Local Routing Output",
+          "default": false,
+          "type": "boolean"
+        },
+        "divide_variables": {
+          "title": "Divide Variables",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/DivideVariable"
+          }
+        },
+        "calibration": {
+          "$ref": "#/definitions/CalibrationOutputs"
+        },
+        "metadata": {
+          "$ref": "#/definitions/Metadata"
+        },
+        "metrics": {
+          "title": "Metrics",
+          "description": "Settings passed to the streamflow metrics plugin.",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Partitioning": {
+      "title": "Partitioning",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "title": "Mode",
+          "default": "serial",
+          "type": "string",
+          "anyOf": [
+            {
+              "enum": [
+                "serial",
+                "parallel"
+              ]
+            },
+            {
+              "pattern": "^([sS][eE][rR][iI][aA][lL]|[pP][aA][rR][aA][lL][lL][eE][lL])$"
+            }
+          ]
+        },
+        "max_nexus_per_proc": {
+          "title": "Max Nexus Per Proc",
+          "default": 20,
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        "max_procs": {
+          "title": "Max Procs",
+          "default": 1,
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TimeWindow": {
+      "title": "TimeWindow",
+      "type": "object",
+      "properties": {
+        "start_time": {
+          "title": "Start Time",
+          "type": "string",
+          "description": "Date or time in UTC, for example \"2016-10-01\" or \"2016-10-01 00:00:00\"."
+        },
+        "end_time": {
+          "title": "End Time",
+          "type": "string",
+          "description": "Date or time in UTC, for example \"2016-10-01\" or \"2016-10-01 00:00:00\"."
+        }
+      },
+      "required": [
+        "start_time",
+        "end_time"
+      ],
+      "additionalProperties": false
+    },
+    "LegacyValidationPeriod": {
+      "title": "LegacyValidationPeriod",
+      "type": "object",
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "simulation_time": {
+          "$ref": "#/definitions/TimeWindow"
+        },
+        "evaluation_time": {
+          "$ref": "#/definitions/TimeWindow"
+        }
+      },
+      "required": [
+        "simulation_time",
+        "evaluation_time"
+      ],
+      "additionalProperties": false
+    },
+    "Simulation": {
+      "title": "Simulation",
+      "type": "object",
+      "properties": {
+        "tasks": {
+          "title": "Tasks",
+          "description": "control, calibration, validation, restart, or [calibration, validation].",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "gages": {
+          "title": "Gages",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "scenario": {
+          "title": "Scenario",
+          "description": "Written by Sandbox Launcher for regime scenarios.",
+          "type": "string"
+        },
+        "time": {
+          "$ref": "#/definitions/SimulationTime"
+        },
+        "restart_dir": {
+          "title": "Restart Dir",
+          "type": "string"
+        },
+        "outputs": {
+          "$ref": "#/definitions/Outputs"
+        },
+        "partitioning": {
+          "$ref": "#/definitions/Partitioning"
+        },
+        "simulation_time": {
+          "$ref": "#/definitions/TimeWindow"
+        },
+        "calibration_time": {
+          "$ref": "#/definitions/TimeWindow"
+        },
+        "calib_eval_time": {
+          "$ref": "#/definitions/TimeWindow"
+        },
+        "validation_time": {
+          "$ref": "#/definitions/TimeWindow"
+        },
+        "valid_eval_time": {
+          "$ref": "#/definitions/TimeWindow"
+        },
+        "validation_periods": {
+          "title": "Validation Periods",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/LegacyValidationPeriod"
+          }
+        }
+      },
+      "required": [
+        "tasks"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

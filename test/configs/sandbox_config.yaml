@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../configs/sandbox_config.schema.json
 # Configuration used by test/sandbox_test.py for the installation smoke test.
 
 general:

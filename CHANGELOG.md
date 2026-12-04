@@ -6,6 +6,16 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Upgrade notes
 
+- **Configuration files are now checked before every `sandbox` command.**
+  Unknown or misspelled keys, wrong types, values outside the allowed set, and
+  unreplaced `<...>` placeholders in `general` now stop the command with a list
+  of every problem and its line number; earlier versions ignored unknown keys.
+  After pulling, run `sandbox validate -i <your config>` on each project
+  configuration and fix what it reports. To keep an unused block, comment it
+  out or start its name with `_` (for example `_calibration_wet`). Sandbox
+  Launcher runs the same check before it submits jobs. Older flat time keys
+  (`calibration_time` and similar) still work, with a warning.
+
 - **New activation script: `source ./sandbox_activate.sh`.** It replaces the
   `sandbox_profile.sh` copy that earlier versions asked you to make from
   `configs/sandbox_profile.sh`. Your old copy keeps working after `git pull`,
@@ -46,6 +56,13 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   `docs/install.md`).
 
 ### Added
+
+- `sandbox validate`, which checks a configuration file and lists every
+  problem with its line number, and `sandbox init`, which writes a starter
+  configuration with your gages, formulation, and folders filled in.
+- `configs/sandbox_config.schema.json`, generated from
+  `src/sandbox_workflow/config_schema.py`, for key completion and checking in
+  editors such as VS Code with the YAML extension.
 
 - `ngen_cal_plugins.usgs_observations_plugin.UsgsWaterDataObservations`, which
   supplies USGS streamflow from the Water Data API when no local observations
