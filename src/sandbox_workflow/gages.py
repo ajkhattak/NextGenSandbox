@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.python.resource_paths import (
+from sandbox_workflow.resource_paths import (
     HYDROFABRIC_DIR,
     find_gpkg_file,
     has_gpkg_file,

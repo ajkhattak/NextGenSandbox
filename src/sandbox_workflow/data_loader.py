@@ -22,7 +22,7 @@ import math
 from pathlib import Path
 
 try:
-    from src.python import schema
+    from sandbox_workflow import schema
 except:
     import schema
 

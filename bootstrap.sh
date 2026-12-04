@@ -794,9 +794,9 @@ run_check() {
         else
             status_warn "Rscript not found; subsetting on macOS uses the system R"
             echo "           Install R (brew install --cask r-app, or https://cran.r-project.org/bin/macosx/), then run:"
-            echo "             Rscript \$SANDBOX_DIR/src/R/install_load_libs.R --install"
-            echo "           or, in RStudio, open src/R/install_load_libs.R and click Source."
-            add_recommendation "Install R and the subset R packages: brew install --cask r-app (or https://cran.r-project.org/bin/macosx/), then run: Rscript \$SANDBOX_DIR/src/R/install_load_libs.R --install"
+            echo "             Rscript \$SANDBOX_DIR/src/sandbox_subset/install_load_libs.R --install"
+            echo "           or, in RStudio, open src/sandbox_subset/install_load_libs.R and click Source."
+            add_recommendation "Install R and the subset R packages: brew install --cask r-app (or https://cran.r-project.org/bin/macosx/), then run: Rscript \$SANDBOX_DIR/src/sandbox_subset/install_load_libs.R --install"
         fi
     elif [ -x "$subset_env/bin/Rscript" ]; then
         status_ok "Subset Rscript: $subset_env/bin/Rscript"
@@ -813,6 +813,7 @@ run_check() {
     echo ""
 
     echo "Python Packages"
+    check_python_import "$sandbox_env/bin/python" "sandbox_workflow" "sandbox_workflow import (Sandbox package)"
     check_python_import "$sandbox_env/bin/python" "ngen.cal" "ngen.cal import"
     check_python_import "$sandbox_env/bin/python" "ngen.config" "ngen.config import"
     check_python_import "$sandbox_env/bin/python" "ngen_cal_plugins" "ngen_cal_plugins import"
@@ -837,7 +838,7 @@ run_check() {
     fi
     if [ "$R_PACKAGE_CHECK_FAILED" -ne 0 ]; then
         if [ "$os_name" = "Darwin" ]; then
-            add_recommendation "Install R packages: Rscript \$SANDBOX_DIR/src/R/install_load_libs.R --install"
+            add_recommendation "Install R packages: Rscript \$SANDBOX_DIR/src/sandbox_subset/install_load_libs.R --install"
         else
             add_recommendation "Run: ./bootstrap.sh --subset"
         fi

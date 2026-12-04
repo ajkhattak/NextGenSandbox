@@ -535,7 +535,7 @@ class TestBuildSandboxScript(unittest.TestCase):
 
     def test_r_github_packages_are_pinned_to_commits(self):
         r_script = (
-            self.repo_root / "src" / "R" / "install_load_libs.R"
+            self.repo_root / "src" / "sandbox_subset" / "install_load_libs.R"
         ).read_text()
 
         for repo in ("owp-spatial/hfsubsetR", "mikejohnson51/zonal"):
@@ -781,9 +781,9 @@ class TestBuildSandboxScript(unittest.TestCase):
             output = result.stdout + result.stderr
             self.assertEqual(result.returncode, 1)
             self.assertIn("./bootstrap.sh --subset is not supported on macOS.", output)
-            self.assertIn('Rscript "$SANDBOX_DIR/src/R/install_load_libs.R" --install', output)
+            self.assertIn('Rscript "$SANDBOX_DIR/src/sandbox_subset/install_load_libs.R" --install', output)
             self.assertIn("brew install --cask r-app", output)
-            self.assertIn("RStudio:   open src/R/install_load_libs.R and click Source", output)
+            self.assertIn("RStudio:   open src/sandbox_subset/install_load_libs.R and click Source", output)
             self.assertIn("No steps were run.", output)
             self.assertNotIn("Building locked environments", output)
             self.assertNotIn("solving from YAML", output)
@@ -800,10 +800,10 @@ class TestBuildSandboxScript(unittest.TestCase):
 
     def test_r_install_hints_point_macos_users_to_system_r(self):
         r_script = (
-            self.repo_root / "src" / "R" / "install_load_libs.R"
+            self.repo_root / "src" / "sandbox_subset" / "install_load_libs.R"
         ).read_text()
         self.assertIn('install_hint <- if (os_type == "Darwin")', r_script)
-        self.assertIn("in RStudio, open src/R/install_load_libs.R and click Source", r_script)
+        self.assertIn("in RStudio, open src/sandbox_subset/install_load_libs.R and click Source", r_script)
 
         install_doc = (self.repo_root / "docs" / "install.md").read_text()
         self.assertIn("brew install --cask r-app", install_doc)

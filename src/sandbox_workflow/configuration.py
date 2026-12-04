@@ -22,7 +22,7 @@ from pathlib import Path
 
 os_name = platform.system()
 
-from src.python.data_loader import SandboxData
+from sandbox_workflow.data_loader import SandboxData
 
 
 # ----------------------------
@@ -700,7 +700,7 @@ class ConfigurationCalib:
         if self.ctx.ensemble_enabled:
             df_new["model"]["binary"] = (
                 os.path.join(self.ctx.sandbox_dir,
-                             "src/python/landcover_tiling.py")
+                             "src/sandbox_workflow/landcover_tiling.py")
                 )
 
             cmd = (

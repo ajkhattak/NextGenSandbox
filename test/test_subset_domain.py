@@ -9,8 +9,8 @@ class TestSubsetDomain(unittest.TestCase):
     def setUpClass(cls):
         cls.rscript = shutil.which("Rscript")
         cls.repo_root = Path(__file__).resolve().parents[1]
-        cls.config_r = cls.repo_root / "src" / "R" / "config.R"
-        cls.nwis_r = cls.repo_root / "src" / "R" / "nwis.R"
+        cls.config_r = cls.repo_root / "src" / "sandbox_subset" / "config.R"
+        cls.nwis_r = cls.repo_root / "src" / "sandbox_subset" / "nwis.R"
 
     def run_r(self, expression: str, *paths: Path, check: bool = True):
         if self.rscript is None:

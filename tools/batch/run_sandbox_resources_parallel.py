@@ -14,10 +14,8 @@ from pathlib import Path
 
 import yaml
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT))
 
-from src.python.gages import load_general_gages, resolve_step_gages
+from sandbox_workflow.gages import load_general_gages, resolve_step_gages
 
 
 STEP_BLOCK = {

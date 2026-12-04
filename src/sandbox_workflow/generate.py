@@ -14,10 +14,10 @@ from pathlib import Path
 import argparse
 import json
 
-from src.python import realization
-from src.python.data_loader import SandboxData
-from src.python.models_registry import load_model_registry
-from src.python.configuration import CompositeConfigurationGenerator
+from sandbox_workflow import realization
+from sandbox_workflow.data_loader import SandboxData
+from sandbox_workflow.models_registry import load_model_registry
+from sandbox_workflow.configuration import CompositeConfigurationGenerator
 
 class Generate:
     def __init__(

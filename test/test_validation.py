@@ -3,7 +3,7 @@ import unittest
 
 import pandas as pd
 
-from src.python.validation import _evaluate_validation_objective
+from sandbox_workflow.validation import _evaluate_validation_objective
 
 
 class TestValidationObjective(unittest.TestCase):

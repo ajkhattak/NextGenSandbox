@@ -36,7 +36,7 @@ wheel = "*"
 numba = "==0.63.*"
 llvmlite = "*"
 pycares = "==4.11.0"
-sandbox = { path = ".", editable = true, extras = ["test"] }
+ngen-sandbox = { path = ".", editable = true, extras = ["test"] }
 ngen-cal = { path = "extern/ngen-cal/python/ngen_cal", extras = ["netcdf", "pso"] }
 ngen-config = { path = "extern/ngen-cal/python/ngen_conf" }
 ngen-cal-plugins = { path = "plugins/ngen_cal_plugins", editable = true }
@@ -140,7 +140,7 @@ r-maptiles = "*"
 r-fst = "*"
 "r-leaflet.extras" = "*"
 r-ncdf4 = "*"
-# Also required by src/R/install_load_libs.R; locked here instead of CRAN.
+# Also required by src/sandbox_subset/install_load_libs.R; locked here instead of CRAN.
 # (whitebox is not on conda-forge and still comes from CRAN.)
 r-metrics = "*"
 

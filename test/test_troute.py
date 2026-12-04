@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 import pandas as pd
 import yaml
 
-from src.python.models.troute import TRouteConfigurationGenerator
+from sandbox_workflow.models.troute import TRouteConfigurationGenerator
 
 
 class TestTRouteConfigurationGenerator(unittest.TestCase):
@@ -75,7 +75,7 @@ class TestTRouteConfigurationGenerator(unittest.TestCase):
                 )
 
                 with patch(
-                    "src.python.models.troute.gpd.read_file",
+                    "sandbox_workflow.models.troute.gpd.read_file",
                     return_value=network,
                 ):
                     generator.write_troute_input_files()
@@ -173,7 +173,7 @@ class TestTRouteConfigurationGenerator(unittest.TestCase):
                 )
 
                 with patch(
-                    "src.python.models.troute.gpd.read_file",
+                    "sandbox_workflow.models.troute.gpd.read_file",
                     return_value=network,
                 ):
                     TRouteConfigurationGenerator(

@@ -8,18 +8,18 @@ import subprocess
 import xarray as xr
 import pandas as pd
 
-from src.python.forcing_files import (
+from sandbox_workflow.forcing_files import (
     prepare_rechunked_forcing_file,
     resolve_netcdf_forcing_pattern,
     select_netcdf_forcing_file,
     select_source_netcdf_forcing_file,
 )
-from src.python.gages import (
+from sandbox_workflow.gages import (
     load_general_gages,
     load_gpkg_resources,
     resolve_step_gages,
 )
-from src.python.resource_paths import (
+from sandbox_workflow.resource_paths import (
     find_gpkg_file,
     has_gage_placeholder,
     has_gpkg_file,
@@ -27,7 +27,7 @@ from src.python.resource_paths import (
     resource_hydrofabric_dir,
     resource_id,
 )
-from src.python.time_windows import normalize_forcing_time_config
+from sandbox_workflow.time_windows import normalize_forcing_time_config
 
 
 class ForcingProcessor:

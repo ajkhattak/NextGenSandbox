@@ -32,6 +32,24 @@ prescribed by the project. In the absence of such guidelines, mimic the styles
 and patterns in the existing code-base.
 
 
+## Source layout
+
+Source code lives under `src/`, in one folder per part of the workflow:
+
+| Folder | Language | What it does |
+|---|---|---|
+| `src/sandbox_workflow/` | Python | The `sandbox` and `sandbox-launcher` commands: forcing, model and realization configs (`models/`), runs, calibration, evaluation, and the launcher (`launcher/`). Installed as the Python package `sandbox_workflow` (distribution name `ngen-sandbox`). |
+| `src/sandbox_subset/` | R | The subset step (`./bootstrap.sh --subset` builds its environment; `sandbox --subset` runs it): hydrofabric subsetting and divide attributes such as TWI, GIUH, slope, and aspect. Entry point: `main.R`. |
+
+Import Sandbox code by package name, for example
+`from sandbox_workflow.runner import Runner`, and use relative imports inside
+the package. Do not add the repository folder to `sys.path`; the editable
+install from `./bootstrap.sh --sandbox` makes the package importable.
+
+`src/python/` and the root `sandbox.py` are temporary compatibility shims for
+code and environments from before the rename. Do not add code there; they will
+be removed in the next release.
+
 ## Changing dependencies
 
 Python and R dependencies are defined in `pixi.toml` and locked in `pixi.lock`.

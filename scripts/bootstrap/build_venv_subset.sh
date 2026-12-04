@@ -16,8 +16,8 @@ On macOS, hydrofabric subsetting uses your own R installation. To set it up:
      `brew install r`: it compiles every package from source.
   2. Install the subsetting packages (either option):
        Terminal:  source ./sandbox_activate.sh
-                  Rscript "$SANDBOX_DIR/src/R/install_load_libs.R" --install
-       RStudio:   open src/R/install_load_libs.R and click Source
+                  Rscript "$SANDBOX_DIR/src/sandbox_subset/install_load_libs.R" --install
+       RStudio:   open src/sandbox_subset/install_load_libs.R and click Source
   3. Confirm the packages are found:
        ./bootstrap.sh --check
 
@@ -103,7 +103,7 @@ EOF
   fi
   # pixi run activates the environment, including its R compiler settings.
   if ! "$PIXI_BIN" run --manifest-path "${SANDBOX_DIR}/pixi.toml" --frozen -e subset \
-    Rscript "${SANDBOX_DIR}/src/R/install_load_libs.R" --install; then
+    Rscript "${SANDBOX_DIR}/src/sandbox_subset/install_load_libs.R" --install; then
     cat >&2 <<'EOF'
 
 The subset environment is installed, but its remaining R packages could not be
@@ -234,5 +234,5 @@ fi
 
 set +u; mamba activate "$SUBSET_ENV"; set -u
 
-"$SUBSET_RSCRIPT" "${SANDBOX_DIR}/src/R/install_load_libs.R" --install
+"$SUBSET_RSCRIPT" "${SANDBOX_DIR}/src/sandbox_subset/install_load_libs.R" --install
 echo "Environment setup complete."

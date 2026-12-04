@@ -2,8 +2,8 @@ import os
 import sys
 import pandas as pd
 
-from src.python.models_registry import register_model
-from src.python.configuration import ConfigurationGenerator
+from sandbox_workflow.models_registry import register_model
+from sandbox_workflow.configuration import ConfigurationGenerator
 
 
 @register_model("SFT")

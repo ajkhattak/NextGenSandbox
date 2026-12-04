@@ -80,20 +80,17 @@ HARD_FAILURE_STATES = {
     "OOM",
     "SPECIAL_EXIT",
 }
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-
-from src.python import helper
-from src.python.calibration_config import (
+from sandbox_workflow import helper
+from sandbox_workflow.calibration_config import (
     absolutize_optimizer_settings_file,
     load_calibration_settings,
 )
-from src.python.forcing_files import (
+from sandbox_workflow.forcing_files import (
     resolve_netcdf_forcing_pattern,
     select_netcdf_forcing_file,
     select_prepared_forcing_file,
 )
-from src.python.resource_paths import (
+from sandbox_workflow.resource_paths import (
     forcing_dir_for_resource,
     find_gpkg_file,
     has_gage_placeholder,
@@ -101,7 +98,7 @@ from src.python.resource_paths import (
     resource_hydrofabric_dir,
     resource_id,
 )
-from src.python.time_windows import (
+from sandbox_workflow.time_windows import (
     NGEN_TIMESTEP,
     format_timestamp,
     normalize_forcing_time_config,
@@ -1531,7 +1528,7 @@ def validate_launcher_resources(
 
     observations = ctx.sandbox_cfg.get("observations") or {}
     if observations:
-        from src.python.observations import ObservationLoader
+        from sandbox_workflow.observations import ObservationLoader
 
         try:
             ObservationLoader(

@@ -3,8 +3,8 @@ import json
 import pandas as pd
 import numpy as np
 
-from src.python.models_registry import register_model
-from src.python.configuration import ConfigurationGenerator
+from sandbox_workflow.models_registry import register_model
+from sandbox_workflow.configuration import ConfigurationGenerator
 
 # NOTE: Use ctx attributes (not self.<attr>)
 

@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import yaml
 
-from src.python.forcing import ForcingProcessor
+from sandbox_workflow.forcing import ForcingProcessor
 
 
 class TestForcingSelection(unittest.TestCase):

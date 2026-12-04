@@ -4,9 +4,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from src.python.configuration import ConfigurationGenerator
-from src.python.forcing import ForcingProcessor
-from src.python.runner import Runner
+from sandbox_workflow.configuration import ConfigurationGenerator
+from sandbox_workflow.forcing import ForcingProcessor
+from sandbox_workflow.runner import Runner
 
 
 class TestPathsWithSpaces(unittest.TestCase):
@@ -67,13 +67,13 @@ class TestPathsWithSpaces(unittest.TestCase):
             runner.mpirun_exists = False
 
             with patch(
-                "src.python.runner.helper.prepare_basin_partitioning",
+                "sandbox_workflow.runner.helper.prepare_basin_partitioning",
                 return_value=(None, 1),
-            ), patch("src.python.runner.os.chdir"), patch(
-                "src.python.runner.os.getcwd",
+            ), patch("sandbox_workflow.runner.os.chdir"), patch(
+                "sandbox_workflow.runner.os.getcwd",
                 return_value=str(output_dir),
             ), patch(
-                "src.python.runner.subprocess.run",
+                "sandbox_workflow.runner.subprocess.run",
                 return_value=SimpleNamespace(returncode=0),
             ) as run, patch.object(
                 runner,
@@ -108,17 +108,17 @@ class TestPathsWithSpaces(unittest.TestCase):
             processor.forcing_format = ".csv"
             processor.write_forcing_input_files = lambda forcing_dir: forcing_config
 
-            with patch("src.python.forcing.os.chdir"), patch(
-                "src.python.forcing.has_gpkg_file",
+            with patch("sandbox_workflow.forcing.os.chdir"), patch(
+                "sandbox_workflow.forcing.has_gpkg_file",
                 return_value=True,
             ), patch(
-                "src.python.forcing.find_gpkg_file",
+                "sandbox_workflow.forcing.find_gpkg_file",
                 return_value=resource,
             ), patch(
-                "src.python.forcing.resource_id",
+                "sandbox_workflow.forcing.resource_id",
                 return_value="12345678",
             ), patch(
-                "src.python.forcing.subprocess.run",
+                "sandbox_workflow.forcing.subprocess.run",
                 return_value=SimpleNamespace(returncode=0),
             ) as run:
                 failed = processor.forcing_generate_catchment(resource)

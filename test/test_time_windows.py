@@ -4,8 +4,8 @@ from tempfile import TemporaryDirectory
 
 import yaml
 
-from src.python.context import SandboxContext
-from src.python.time_windows import (
+from sandbox_workflow.context import SandboxContext
+from sandbox_workflow.time_windows import (
     normalize_forcing_time_config,
     normalize_simulation_tasks,
 )

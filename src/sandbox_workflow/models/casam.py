@@ -5,8 +5,8 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from src.python.models_registry import register_model
-from src.python.configuration import ConfigurationGenerator
+from sandbox_workflow.models_registry import register_model
+from sandbox_workflow.configuration import ConfigurationGenerator
 
 
 @register_model("CASAM")

@@ -8,9 +8,9 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from src.python.context import SandboxContext
-from src.python.data_loader import SandboxData
-from src.python.realization import RealizationGenerator
+from sandbox_workflow.context import SandboxContext
+from sandbox_workflow.data_loader import SandboxData
+from sandbox_workflow.realization import RealizationGenerator
 
 
 class TestEnsembleConfiguration(unittest.TestCase):

@@ -6,9 +6,9 @@ from types import SimpleNamespace
 
 from ngen.config.realization import NgenRealization
 
-from src.python.formulations_registry import is_registered_formulation
-from src.python.model_instances import build_model_instances
-from src.python.realization import RealizationGenerator
+from sandbox_workflow.formulations_registry import is_registered_formulation
+from sandbox_workflow.model_instances import build_model_instances
+from sandbox_workflow.realization import RealizationGenerator
 
 
 class TestSacSmaRealization(unittest.TestCase):

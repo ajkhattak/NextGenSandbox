@@ -22,9 +22,9 @@ import json
 from pathlib import Path
 from datetime import datetime, timezone
 
-from src.python import helper
-from src.python import generate
-from src.python.resource_paths import find_gpkg_file
+from sandbox_workflow import helper
+from sandbox_workflow import generate
+from sandbox_workflow.resource_paths import find_gpkg_file
 
 class Driver:
     def __init__(self, ctx):
@@ -269,10 +269,10 @@ class Driver:
 
         # Validate repo structure
 
-        required_path = ctx.sandbox_dir / "src/python"
+        required_path = ctx.sandbox_dir / "src/sandbox_workflow"
 
         if not required_path.exists():
-            sys.exit("check `sandbox_dir`, it should be parent of src/python")
+            sys.exit("check `sandbox_dir`, it should be parent of src/sandbox_workflow")
 
 
         success_ncats = self.main()

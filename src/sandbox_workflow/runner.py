@@ -18,9 +18,9 @@ import shlex
 from pathlib import Path
 import shutil
 from datetime import datetime, timezone
-from src.python import configuration
-from src.python import helper
-from src.python.resource_paths import find_gpkg_file, render_gage_path
+from sandbox_workflow import configuration
+from sandbox_workflow import helper
+from sandbox_workflow.resource_paths import find_gpkg_file, render_gage_path
 
 class Runner:
     def __init__(self, ctx):
@@ -374,7 +374,7 @@ class Runner:
         elif mode == 'validation':
             run_command = [
                 sys.executable,
-                str(Path(self.ctx.sandbox_dir) / "src/python/validation.py"),
+                str(Path(self.ctx.sandbox_dir) / "src/sandbox_workflow/validation.py"),
                 "-config",
                 str(config_file),
             ]

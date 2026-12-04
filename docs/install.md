@@ -127,7 +127,7 @@ On Linux or an HPC system, run:
 On macOS with a system R installation:
 
 ```bash
-Rscript "$SANDBOX_DIR/src/R/install_load_libs.R" --install
+Rscript "$SANDBOX_DIR/src/sandbox_subset/install_load_libs.R" --install
 ```
 
 ### 4. Build ngen, models, and t-route
@@ -459,15 +459,15 @@ steps. On macOS, subsetting uses your own R installation.
 
     ```bash
     source ./sandbox_activate.sh
-    Rscript "$SANDBOX_DIR/src/R/install_load_libs.R" --install
+    Rscript "$SANDBOX_DIR/src/sandbox_subset/install_load_libs.R" --install
     ```
 
     RStudio: RStudio uses the R from step 1; it does not include R itself.
-    Open `src/R/install_load_libs.R` and click **Source**, or run this in the
+    Open `src/sandbox_subset/install_load_libs.R` and click **Source**, or run this in the
     Console with the full path to your clone:
 
     ```r
-    source("~/path/to/NextGenSandbox/src/R/install_load_libs.R")
+    source("~/path/to/NextGenSandbox/src/sandbox_subset/install_load_libs.R")
     ```
 
     Use the full path: RStudio opened from the Dock or Finder does not see
@@ -548,7 +548,7 @@ moving branch.
 | ngen and the ngen-provided models (Noah-OWP-Modular, CFE, PET, SoilFreezeThaw, SoilMoistureProfiles) | `*_COMMIT` variables in `scripts/bootstrap/build_models.sh` |
 | CASAM (LGAR-C), Snow17, SAC-SMA | `*_REPOSITORY` and `*_COMMIT` variables in `scripts/bootstrap/build_models.sh` |
 | t-route, ngen-cal, LSTM, dHBV2, forcing tools | Git submodule commits under `extern/` |
-| hfsubsetR, zonal (R subsetting) | `github_packages` in `src/R/install_load_libs.R` |
+| hfsubsetR, zonal (R subsetting) | `github_packages` in `src/sandbox_subset/install_load_libs.R` |
 | Python and R environments | `pixi.lock`, generated from `pixi.toml` |
 
 `./bootstrap.sh --models` refuses to move a model checkout that has

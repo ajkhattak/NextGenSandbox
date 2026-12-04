@@ -19,9 +19,9 @@ args <- commandArgs(trailingOnly = TRUE)
 
 load_subset_dependencies <- function(sandbox_dir) {
   # QA/QC runs should only check/load R dependencies. Installation happens
-  # explicitly through src/R/install_load_libs.R --install or RStudio.
+  # explicitly through src/sandbox_subset/install_load_libs.R --install or RStudio.
   Sys.setenv(SANDBOX_R_DEPS_MODE = "check")
-  source(file.path(sandbox_dir, "src/R/install_load_libs.R"))
+  source(file.path(sandbox_dir, "src/sandbox_subset/install_load_libs.R"))
 }
 
 setup <-function() {

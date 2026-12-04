@@ -14,27 +14,27 @@ import yaml
 import pandas as pd
 import glob
 
-from src.python import helper
-from src.python.calibration_config import load_calibration_settings
-from src.python.forcing_files import (
+from sandbox_workflow import helper
+from sandbox_workflow.calibration_config import load_calibration_settings
+from sandbox_workflow.forcing_files import (
     netcdf_forcing_time_bounds,
     resolve_netcdf_forcing_pattern,
     select_prepared_forcing_file,
     select_netcdf_forcing_file,
 )
-from src.python.formulations_registry import (
+from sandbox_workflow.formulations_registry import (
     get_supported_formulations,
     is_registered_formulation,
     with_default_routing,
 )
-from src.python.gages import (
+from sandbox_workflow.gages import (
     load_general_gages,
     load_gpkg_resources,
     resolve_step_gages,
 )
-from src.python.model_instances import build_model_instances
-from src.python.observations import ObservationLoader
-from src.python.resource_paths import (
+from sandbox_workflow.model_instances import build_model_instances
+from sandbox_workflow.observations import ObservationLoader
+from sandbox_workflow.resource_paths import (
     HYDROFABRIC_DIR,
     forcing_dir_for_resource,
     has_gage_placeholder,
@@ -43,7 +43,7 @@ from src.python.resource_paths import (
     resource_hydrofabric_dir,
     resource_id,
 )
-from src.python.time_windows import (
+from sandbox_workflow.time_windows import (
     normalize_forcing_time_config,
     normalize_simulation_time_config,
     normalize_simulation_tasks,

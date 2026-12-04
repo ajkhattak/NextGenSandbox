@@ -27,14 +27,14 @@ os_type <- Sys.info()[["sysname"]]
 install_hint <- if (os_type == "Darwin") {
   paste0(
     "Install subset dependencies into your system R before running sandbox --subset:\n",
-    "  Rscript \"$SANDBOX_DIR/src/R/install_load_libs.R\" --install\n",
-    "or, in RStudio, open src/R/install_load_libs.R and click Source."
+    "  Rscript \"$SANDBOX_DIR/src/sandbox_subset/install_load_libs.R\" --install\n",
+    "or, in RStudio, open src/sandbox_subset/install_load_libs.R and click Source."
   )
 } else {
   paste0(
     "Install subset dependencies before running sandbox --subset:\n",
     "  ./bootstrap.sh --subset\n",
-    "or run/source src/R/install_load_libs.R --install in your R environment."
+    "or run/source src/sandbox_subset/install_load_libs.R --install in your R environment."
   )
 }
 

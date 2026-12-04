@@ -5884,7 +5884,7 @@ packages:
   size: 3342183
   timestamp: 1787272852357
 - pypi: ./
-  name: sandbox
+  name: ngen-sandbox
   requires_dist:
   - numpy~=1.0
   - setuptools>=64.0,<69.0

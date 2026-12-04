@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from src.python.context import SandboxContext
+from sandbox_workflow.context import SandboxContext
 
 
 class TestContextForcing(unittest.TestCase):
@@ -86,7 +86,7 @@ class TestContextForcing(unittest.TestCase):
         )
 
         with patch(
-            "src.python.context.netcdf_forcing_time_bounds",
+            "sandbox_workflow.context.netcdf_forcing_time_bounds",
             return_value=(
                 pd.Timestamp("2015-01-01 00:00:00"),
                 pd.Timestamp("2022-12-31 23:00:00"),

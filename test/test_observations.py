@@ -6,13 +6,13 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from src.python.configuration import ConfigurationCalib
-from src.python.observations import ObservationLoader
+from sandbox_workflow.configuration import ConfigurationCalib
+from sandbox_workflow.observations import ObservationLoader
 
 
 class TestObservationLoader(unittest.TestCase):
     def test_rejects_misplaced_per_formulation_nexus_output_setting(self):
-        from src.python.context import SandboxContext
+        from sandbox_workflow.context import SandboxContext
 
         context = SandboxContext.__new__(SandboxContext)
         context.sandbox_config = {
@@ -28,7 +28,7 @@ class TestObservationLoader(unittest.TestCase):
             context.load_simulation_config()
 
     def test_rejects_unknown_output_retention(self):
-        from src.python.context import SandboxContext
+        from sandbox_workflow.context import SandboxContext
 
         context = SandboxContext.__new__(SandboxContext)
         context.formulation = ""
@@ -49,7 +49,7 @@ class TestObservationLoader(unittest.TestCase):
             context.load_simulation_config()
 
     def test_divide_output_variables_require_units(self):
-        from src.python.context import SandboxContext
+        from sandbox_workflow.context import SandboxContext
 
         context = SandboxContext.__new__(SandboxContext)
         context.formulation = ""
@@ -73,7 +73,7 @@ class TestObservationLoader(unittest.TestCase):
             context.load_simulation_config()
 
     def test_metric_output_settings_must_be_a_mapping(self):
-        from src.python.context import SandboxContext
+        from sandbox_workflow.context import SandboxContext
 
         context = SandboxContext.__new__(SandboxContext)
         context.formulation = ""
@@ -93,7 +93,7 @@ class TestObservationLoader(unittest.TestCase):
             context.load_simulation_config()
 
     def test_loads_metric_output_settings(self):
-        from src.python.context import SandboxContext
+        from sandbox_workflow.context import SandboxContext
 
         context = SandboxContext.__new__(SandboxContext)
         context.formulation = ""
@@ -123,7 +123,7 @@ class TestObservationLoader(unittest.TestCase):
         )
 
     def test_loads_output_variable_units(self):
-        from src.python.context import SandboxContext
+        from sandbox_workflow.context import SandboxContext
 
         context = SandboxContext.__new__(SandboxContext)
         context.formulation = ""
@@ -154,7 +154,7 @@ class TestObservationLoader(unittest.TestCase):
         )
 
     def test_simulated_observation_requires_requested_output_variable(self):
-        from src.python.context import SandboxContext
+        from sandbox_workflow.context import SandboxContext
 
         context = SandboxContext.__new__(SandboxContext)
         context.observations = {

@@ -6,10 +6,10 @@ import unittest
 import pandas as pd
 import yaml
 
-from src.python.calibration_config import load_calibration_settings
-from src.python.configuration import ConfigurationCalib
-from src.python.context import SandboxContext
-from src.python.model_instances import build_model_instances
+from sandbox_workflow.calibration_config import load_calibration_settings
+from sandbox_workflow.configuration import ConfigurationCalib
+from sandbox_workflow.context import SandboxContext
+from sandbox_workflow.model_instances import build_model_instances
 
 
 def make_parameter_context(sandbox_dir, instances_by_model):

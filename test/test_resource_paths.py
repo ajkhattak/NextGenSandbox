@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.python.resource_paths import (
+from sandbox_workflow.resource_paths import (
     find_gpkg_file,
     forcing_dir_for_resource,
     forcing_dir_for_gpkg,

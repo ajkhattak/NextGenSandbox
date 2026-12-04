@@ -12,17 +12,15 @@ from unittest.mock import patch
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
 
-from src.python.launcher import cli as launcher
+from sandbox_workflow.launcher import cli as launcher
 
 
 class TestLauncherSelection(unittest.TestCase):
     def test_launcher_import_does_not_load_scientific_libraries(self):
         subprocess.run(
             [sys.executable, "-c",
-             "import sys; from src.python.launcher import cli; "
+             "import sys; from sandbox_workflow.launcher import cli; "
              "assert not {'pandas', 'xarray', 'geopandas'}.intersection(sys.modules)"],
             cwd=REPO_ROOT,
             check=True,

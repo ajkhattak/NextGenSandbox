@@ -164,7 +164,7 @@ On macOS, if conda-based R packages are difficult to resolve, install through
 system R or RStudio:
 
 ```bash
-Rscript "$SANDBOX_DIR/src/R/install_load_libs.R" --install
+Rscript "$SANDBOX_DIR/src/sandbox_subset/install_load_libs.R" --install
 ```
 
 Then rerun:

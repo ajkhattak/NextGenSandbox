@@ -8,7 +8,7 @@ from ngen.cal import hookimpl
 from hypy.nexus import Nexus
 import pandas as pd
 
-from src.python.observations import ObservationLoader
+from sandbox_workflow.observations import ObservationLoader
 from ngen_cal_plugins.units import unit_conversion_factor
 
 if typing.TYPE_CHECKING:

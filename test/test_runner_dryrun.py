@@ -5,33 +5,33 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from src.python.runner import Runner
+from sandbox_workflow.runner import Runner
 
 
 class TestRunnerDryRun(unittest.TestCase):
     def test_slurm_single_process_requires_mpirun(self):
-        with patch("src.python.runner.shutil.which", return_value="/usr/bin/mpirun"):
+        with patch("sandbox_workflow.runner.shutil.which", return_value="/usr/bin/mpirun"):
             runner = Runner(SimpleNamespace())
 
         with patch.dict(os.environ, {"SLURM_JOB_ID": "12345"}, clear=False):
             self.assertTrue(runner.slurm_requires_mpi_launcher())
 
     def test_single_process_outside_slurm_does_not_require_mpirun(self):
-        with patch("src.python.runner.shutil.which", return_value="/usr/bin/mpirun"):
+        with patch("sandbox_workflow.runner.shutil.which", return_value="/usr/bin/mpirun"):
             runner = Runner(SimpleNamespace())
 
         with patch.dict(os.environ, {}, clear=True):
             self.assertFalse(runner.slurm_requires_mpi_launcher())
 
     def test_parallel_run_requires_mpirun_in_path(self):
-        with patch("src.python.runner.shutil.which", return_value=None):
+        with patch("sandbox_workflow.runner.shutil.which", return_value=None):
             runner = Runner(SimpleNamespace())
 
         with self.assertRaisesRegex(RuntimeError, "mpirun was not found"):
             runner.validate_mpi_launcher(2)
 
     def test_slurm_single_process_requires_mpirun_in_path(self):
-        with patch("src.python.runner.shutil.which", return_value=None):
+        with patch("sandbox_workflow.runner.shutil.which", return_value=None):
             runner = Runner(SimpleNamespace())
 
         with patch.dict(os.environ, {"SLURM_JOB_ID": "12345"}, clear=False):
@@ -120,10 +120,10 @@ class TestRunnerDryRun(unittest.TestCase):
             runner = Runner(ctx)
 
             with patch(
-                "src.python.runner.helper.prepare_basin_partitioning",
+                "sandbox_workflow.runner.helper.prepare_basin_partitioning",
                 return_value=(None, 1),
-            ) as prepare_partitioning, patch("src.python.runner.os.chdir"), patch(
-                "src.python.runner.os.getcwd",
+            ) as prepare_partitioning, patch("sandbox_workflow.runner.os.chdir"), patch(
+                "sandbox_workflow.runner.os.getcwd",
                 return_value=str(output_dir),
             ), patch.object(
                 runner,
@@ -158,10 +158,10 @@ class TestRunnerDryRun(unittest.TestCase):
             runner = Runner(ctx)
 
             with patch(
-                "src.python.runner.helper.prepare_basin_partitioning",
+                "sandbox_workflow.runner.helper.prepare_basin_partitioning",
                 return_value=(None, 1),
             ), patch.object(runner, "run_ngen_experiment") as run_experiment, patch(
-                "src.python.runner.os.chdir"
+                "sandbox_workflow.runner.os.chdir"
             ):
                 runner.run_ngen_with_calibration(
                     ("12345678", input_dir, output_dir, None)

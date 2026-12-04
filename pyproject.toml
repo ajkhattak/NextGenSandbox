@@ -3,7 +3,7 @@ requires = ["setuptools>=64.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "sandbox"
+name = "ngen-sandbox"
 version = "0.9.0"
 description = "Workflow for setting up, running, calibrating, and evaluating NextGen models."
 readme = "README.md"
@@ -45,18 +45,18 @@ Issues = "https://github.com/ajkhattak/NextGenSandbox/issues"
 
 
 [project.scripts]
-sandbox = "sandbox:main"
-sandbox-launcher = "src.python.launcher.cli:main"
+sandbox = "sandbox_workflow.cli:main"
+sandbox-launcher = "sandbox_workflow.launcher.cli:main"
 
 
-[tool.setuptools]
-py-modules = ["sandbox"]
-
+# The Python package lives in src/sandbox_workflow; the R subsetting scripts in
+# src/sandbox_subset are not installed as Python code.
 [tool.setuptools.packages.find]
-include = ["src", "src.python", "src.python.*"]
+where = ["src"]
+include = ["sandbox_workflow", "sandbox_workflow.*"]
 
 [tool.setuptools.package-data]
-"src.python.launcher" = ["*.sh"]
+"sandbox_workflow.launcher" = ["*.sh"]
 
 [tool.pytest.ini_options]
 testpaths = ["test"]

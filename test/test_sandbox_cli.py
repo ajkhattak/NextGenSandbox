@@ -4,7 +4,7 @@ import unittest
 from contextlib import redirect_stderr
 from unittest.mock import patch
 
-import sandbox
+from sandbox_workflow import cli as sandbox
 
 
 class TestSandboxCommandLine(unittest.TestCase):

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import geopandas as gpd
 from shapely.geometry import Point
 
-from src.python.models.nom import NOMConfigurationGenerator
+from sandbox_workflow.models.nom import NOMConfigurationGenerator
 
 
 class TestNOMConfigurationGenerator(unittest.TestCase):

@@ -15,15 +15,15 @@ DEFAULT_DEM_INPUT_FILE <- "s3://lynker-spatial/gridded/3DEP/USGS_seamless_DEM_13
 
 load_subset_dependencies <- function(sandbox_dir) {
   # Subsetting runs should only check/load R dependencies. Installation happens
-  # explicitly through src/R/install_load_libs.R --install or RStudio.
+  # explicitly through src/sandbox_subset/install_load_libs.R --install or RStudio.
   Sys.setenv(SANDBOX_R_DEPS_MODE = "check")
-  suppressMessages(source(file.path(sandbox_dir, "src/R/install_load_libs.R")))
+  suppressMessages(source(file.path(sandbox_dir, "src/sandbox_subset/install_load_libs.R")))
 }
 
 source_subset_helpers <- function(sandbox_dir) {
-  source(file.path(sandbox_dir, "src/R/config.R"))
-  source(file.path(sandbox_dir, "src/R/failures.R"))
-  source(file.path(sandbox_dir, "src/R/nwis.R"))
+  source(file.path(sandbox_dir, "src/sandbox_subset/config.R"))
+  source(file.path(sandbox_dir, "src/sandbox_subset/failures.R"))
+  source(file.path(sandbox_dir, "src/sandbox_subset/nwis.R"))
 }
 
 load_runtime_args <- function(args) {
@@ -62,7 +62,7 @@ load_runtime_args <- function(args) {
 load_subset_config <- function(runtime) {
   if (!file.exists(runtime$infile_config)) {
     print(paste0("input config file does not exist, provided: ", runtime$infile_config))
-    print("Note: if running from RStudio, make sure sandbox_dir & infile_config are set propely (see src/R/main.R).")
+    print("Note: if running from RStudio, make sure sandbox_dir & infile_config are set propely (see src/sandbox_subset/main.R).")
     stop(paste0("input config file does not exist, provided: ", runtime$infile_config))
   }
 
@@ -462,7 +462,7 @@ main <- function(args = commandArgs(trailingOnly = TRUE)) {
   }
 
   load_subset_dependencies(config$sandbox_dir)
-  source(file.path(config$sandbox_dir, "src/R/custom_functions.R"))
+  source(file.path(config$sandbox_dir, "src/sandbox_subset/custom_functions.R"))
 
   work <- resolve_subset_work(config)
   prepare_subset_run(config, work$gage_ids)
