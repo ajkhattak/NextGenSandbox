@@ -51,10 +51,9 @@ def check_required_env_vars():
             print(f"{var}")
 
         print("")
-        print("Create and source the Sandbox environment profile:")
+        print("Source the Sandbox environment profile from the repository folder:")
         print("")
-        print("  cp configs/sandbox_profile.sh sandbox_profile.sh")
-        print("  source ./sandbox_profile.sh")
+        print("  source ./sandbox_activate.sh")
         print("")
 
         sys.exit(1)

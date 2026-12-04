@@ -25,12 +25,18 @@ macOS. It uses a Unix-like shell and requires:
 - a C, C++, and Fortran build toolchain
 - CMake, MPI, and NetCDF development libraries for building ngen and its models
 
-Every installation uses a local environment profile copied from
-[`configs/sandbox_profile.sh`](https://github.com/ajkhattak/NextGenSandbox/blob/main/configs/sandbox_profile.sh).
-Its defaults support a normal local installation. HPC users customize the same
-profile to load site-provided compiler, MPI, NetCDF, CMake, Python, or conda
-modules. The profile configures only the current shell, never edits shell
-startup files, and can also be used by Sandbox Launcher jobs.
+Every installation uses two files in the repository folder:
+
+- `sandbox_activate.sh` sets up the shell: compilers, environments, and paths.
+  It is part of the repository, updated by `git pull`, and never edited.
+- `sandbox_settings.sh` holds your site settings, such as HPC module loads,
+  compilers, and the build directory. `sandbox_activate.sh` creates it from
+  [`configs/sandbox_settings.example.sh`](https://github.com/ajkhattak/NextGenSandbox/blob/main/configs/sandbox_settings.example.sh)
+  the first time it runs. Git ignores it, so it is yours to edit.
+
+The defaults support a normal local installation, where `sandbox_settings.sh`
+can stay as created. `sandbox_activate.sh` configures only the current shell, never edits
+shell startup files, and is also used by Sandbox Launcher jobs.
 
 Build environments, compiled software, and package caches are stored under
 `$SANDBOX_BUILD_DIR`. On an HPC system, choose a project or scratch filesystem
@@ -41,8 +47,8 @@ enough memory for additional concurrent compiler processes.
 For routine HPC installations, the recommended build stack is GCC with an
 OpenMPI module built using that GCC version. Load NetCDF and other compiled
 libraries from the same compiler family. Intel builds are supported as a
-separate, optional profile and should use MPI and libraries built with the
-Intel compiler.
+separate, optional settings file and should use MPI and libraries built with
+the Intel compiler.
 
 ## Quick Path
 
@@ -54,21 +60,22 @@ compiler, MPI, NetCDF, and CMake module stack for their site.
 ```bash
 git clone --recurse-submodules https://github.com/ajkhattak/NextGenSandbox.git
 cd NextGenSandbox
-cp configs/sandbox_profile.sh sandbox_profile.sh
+source ./sandbox_activate.sh
 ```
 
-The copied file is ignored by Git. Its defaults are suitable for a local
-installation. On HPC systems, edit its module commands and set
-`SANDBOX_BUILD_DIR` to project or scratch storage before continuing.
+The first `source` creates `sandbox_settings.sh` in the repository folder. Its
+defaults are suitable for a local installation. On HPC systems, open
+`sandbox_settings.sh`, uncomment and adjust the module commands, set
+`SANDBOX_BUILD_DIR` to project or scratch storage, and source
+`sandbox_activate.sh` again. See [Step 2](#step-2-review-your-site-settings) for details.
 
-Load the profile and inspect the initial configuration:
+Inspect the initial configuration:
 
 ```bash
-source ./sandbox_profile.sh
 ./bootstrap.sh --check
 ```
 
-The profile must be sourced in each new terminal. At this stage, configured
+`sandbox_activate.sh` must be sourced in each new terminal. At this stage, configured
 paths should be reported. Warnings about environments, ngen, models, or t-route
 are expected because they have not been built yet.
 
@@ -94,16 +101,16 @@ Then build the environments and load them:
 
 ```bash
 ./bootstrap.sh --sandbox
-source ./sandbox_profile.sh
+source ./sandbox_activate.sh
 ```
 
-On Linux, the profile prepends `$SANDBOX_ENV/lib` to the current shell's
+On Linux, `sandbox_activate.sh` prepends `$SANDBOX_ENV/lib` to the current shell's
 runtime and link-library paths and preloads its compatible C++ runtime. This
 lets both Sandbox and direct `mpirun` commands use the required Python and C++
 libraries while retaining the MPI, NetCDF, and compiler paths supplied by the
 loaded modules. No shell-startup-file changes are required.
 
-Sourcing the profile again activates the environment created by the build.
+Sourcing `sandbox_activate.sh` again activates the environment created by the build.
 The shell prompt should indicate the Sandbox environment is active, and
 `which sandbox` should point inside `$SANDBOX_ENV`. When the environment is not
 active, `./bootstrap.sh --check` also reports the appropriate activation
@@ -125,8 +132,9 @@ Rscript "$SANDBOX_DIR/src/R/install_load_libs.R" --install
 
 ### 4. Build ngen, models, and t-route
 
-Keep the Sandbox profile loaded. It uses explicit compiler variables when
-configured and otherwise selects the available MPI compiler wrappers. When
+Keep the Sandbox environment loaded. It uses the compilers set in
+`sandbox_settings.sh`, if any, and otherwise selects the available MPI compiler
+wrappers. When
 `nf-config` is available, it also derives `NETCDF_ROOT`. Run:
 
 ```bash
@@ -177,16 +185,23 @@ cd NextGenSandbox
 All remaining commands in this guide should be run from the repository root
 unless stated otherwise.
 
-### Step 2: Configure the environment profile
+### Step 2: Review your site settings
 
-Copy the profile template into the repository root:
+Load the Sandbox environment:
 
 ```bash
-cp configs/sandbox_profile.sh sandbox_profile.sh
+source ./sandbox_activate.sh
 ```
 
-The root-level copy is ignored by Git and becomes the installation-specific
-configuration. Local users can keep its defaults. HPC users should edit it to:
+The first time, this creates `sandbox_settings.sh` in the repository folder
+from `configs/sandbox_settings.example.sh`, with every setting commented out.
+Edit `sandbox_settings.sh`, never `sandbox_activate.sh`: the activation script is part of
+the repository and is replaced by updates, while your settings file is ignored
+by Git and never changed. It loads your settings first, so the rest of
+the setup sees your modules and compilers.
+
+Local users can keep the defaults. HPC users should edit `sandbox_settings.sh`
+to:
 
 - load a consistent compiler, MPI, NetCDF, and CMake module stack (a conda
   module is needed only for the fallback build without pixi);
@@ -198,7 +213,8 @@ configuration. Local users can keep its defaults. HPC users should edit it to:
 #### Choose one HPC toolchain
 
 GCC with a matching OpenMPI installation is the recommended production setup
-because it is widely available across HPC systems. A typical profile uses:
+because it is widely available across HPC systems. A typical
+`sandbox_settings.sh` contains:
 
 ```bash
 module load gcc/<version>
@@ -207,7 +223,9 @@ module load netcdf-fortran/<version-built-with-gcc>
 export SANDBOX_BUILD_DIR="$SANDBOX_REPO/build/gcc"
 ```
 
-An Intel build should use a separate profile and build directory:
+An Intel build should use a separate settings file and build directory. Copy
+`configs/sandbox_settings.example.sh` to `sandbox_settings_intel.sh` in the
+repository folder, and set:
 
 ```bash
 module load intel/<version>
@@ -216,12 +234,23 @@ module load netcdf-fortran/<version-built-with-intel>
 export SANDBOX_BUILD_DIR="$SANDBOX_REPO/build/intel"
 ```
 
-In both profiles, let `sandbox_profile.sh` select `mpicc`, `mpicxx`, and
-`mpifort`. Do not set `FC=gfortran` inside an otherwise Intel-based profile;
-that creates a mixed compiler build and loads both GNU and Intel Fortran
-runtimes.
+Select it when sourcing `sandbox_activate.sh`:
 
-The ngen build requires Boost 1.86 or newer. Set `BOOST_ROOT` in your profile
+```bash
+SANDBOX_SETTINGS=sandbox_settings_intel.sh source ./sandbox_activate.sh
+```
+
+`SANDBOX_SETTINGS` stays set in that shell, and Sandbox Launcher jobs inherit
+it. To return to the default settings in the same shell, run
+`unset SANDBOX_SETTINGS` before sourcing `sandbox_activate.sh` again. Git ignores every
+`sandbox_settings*.sh` file in the repository folder.
+
+With either setup, let `sandbox_activate.sh` select `mpicc`, `mpicxx`, and
+`mpifort`. Do not set `FC=gfortran` in an otherwise Intel-based settings file;
+that creates a mixed compiler build and loads both GNU and Intel Fortran
+runtimes. Compilers you do set in the settings file are kept.
+
+The ngen build requires Boost 1.86 or newer. Set `BOOST_ROOT` in `sandbox_settings.sh`
 to an existing Boost directory that contains its headers. This can be a Boost
 module's installation directory without loading that module, or a downloaded
 and extracted Boost source directory. For example:
@@ -232,12 +261,12 @@ export BOOST_ROOT="/path/to/Boost/1.88.0"
 
 Using the header directory directly does not require switching the GCC, MPI,
 or NetCDF modules to the compiler used to package that Boost installation.
-Keep downloads out of the sourced profile so build jobs use the same location.
+Keep downloads out of the settings file so build jobs use the same location.
 
-Load the profile and run the initial check:
+After editing the settings, source `sandbox_activate.sh` again and run the initial check:
 
 ```bash
-source ./sandbox_profile.sh
+source ./sandbox_activate.sh
 ./bootstrap.sh --check
 ```
 
@@ -246,8 +275,18 @@ reports the current installation state, so missing components are normal until
 their corresponding build step has run. Follow the recommendations printed at
 the end of the check.
 
-The profile must be sourced once in each new terminal. It does not edit
-`.bashrc`, `.bash_profile`, or `.zshrc`.
+`sandbox_activate.sh` must be sourced once in each new terminal. It does not edit
+`.bashrc`, `.bash_profile`, or `.zshrc`. Its summary shows which settings file
+it loaded.
+
+**Upgrading from an earlier version.** Earlier versions asked you to copy
+`configs/sandbox_profile.sh` to `sandbox_profile.sh` and edit the copy. That
+copy keeps working after `git pull`, but it no longer receives updates, and
+`./bootstrap.sh --check` warns about it. To switch, run
+`source ./sandbox_activate.sh` (it creates `sandbox_settings.sh`), copy the
+active module loads and other settings from your old copy into
+`sandbox_settings.sh`, and delete the old copy. See
+[Switching From An Old sandbox_profile.sh](./diagnostics.md#switching-from-an-old-sandbox_profilesh).
 
 ### Step 3: Build the Python environments
 
@@ -272,7 +311,7 @@ Notes:
 - **Shell startup files stay unchanged.** Without `PIXI_NO_PATH_UPDATE=1`, the
   installer adds `~/.pixi/bin` to `PATH` in `~/.bashrc` or `~/.zshrc`.
   NextGenSandbox does not need that: the build finds pixi in `~/.pixi/bin`, and
-  sourcing `sandbox_profile.sh` adds it to `PATH` for that shell.
+  sourcing `sandbox_activate.sh` adds it to `PATH` for that shell.
 - **Installing outside your home directory.** On HPC systems with a small home
   quota, choose another location with `PIXI_HOME`:
 
@@ -280,7 +319,8 @@ Notes:
     curl -fsSL https://pixi.sh/install.sh | PIXI_HOME=/project/$USER/pixi PIXI_NO_PATH_UPDATE=1 bash
     ```
 
-    Then set the same location in `sandbox_profile.sh` and source it again:
+    Then set the same location in `sandbox_settings.sh` and source
+    `sandbox_activate.sh` again:
 
     ```bash
     export PIXI_HOME="/project/$USER/pixi"
@@ -308,7 +348,7 @@ Confirm the installation:
 
 ```bash
 ./bootstrap.sh --sandbox
-source ./sandbox_profile.sh
+source ./sandbox_activate.sh
 ```
 
 This creates:
@@ -324,12 +364,12 @@ home-directory quotas are not used. An environment already present at either
 path is moved aside, not deleted. The build prints its new name; delete it once
 the new environment works.
 
-The first command creates the environments. Sourcing the profile again
+The first command creates the environments. Sourcing `sandbox_activate.sh` again
 activates the Sandbox environment; conda is not needed.
 
 **Upgrading an existing installation.** The first pixi build replaces the
 previous environments, so packages built into them must be rebuilt. After
-`./bootstrap.sh --sandbox` and `source ./sandbox_profile.sh`, run:
+`./bootstrap.sh --sandbox` and `source ./sandbox_activate.sh`, run:
 
 ```bash
 ./bootstrap.sh --ngen --models --troute
@@ -377,7 +417,7 @@ network issue and rerun `./bootstrap.sh --subset`; the locked environment is
 reused.
 
 Without pixi, the build uses conda instead. If conda is provided through an
-environment module, configure that module in `sandbox_profile.sh` first. Its
+environment module, load that module in `sandbox_settings.sh` first. Its
 environment and package caches are created under `$SANDBOX_BUILD_DIR/rvenv`.
 If that build reports `~/.conda/pkgs`, `Disk quota exceeded`, or
 package-extraction errors, see the
@@ -406,7 +446,7 @@ steps. On macOS, subsetting uses your own R installation.
     Terminal:
 
     ```bash
-    source ./sandbox_profile.sh
+    source ./sandbox_activate.sh
     Rscript "$SANDBOX_DIR/src/R/install_load_libs.R" --install
     ```
 
@@ -419,7 +459,7 @@ steps. On macOS, subsetting uses your own R installation.
     ```
 
     Use the full path: RStudio opened from the Dock or Finder does not see
-    variables set by `sandbox_profile.sh`, such as `SANDBOX_DIR`.
+    variables set by `sandbox_activate.sh`, such as `SANDBOX_DIR`.
 
     The first run downloads the R packages, their dependencies, and the
     WhiteboxTools program, so it can take several minutes.
@@ -477,10 +517,10 @@ To share an updated t-route revision, commit and push the change in
 `extern/t-route`, then commit the updated submodule pointer in NextGenSandbox.
 Local edits can be tested with `./bootstrap.sh --troute` before committing.
 Build artifacts and Linux compiler compatibility patches are created directly
-in the submodule. Rebuild t-route when switching compiler profiles, and do not
+in the submodule. Rebuild t-route when switching compiler setups (settings files), and do not
 run two t-route builds simultaneously from the same checkout.
 
-Set a distinct `SANDBOX_BUILD_DIR` in each profile, such as `build/gcc` or
+Set a distinct `SANDBOX_BUILD_DIR` in each settings file, such as `build/gcc` or
 `build/intel`, so compiled libraries from different toolchains never mix. Do
 not reuse an existing build directory after changing the compiler or MPI
 implementation.

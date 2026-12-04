@@ -4,7 +4,7 @@ This page collects common setup and workflow issues without crowding the main
 installation guide. Start with:
 
 ```bash
-source ./sandbox_profile.sh
+source ./sandbox_activate.sh
 ./bootstrap.sh --check
 ```
 
@@ -26,28 +26,63 @@ are colored for readability. Redirected output remains plain text. Set
 `NO_COLOR=1` to disable terminal colors. The check ends with a deduplicated
 `Recommended Next Steps` list based on the issues it detected.
 
-## Environment Profile Is Not Loaded
+## Sandbox Environment Is Not Loaded
 
 Symptom from `./bootstrap.sh --check`:
 
 ```text
-[WARN] No Sandbox environment profile is loaded
+[WARN] The Sandbox environment is not loaded
 ```
 
-Create the installation-specific profile once, then source it in every new
-terminal:
+Source the activation script from the repository folder in every new terminal:
 
 ```bash
-cp configs/sandbox_profile.sh sandbox_profile.sh
-source ./sandbox_profile.sh
+source ./sandbox_activate.sh
 ```
 
 Do not add the internal `scripts/bootstrap/sandbox_env.sh` file directly to a
-shell startup file. Customize and reuse the profile instead.
+shell startup file. Put site settings in `sandbox_settings.sh` and source
+`sandbox_activate.sh` instead.
+
+## Switching From An Old sandbox_profile.sh
+
+Earlier versions asked you to copy `configs/sandbox_profile.sh` to
+`sandbox_profile.sh` (or another name, such as `sandbox_profile_intel.sh`) and
+edit the copy. Those copies still work, but they no longer receive updates.
+Current versions use `sandbox_activate.sh`, which is part of the repository,
+together with your settings in `sandbox_settings.sh`.
+
+Symptom from `./bootstrap.sh --check`:
+
+```text
+[WARN] Loaded an old profile copy: .../sandbox_profile.sh
+```
+
+To switch, open a new terminal in the repository folder and run:
+
+```bash
+source ./sandbox_activate.sh        # creates sandbox_settings.sh
+```
+
+Copy any active (uncommented) module loads, `SANDBOX_BUILD_DIR`, compilers,
+`NETCDF_ROOT`, `BOOST_ROOT`, or `PIXI_HOME` lines from your old
+`sandbox_profile.sh` into `sandbox_settings.sh`, then source
+`sandbox_activate.sh` again. For a second copy such as
+`sandbox_profile_intel.sh`, put its settings in `sandbox_settings_intel.sh` and
+load it with:
+
+```bash
+SANDBOX_SETTINGS=sandbox_settings_intel.sh source ./sandbox_activate.sh
+```
+
+If a launcher YAML sets `launcher.environment_script` to an old copy, point it
+at `sandbox_activate.sh`, or remove the setting so jobs reuse the loaded
+environment. Once `./bootstrap.sh --check` reports `Activation script:` without
+warnings, delete the old copies.
 
 Installations created by an older release may already contain a line that
 sources `scripts/bootstrap/sandbox_env.sh` in `.bashrc`, `.bash_profile`, or
-`.zshrc`. Remove that line once the profile workflow is in use; current
+`.zshrc`. Remove that line once `sandbox_activate.sh` is in use; current
 versions do not modify shell startup files.
 
 ## Wrong Python Environment
@@ -80,7 +115,7 @@ Expected: both should point under `$SANDBOX_ENV` or the Sandbox repository.
 Fix:
 
 ```bash
-source ./sandbox_profile.sh
+source ./sandbox_activate.sh
 ```
 
 ## Missing Subsetting R Packages
@@ -152,7 +187,7 @@ wget -qO- https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash
 
 NextGenSandbox looks for pixi on `PATH`, then in `$PIXI_BIN_DIR`,
 `$PIXI_HOME/bin`, and `~/.pixi/bin`. If pixi was installed somewhere else, set
-`PIXI_HOME` to that location in `sandbox_profile.sh`, source the profile, and
+`PIXI_HOME` to that location in `sandbox_settings.sh`, source `sandbox_activate.sh`, and
 rerun `./bootstrap.sh --check`. It should report `[OK] pixi: ...`.
 
 ## pixi Cannot Download Packages
@@ -236,7 +271,7 @@ old environment is kept in case you need it. Packages built into it are not
 carried over, so rebuild them in the new environment:
 
 ```bash
-source ./sandbox_profile.sh
+source ./sandbox_activate.sh
 ./bootstrap.sh --ngen --models --troute
 ```
 
@@ -261,11 +296,11 @@ pixi keeps a shared package cache in `$SANDBOX_BUILD_DIR/pixi_cache` and the
 environments in `$SANDBOX_BUILD_DIR/pixi_envs`. The Sandbox environment alone is
 about 6 GB, mostly PyTorch for the LSTM and dHBV2 models. Keep
 `SANDBOX_BUILD_DIR` on project or scratch storage on HPC systems. To reclaim
-space from old downloads, source the profile (which points pixi at that cache)
+space from old downloads, source `sandbox_activate.sh` (which points pixi at that cache)
 and run:
 
 ```bash
-source ./sandbox_profile.sh
+source ./sandbox_activate.sh
 pixi clean cache
 ```
 
@@ -346,7 +381,7 @@ version `CXXABI_1.3.15' not found
 This means compiled Conda libraries require a newer C++ runtime than the one
 selected from the HPC compiler modules. Current conda-forge Python and NumPy
 builds cannot be solved against the older GCC 11 runtime. On Linux,
-`sandbox_profile.sh` prepends `$SANDBOX_ENV/lib` to `LD_LIBRARY_PATH` and
+`sandbox_activate.sh` prepends `$SANDBOX_ENV/lib` to `LD_LIBRARY_PATH` and
 `LIBRARY_PATH`, and prepends the Sandbox `libstdc++.so.6` to `LD_PRELOAD`.
 This lets direct ngen and `mpirun` commands find the Sandbox Python and C++
 libraries while retaining the compiler, MPI, NetCDF, and UDUNITS paths
@@ -367,14 +402,13 @@ sandbox_env_path="$SANDBOX_ENV"
 conda deactivate
 conda env remove -p "$sandbox_env_path"
 ./bootstrap.sh --sandbox
-source ./sandbox_profile.sh
+source ./sandbox_activate.sh
 ./bootstrap.sh --check
 ```
 
 Do not override `PATH`, `LD_LIBRARY_PATH`, or `LD_PRELOAD` in a shell startup
-file. Source the installation-specific `sandbox_profile.sh` instead, so these
-settings apply only to the current Sandbox shell and launcher jobs that source
-the same profile.
+file. Source `sandbox_activate.sh` instead, so these settings apply only to the
+current Sandbox shell and launcher jobs that source the same script.
 
 ### Testing ngen directly on Slurm
 
@@ -387,11 +421,11 @@ A manual ngen command bypasses the Sandbox process setup. After sourcing the
 installation's profile, run it through `mpirun`:
 
 ```bash
-source ./sandbox_profile.sh
+source ./sandbox_activate.sh
 mpirun -np 1 "$NGEN_DIR/cmake_build/ngen" <ngen-arguments>
 ```
 
-For a one-off test in a shell that has not sourced the profile, use:
+For a one-off test in a shell that has not sourced `sandbox_activate.sh`, use:
 
 ```bash
 env \
@@ -454,7 +488,7 @@ by the active Sandbox profile.
 ### Compiler terminated by a kill signal
 
 A compiler process terminated by `kill signal` commonly indicates that the
-build exceeded available memory. The profile defaults to two concurrent CMake
+build exceeded available memory. `sandbox_activate.sh` defaults to two concurrent CMake
 build processes. Reduce it to one on a memory-constrained node:
 
 ```bash

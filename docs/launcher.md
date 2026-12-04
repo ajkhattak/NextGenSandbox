@@ -143,7 +143,7 @@ launcher:
   campaign_name: dds_example
 
   # Optional override for the currently loaded SANDBOX_PROFILE.
-  environment_script: "./sandbox_profile.sh"
+  environment_script: "./sandbox_activate.sh"
 
   local:
     max_workers: 2
@@ -213,15 +213,18 @@ tasks with `mem_per_cpu: "2G"` request `16G`.
 `local.max_workers` counts launcher experiments, not PSO particles. Local PSO
 concurrency can therefore reach `local.max_workers * pool` model simulations.
 
-Source the installation profile before invoking `sandbox-launcher`:
+Source `sandbox_activate.sh` (with the settings file for this installation)
+before invoking `sandbox-launcher`:
 
 ```bash
-source /path/to/NextGenSandbox/sandbox_profile.sh
+source /path/to/NextGenSandbox/sandbox_activate.sh
 ```
 
 The launcher reuses the loaded `SANDBOX_PROFILE` automatically for local
 Sandbox child commands,
-the Slurm coordinator, and every Slurm worker. Set
+the Slurm coordinator, and every Slurm worker. Jobs are submitted with
+`--export=ALL`, so they also inherit `SANDBOX_SETTINGS` and load the same
+settings file (for example, `sandbox_settings_intel.sh`). Set
 `launcher.environment_script` only to override it; relative paths are resolved
 from the launcher YAML.
 

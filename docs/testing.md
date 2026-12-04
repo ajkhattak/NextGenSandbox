@@ -4,11 +4,11 @@ These tests are intended for contributors and developers. A user installing
 NextGenSandbox only needs the installation check and workflow smoke test in
 [install.md](./install.md).
 
-Load the same Sandbox profile used to build the installation before running the
-test suites:
+Load the Sandbox environment, with the same settings file used to build the
+installation, before running the test suites:
 
 ```bash
-source ./sandbox_profile.sh
+source ./sandbox_activate.sh
 ```
 
 Run the NextGenSandbox tests:

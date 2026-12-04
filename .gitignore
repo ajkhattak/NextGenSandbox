@@ -92,6 +92,8 @@ basin_workflow/ngen_cal_plugins/build
 build/
 data/
 *.sif
+/sandbox_settings*.sh
+# Profile copies made from configs/sandbox_profile.sh by earlier versions
 /sandbox_profile.sh
 
 #unit test

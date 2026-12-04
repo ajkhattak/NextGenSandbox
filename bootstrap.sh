@@ -35,12 +35,12 @@ usage() {
 Usage:
   ./bootstrap.sh [OPTIONS]
 
-Common first-time sequence:
-  cp configs/sandbox_profile.sh sandbox_profile.sh
-  source ./sandbox_profile.sh
+Common first-time sequence (site settings, such as HPC modules, go in
+sandbox_settings.sh, which the profile creates on first use):
+  source ./sandbox_activate.sh
   ./bootstrap.sh --check
   ./bootstrap.sh --sandbox
-  source ./sandbox_profile.sh
+  source ./sandbox_activate.sh
   ./bootstrap.sh --subset
   ./bootstrap.sh --ngen --models --troute
   ./bootstrap.sh --check
@@ -126,7 +126,7 @@ add_recommendation() {
 recommendation_priority() {
     case "$1" in
         *"Install Python >= 3.11"*) echo 5 ;;
-        *"sandbox_profile.sh"*) echo 10 ;;
+        *"sandbox_activate.sh"*|*"sandbox_settings.sh"*) echo 10 ;;
         *"Install pixi"*) echo 15 ;;
         *"--sandbox"*) echo 20 ;;
         *"conda activate"*|*"bin/activate"*) echo 25 ;;
@@ -456,7 +456,7 @@ run_check() {
     if [ "$sandbox_dir" != "$script_dir" ]; then
         status_warn "SANDBOX_DIR points to a different repository: $sandbox_dir"
         echo "           Current repository: $script_dir"
-        add_recommendation "Load the profile for this repository: source ./sandbox_profile.sh"
+        add_recommendation "Load the environment for this repository: source ./sandbox_activate.sh"
     fi
     show_path_value "SANDBOX_DIR" "$sandbox_dir"
     show_path_value "SANDBOX_BUILD_DIR" "$sandbox_build_dir"
@@ -479,14 +479,31 @@ run_check() {
     check_expected_dir "$ngen_dir" "NGEN_DIR build root" "./bootstrap.sh --ngen"
     echo ""
 
-    echo "Environment Profile"
+    echo "Environment Setup"
+    local repo_profile="$script_dir/sandbox_activate.sh"
     if [ -n "${SANDBOX_PROFILE:-}" ] && [ -r "$SANDBOX_PROFILE" ]; then
-        status_ok "Loaded profile: $SANDBOX_PROFILE"
+        if [ "$(cd "$(dirname "$SANDBOX_PROFILE")" && pwd -P)/$(basename "$SANDBOX_PROFILE")" = "$repo_profile" ]; then
+            status_ok "Activation script: $SANDBOX_PROFILE"
+        else
+            status_warn "Loaded an old profile copy: $SANDBOX_PROFILE"
+            echo "           Copies made from the old configs/sandbox_profile.sh template no longer"
+            echo "           receive updates. Run: source ./sandbox_activate.sh (it creates"
+            echo "           sandbox_settings.sh), copy your module loads and other settings into"
+            echo "           sandbox_settings.sh, then delete the old copy. See \"Switching From An"
+            echo "           Old sandbox_profile.sh\" in docs/diagnostics.md."
+            add_recommendation "Switch from your old profile copy: source ./sandbox_activate.sh, then move your settings into sandbox_settings.sh (docs/diagnostics.md)"
+        fi
+        if [ -n "${SANDBOX_SETTINGS:-}" ] && [ -r "$SANDBOX_SETTINGS" ]; then
+            status_ok "Settings file: $SANDBOX_SETTINGS"
+        else
+            status_warn "No settings file is loaded; defaults are used"
+            echo "           Site settings such as HPC modules go in sandbox_settings.sh."
+        fi
     else
-        status_warn "No Sandbox environment profile is loaded"
-        echo "           First copy the template: cp configs/sandbox_profile.sh sandbox_profile.sh"
-        echo "           Then load it: source ./sandbox_profile.sh"
-        add_recommendation "Load the Sandbox environment profile: source ./sandbox_profile.sh"
+        status_warn "The Sandbox environment is not loaded"
+        echo "           Load it: source ./sandbox_activate.sh"
+        echo "           Site settings such as HPC modules go in sandbox_settings.sh."
+        add_recommendation "Load the Sandbox environment: source ./sandbox_activate.sh"
     fi
 
     for var in SANDBOX_DIR SANDBOX_BUILD_DIR SANDBOX_DATA_DIR SANDBOX_ENV FORCING_ENV NGEN_DIR; do
@@ -494,7 +511,7 @@ run_check() {
             status_ok "$var is set: ${!var}"
         else
             status_warn "$var is not set in the current shell"
-            add_recommendation "Load the Sandbox environment profile: source ./sandbox_profile.sh"
+            add_recommendation "Load the Sandbox environment: source ./sandbox_activate.sh"
         fi
     done
     echo ""
@@ -513,7 +530,7 @@ run_check() {
             echo "           Install pixi without administrator rights (either command):"
             echo "             curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
             echo "             wget -qO- https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
-            echo "           If pixi is installed elsewhere, set PIXI_HOME in sandbox_profile.sh."
+            echo "           If pixi is installed elsewhere, set PIXI_HOME in sandbox_settings.sh."
             add_recommendation "Install pixi for locked environments (docs/install.md): curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
         fi
 
@@ -545,24 +562,24 @@ run_check() {
 
     echo "Build Toolchain"
     if ! check_command cmake "cmake"; then
-        add_recommendation "Install or load CMake in sandbox_profile.sh"
+        add_recommendation "Install or load CMake in sandbox_settings.sh"
     fi
     if command -v nf-config >/dev/null 2>&1; then
         status_ok "NetCDF Fortran config: $(command -v nf-config)"
     else
         status_fail "NetCDF Fortran config 'nf-config' not found"
-        add_recommendation "Load NetCDF Fortran in sandbox_profile.sh"
+        add_recommendation "Load NetCDF Fortran in sandbox_settings.sh"
     fi
     if [ -n "${NETCDF_ROOT:-}" ]; then
         if [ -d "$NETCDF_ROOT" ]; then
             status_ok "NETCDF_ROOT: $NETCDF_ROOT"
         else
             status_fail "NETCDF_ROOT does not exist: $NETCDF_ROOT"
-            add_recommendation "Set a valid NETCDF_ROOT in sandbox_profile.sh"
+            add_recommendation "Set a valid NETCDF_ROOT in sandbox_settings.sh"
         fi
     else
         status_fail "NETCDF_ROOT is not set"
-        add_recommendation "Set NETCDF_ROOT in sandbox_profile.sh"
+        add_recommendation "Set NETCDF_ROOT in sandbox_settings.sh"
     fi
 
     local mpi_c=""
@@ -675,7 +692,7 @@ run_check() {
             echo "           Expected: $expected_env"
             echo "           Current : ${active_env:-<none>}"
             if [ -f "$sandbox_env/conda-meta/pixi" ]; then
-                activate_command="source ./sandbox_profile.sh"
+                activate_command="source ./sandbox_activate.sh"
             elif [ -d "$sandbox_env/conda-meta" ]; then
                 activate_command="conda activate \"$sandbox_env\""
             else

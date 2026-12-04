@@ -13,11 +13,12 @@ be run directly.
 - `build_models.sh` builds ngen and model libraries in the build directory,
   and builds t-route directly in `extern/t-route` into the active environment.
 - `sandbox_env.sh` is the internal, non-persistent path initializer sourced
-  by `configs/sandbox_profile.sh`.
+  by `sandbox_activate.sh` in the repository root.
 - `venv/` contains the legacy environment definitions and validation reference.
 
-Users should copy and source `configs/sandbox_profile.sh`; the internal
-scripts never modify shell startup files.
+Users source `sandbox_activate.sh` from the repository root and keep their
+site settings in `sandbox_settings.sh`; the internal scripts never modify
+shell startup files.
 
 Use `./bootstrap.sh --help` from the repository root for supported setup
 commands.

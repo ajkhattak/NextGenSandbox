@@ -2474,7 +2474,7 @@ def render_slurm_worker_script(
             "",
             "unset PYTHONPATH",
             'if [ -z "${SANDBOX_ENV:-}" ]; then',
-            '    echo "ERROR: SANDBOX_ENV is not set. Configure launcher.environment_script or source ./sandbox_profile.sh before submitting."',
+            '    echo "ERROR: SANDBOX_ENV is not set. Configure launcher.environment_script or source ./sandbox_activate.sh before submitting."',
             "    exit 1",
             "fi",
             "",

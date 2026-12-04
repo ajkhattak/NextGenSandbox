@@ -70,7 +70,8 @@ jobs:
       - name: Validate shell entry points
         run: |
           bash -n bootstrap.sh
-          bash -n configs/sandbox_profile.sh
+	  bash -n sandbox_activate.sh
+          bash -n configs/sandbox_settings.example.sh
           bash -n scripts/bootstrap/sandbox_env.sh
           bash -n scripts/bootstrap/build_sandbox.sh
           bash -n scripts/bootstrap/pixi_envs.sh

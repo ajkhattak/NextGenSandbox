@@ -421,7 +421,7 @@ class TestLauncherSelection(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             config_file = root / "launcher_dds.yaml"
-            environment_script = root / "sandbox_profile.sh"
+            environment_script = root / "sandbox_activate.sh"
             environment_script.write_text("#!/usr/bin/env bash\n")
             config_file.write_text(
                 yaml.safe_dump(
@@ -456,7 +456,7 @@ class TestLauncherSelection(unittest.TestCase):
                         },
                         "launcher": {
                             "campaign_name": "launcher_dds",
-                            "environment_script": "sandbox_profile.sh",
+                            "environment_script": "sandbox_activate.sh",
                         },
                     }
                 )
@@ -1088,7 +1088,7 @@ class TestLauncherSelection(unittest.TestCase):
         context = SimpleNamespace(
             campaign_name="launcher_pso",
             launcher_config_file=Path("/project/launcher_pso.yaml"),
-            environment_script=Path("/project/sandbox_profile.sh"),
+            environment_script=Path("/project/sandbox_activate.sh"),
             output_dir=Path("/project/outputs/pso"),
             log_dir=Path("/project/outputs/pso/logs"),
             slurm={},
@@ -1098,7 +1098,7 @@ class TestLauncherSelection(unittest.TestCase):
 
         self.assertIn(
             "--export=ALL,LAUNCHER_CONFIG=/project/launcher_pso.yaml,"
-            "SANDBOX_PROFILE=/project/sandbox_profile.sh",
+            "SANDBOX_PROFILE=/project/sandbox_activate.sh",
             command,
         )
 
@@ -1297,7 +1297,7 @@ class TestLauncherSelection(unittest.TestCase):
 
     def test_local_command_sources_environment_profile(self):
         context = SimpleNamespace(
-            environment_script=Path("/project/sandbox_profile.sh")
+            environment_script=Path("/project/sandbox_activate.sh")
         )
 
         command = launcher.command_with_launcher_environment(
@@ -1311,7 +1311,7 @@ class TestLauncherSelection(unittest.TestCase):
             'source "$1" || exit $?; shift; exec "$@"',
             "sandbox-profile",
         ])
-        self.assertEqual(command[4], "/project/sandbox_profile.sh")
+        self.assertEqual(command[4], "/project/sandbox_activate.sh")
         self.assertEqual(command[5:], [
             "sandbox",
             "--run",
@@ -1321,7 +1321,7 @@ class TestLauncherSelection(unittest.TestCase):
 
     def test_environment_profile_and_slurm_modules_are_mutually_exclusive(self):
         with tempfile.TemporaryDirectory() as tmp:
-            profile = Path(tmp) / "sandbox_profile.sh"
+            profile = Path(tmp) / "sandbox_activate.sh"
             profile.write_text("#!/usr/bin/env bash\n")
             context = SimpleNamespace(
                 environment_script=profile,

@@ -7,11 +7,11 @@ preparation and Sandbox Launcher.
 
 ## Before Starting
 
-From the NextGenSandbox repository, load the profile used for this
-installation:
+From the NextGenSandbox repository, load the Sandbox environment (with the
+settings file used for this installation, if not the default):
 
 ```bash
-source ./sandbox_profile.sh
+source ./sandbox_activate.sh
 ```
 
 Confirm that the installation is ready:

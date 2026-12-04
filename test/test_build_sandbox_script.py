@@ -31,17 +31,16 @@ class TestBuildSandboxScript(unittest.TestCase):
             / "venv"
             / "venv_subset.linux-64.lock"
         ).read_text()
-        cls.profile = (cls.repo_root / "configs" / "sandbox_profile.sh").read_text()
+        cls.profile = (cls.repo_root / "sandbox_activate.sh").read_text()
 
     def test_bootstrap_uses_internal_script_directory(self):
         self.assertIn("./scripts/bootstrap/build_sandbox.sh", self.bootstrap)
         self.assertIn("./scripts/bootstrap/build_venv_subset.sh", self.bootstrap)
         self.assertIn("./scripts/bootstrap/build_models.sh", self.bootstrap)
         self.assertNotIn("--env", self.bootstrap)
-        self.assertIn(
-            "cp configs/sandbox_profile.sh sandbox_profile.sh",
-            self.bootstrap,
-        )
+        self.assertNotIn("cp configs/sandbox_profile.sh", self.bootstrap)
+        self.assertNotIn("source ./sandbox_profile.sh", self.bootstrap)
+        self.assertIn("  source ./sandbox_activate.sh", self.bootstrap)
         self.assertNotIn("./utils/build_sandbox.sh", self.bootstrap)
         self.assertNotIn("./utils/sandbox_env.sh", self.bootstrap)
 
@@ -177,23 +176,45 @@ class TestBuildSandboxScript(unittest.TestCase):
 
             self.assertFalse((root / "home" / ".bashrc").exists())
 
-    def test_profile_loads_from_repository_root_in_bash_and_zsh(self):
-        profile_template = (
-            self.repo_root / "configs" / "sandbox_profile.sh"
+    def _profile_checkout(self, root):
+        """A minimal checkout with the profile, its helper, and the settings example."""
+        (root / "scripts" / "bootstrap").mkdir(parents=True)
+        (root / "configs").mkdir()
+        shutil.copy2(self.repo_root / "sandbox_activate.sh", root / "sandbox_activate.sh")
+        shutil.copy2(
+            self.repo_root / "scripts" / "bootstrap" / "sandbox_env.sh",
+            root / "scripts" / "bootstrap" / "sandbox_env.sh",
         )
-        environment_script = (
-            self.repo_root / "scripts" / "bootstrap" / "sandbox_env.sh"
+        shutil.copy2(
+            self.repo_root / "configs" / "sandbox_settings.example.sh",
+            root / "configs" / "sandbox_settings.example.sh",
         )
+        return root.resolve()
 
+    def _clean_profile_env(self, extra_path=None):
+        env = os.environ.copy()
+        for name in (
+            "SANDBOX_REPO",
+            "SANDBOX_DIR",
+            "SANDBOX_BUILD_DIR",
+            "SANDBOX_DATA_DIR",
+            "SANDBOX_CONDARC",
+            "SANDBOX_PROFILE",
+            "SANDBOX_SETTINGS",
+            "CC",
+            "CXX",
+            "FC",
+            "F90",
+            "F77",
+        ):
+            env.pop(name, None)
+        if extra_path:
+            env["PATH"] = f"{extra_path}{os.pathsep}{env['PATH']}"
+        return env
+
+    def test_profile_loads_from_repository_root_in_bash_and_zsh(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "NextGenSandbox"
-            (root / "scripts" / "bootstrap").mkdir(parents=True)
-            root = root.resolve()
-            shutil.copy2(profile_template, root / "sandbox_profile.sh")
-            shutil.copy2(
-                environment_script,
-                root / "scripts" / "bootstrap" / "sandbox_env.sh",
-            )
+            root = self._profile_checkout(Path(tmp) / "NextGenSandbox")
             wrapper_dir = root / "wrappers"
             wrapper_dir.mkdir()
             for name in ("mpicc", "mpicxx", "mpifort"):
@@ -206,17 +227,8 @@ class TestBuildSandboxScript(unittest.TestCase):
                 if executable is None:
                     continue
                 with self.subTest(shell=shell):
-                    env = os.environ.copy()
-                    for name in (
-                        "SANDBOX_REPO",
-                        "SANDBOX_DIR",
-                        "SANDBOX_BUILD_DIR",
-                        "SANDBOX_DATA_DIR",
-                        "SANDBOX_CONDARC",
-                        "SANDBOX_PROFILE",
-                    ):
-                        env.pop(name, None)
-                    env["PATH"] = f"{wrapper_dir}{os.pathsep}{env['PATH']}"
+                    (root / "sandbox_settings.sh").unlink(missing_ok=True)
+                    env = self._clean_profile_env(wrapper_dir)
                     env["CC"] = "/unrelated/cc"
                     env["CXX"] = "/unrelated/cxx"
                     env["FC"] = "/unrelated/fc"
@@ -234,16 +246,120 @@ class TestBuildSandboxScript(unittest.TestCase):
                                 'test "$CC" = "$3/mpicc"; '
                                 'test "$CXX" = "$3/mpicxx"; '
                                 'test "$FC" = "$3/mpifort"; '
-                                'test "$F90" = "$FC"'
+                                'test "$F90" = "$FC"; '
+                                'test "$SANDBOX_SETTINGS" = "$2/sandbox_settings.sh"; '
+                                'test -f "$2/sandbox_settings.sh"'
                             ),
                             "_",
-                            str(root / "sandbox_profile.sh"),
+                            str(root / "sandbox_activate.sh"),
                             str(root),
                             str(wrapper_dir),
                         ],
                         check=True,
                         env=env,
                     )
+
+
+    def test_profile_keeps_compilers_and_paths_from_settings_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._profile_checkout(Path(tmp) / "NextGenSandbox")
+            wrapper_dir = root / "wrappers"
+            wrapper_dir.mkdir()
+            for name in ("mpicc", "mpicxx", "mpifort"):
+                wrapper = wrapper_dir / name
+                wrapper.write_text("#!/usr/bin/env sh\nexit 0\n")
+                wrapper.chmod(0o755)
+            (root / "sandbox_settings.sh").write_text(
+                'export CC=/site/cc\nexport SANDBOX_BUILD_DIR="$SANDBOX_REPO/build/gcc"\n'
+            )
+            env = self._clean_profile_env(wrapper_dir)
+            env["CC"] = "/unrelated/cc"
+
+            result = subprocess.run(
+                [
+                    "bash",
+                    "-c",
+                    'source "$1" >/dev/null; echo "$CC|$CXX|$SANDBOX_BUILD_DIR"',
+                    "_",
+                    str(root / "sandbox_activate.sh"),
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertEqual(
+                result.stdout.strip(),
+                f"/site/cc|{wrapper_dir}/mpicxx|{root}/build/gcc",
+            )
+
+    def test_profile_selects_and_validates_settings_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._profile_checkout(Path(tmp) / "NextGenSandbox")
+            (root / "sandbox_settings.sh").write_text("# personal settings\n")
+            (root / "sandbox_settings_intel.sh").write_text(
+                'export SANDBOX_BUILD_DIR="$SANDBOX_REPO/build/intel"\n'
+            )
+
+            env = self._clean_profile_env()
+            env["SANDBOX_SETTINGS"] = "sandbox_settings_intel.sh"
+            result = subprocess.run(
+                ["bash", "-c", 'source "$1"; echo "BUILD=$SANDBOX_BUILD_DIR"', "_",
+                 str(root / "sandbox_activate.sh")],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertIn(f"Settings   : {root}/sandbox_settings_intel.sh", result.stdout)
+            self.assertIn(f"BUILD={root}/build/intel", result.stdout)
+            self.assertEqual(
+                (root / "sandbox_settings.sh").read_text(), "# personal settings\n"
+            )
+
+            env["SANDBOX_SETTINGS"] = "missing_settings.sh"
+            result = subprocess.run(
+                ["bash", "-c", 'source "$1"; echo "status=$?"', "_",
+                 str(root / "sandbox_activate.sh")],
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertIn("ERROR: Settings file not found", result.stdout)
+            self.assertIn("status=1", result.stdout)
+
+    def test_settings_files_are_ignored_and_profile_is_tracked(self):
+        gitignore = (self.repo_root / ".gitignore").read_text().splitlines()
+        self.assertIn("/sandbox_settings*.sh", gitignore)
+        # Old copies made from configs/sandbox_profile.sh stay ignored and untouched.
+        self.assertIn("/sandbox_profile.sh", gitignore)
+        self.assertNotIn("/sandbox_activate.sh", gitignore)
+        self.assertTrue((self.repo_root / "sandbox_activate.sh").is_file())
+        self.assertFalse((self.repo_root / "configs" / "sandbox_activate.sh").exists())
+        self.assertTrue((self.repo_root / "configs" / "sandbox_settings.example.sh").is_file())
+
+    def test_check_flags_profiles_copied_from_old_template(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old_copy = Path(tmp) / "sandbox_profile_intel.sh"
+            old_copy.write_text("# old full copy\n")
+            base_env = {"PATH": os.environ["PATH"], "HOME": tmp, "TERM": "dumb"}
+
+            def check(profile):
+                return subprocess.run(
+                    [str(self.repo_root / "bootstrap.sh"), "--check"],
+                    cwd=self.repo_root,
+                    env={**base_env, "SANDBOX_PROFILE": str(profile)},
+                    capture_output=True,
+                    text=True,
+                ).stdout
+
+            output = check(old_copy)
+            self.assertIn(f"Loaded an old profile copy: {old_copy}", output)
+            self.assertIn("Switch from your old profile copy: source ./sandbox_activate.sh", output)
+
+            output = check(self.repo_root / "sandbox_activate.sh")
+            self.assertIn("[OK]      Activation script:", output)
+            self.assertNotIn("old profile copy", output)
 
 
     def test_model_sources_are_pinned_to_commits(self):

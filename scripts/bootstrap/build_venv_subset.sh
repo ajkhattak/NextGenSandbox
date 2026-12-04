@@ -15,7 +15,7 @@ On macOS, hydrofabric subsetting uses your own R installation. To set it up:
      Both install CRAN's R, which downloads ready-made packages. Avoid
      `brew install r`: it compiles every package from source.
   2. Install the subsetting packages (either option):
-       Terminal:  source ./sandbox_profile.sh
+       Terminal:  source ./sandbox_activate.sh
                   Rscript "$SANDBOX_DIR/src/R/install_load_libs.R" --install
        RStudio:   open src/R/install_load_libs.R and click Source
   3. Confirm the packages are found:
@@ -79,8 +79,7 @@ if [ -z "${SANDBOX_BUILD_DIR:-}" ] || [ -z "${SANDBOX_DIR:-}" ]; then
 ERROR: SANDBOX_DIR and SANDBOX_BUILD_DIR must be set before building subset dependencies.
 
 Run:
-  cp configs/sandbox_profile.sh sandbox_profile.sh
-  source ./sandbox_profile.sh
+  source ./sandbox_activate.sh
 
 Then rerun:
   ./bootstrap.sh --subset

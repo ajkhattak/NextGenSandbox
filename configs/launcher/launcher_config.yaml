@@ -91,7 +91,8 @@ launcher:
   campaign_name: regime_dds
   # Optional override. By default, the launcher reuses the currently loaded
   # SANDBOX_PROFILE for local commands, the coordinator, and every worker.
-  # environment_script: "./sandbox_profile.sh"
+  # Jobs inherit SANDBOX_SETTINGS, so they load the same settings file.
+  # environment_script: "./sandbox_activate.sh"
 
   local:
     max_workers: 2

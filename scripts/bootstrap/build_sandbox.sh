@@ -25,9 +25,8 @@ do
 
     if [ -z "$value" ]; then
         echo "ERROR: Missing environment variable: $var"
-	echo "Copy and source the Sandbox environment profile first:" >&2
-	echo "  cp configs/sandbox_profile.sh sandbox_profile.sh" >&2
-	echo "  source ./sandbox_profile.sh" >&2
+	echo "Source the Sandbox environment profile first:" >&2
+	echo "  source ./sandbox_activate.sh" >&2
         return 1
     fi
 
