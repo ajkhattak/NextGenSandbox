@@ -62,11 +62,14 @@
 # given to the pixi installer.
 # export PIXI_HOME="/path/to/pixi"
 
-# --- A second setup (optional) -----------------------------------------------
-# For example, an Intel build alongside GCC: copy this file to
-# sandbox_settings_intel.sh, load Intel-built MPI, NetCDF, and supporting
-# libraries there, set a separate build directory, and select it with:
-#   SANDBOX_SETTINGS=sandbox_settings_intel.sh source ./sandbox_activate.sh
+# --- Other setups (optional) -------------------------------------------------
+# To keep several setups side by side (compiler stacks, clusters, build types),
+# copy this file to sandbox_settings_<name>.sh, give each its own
+# SANDBOX_BUILD_DIR, and select one with:
+#   SANDBOX_SETTINGS=sandbox_settings_<name>.sh source ./sandbox_activate.sh
+#
+# For example, an Intel build alongside GCC in sandbox_settings_intel.sh, with
+# Intel-built MPI, NetCDF, and supporting libraries:
 #
 #   module load intel/<version>
 #   module load openmpi/<version-built-with-intel>

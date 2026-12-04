@@ -223,9 +223,19 @@ module load netcdf-fortran/<version-built-with-gcc>
 export SANDBOX_BUILD_DIR="$SANDBOX_REPO/build/gcc"
 ```
 
-An Intel build should use a separate settings file and build directory. Copy
-`configs/sandbox_settings.example.sh` to `sandbox_settings_intel.sh` in the
-repository folder, and set:
+You can keep several setups side by side, for example one per compiler stack,
+per cluster when one clone is shared across machines, or per build type. Name
+each settings file `sandbox_settings_<name>.sh` in the repository folder, give
+each its own `SANDBOX_BUILD_DIR`, and select one when sourcing
+`sandbox_activate.sh`:
+
+```bash
+SANDBOX_SETTINGS=sandbox_settings_<name>.sh source ./sandbox_activate.sh
+```
+
+For example, an Intel build should use a separate settings file and build
+directory. Copy `configs/sandbox_settings.example.sh` to
+`sandbox_settings_intel.sh` in the repository folder, and set:
 
 ```bash
 module load intel/<version>
@@ -234,7 +244,7 @@ module load netcdf-fortran/<version-built-with-intel>
 export SANDBOX_BUILD_DIR="$SANDBOX_REPO/build/intel"
 ```
 
-Select it when sourcing `sandbox_activate.sh`:
+Select it with:
 
 ```bash
 SANDBOX_SETTINGS=sandbox_settings_intel.sh source ./sandbox_activate.sh
