@@ -366,42 +366,46 @@ experiment. The supplied ID must belong to `general.gages`.
 
 ## Parallel Hydrofabric or Forcing Preparation
 
-Subsetting and forcing preparation consist of independent serial commands per
-gage. The batch helper runs several of those commands concurrently without
-using Python multiprocessing inside Sandbox:
+Subsetting and forcing preparation run one independent serial command per
+gage. Add `--jobs N` to run N gages at a time:
 
 ```bash
-tools/batch/run_sandbox_resources_parallel.sh \
-  --step forc \
-  --config configs/my_project.yaml \
-  --jobs 2
+sandbox --forc -i configs/my_project.yaml --jobs 4
+sandbox --subset -i configs/my_project.yaml --jobs 4
 ```
 
-Use `--step subset` for hydrofabric preparation. The helper reads the project
-gage set and the corresponding step filter directly from the YAML file.
+`--jobs` runs one step at a time, `--subset` or `--forc`, for every gage the
+step selects from the project gage set. It cannot be combined with `--gage`.
 
-On Slurm, `--jobs` controls concurrent gages and must not exceed
-`SLURM_CPUS_PER_TASK` unless `--allow-oversubscribe` is explicitly supplied.
-It may be set lower than the allocated CPUs to reduce memory, filesystem I/O,
-or remote-data pressure. When more gages are selected than concurrent jobs,
-the remaining gages wait and run in later batches.
+Both steps need internet access: forcing preparation always downloads data,
+and subsetting does when `subsetting.hydrofabric.compute_divide_attributes` is
+`true`. On an HPC system, compute nodes usually have no internet access, so
+run these steps on an interactive or login node, not in an `sbatch` job. In an
+interactive Slurm allocation, `--jobs` must not exceed `SLURM_CPUS_PER_TASK`
+unless `--allow-oversubscribe` is given:
 
-The helper writes per-gage logs and these summary files under its log directory:
+```bash
+salloc --cpus-per-task=4 --time=02:00:00     # add --account and --partition if your site requires them
+sandbox --forc -i configs/my_project.yaml --jobs "$SLURM_CPUS_PER_TASK"
+```
+
+`--jobs` may be lower than the available CPUs to reduce memory, filesystem
+I/O, or remote-data pressure. When more gages are selected than concurrent
+jobs, the remaining gages wait and run in later batches.
+
+Each gage writes its own log under `logs/<step>_<time>/` in the current folder
+(choose another folder with `--log-dir`), along with these summary files:
 
 - `selected_gages.txt`
 - `success_gages.txt`
 - `failed_gages.txt`
 
 Successful subset and forcing results are also recorded in
-`<general.input_dir>/sandbox_status.json`. Resume an interrupted batch with
-the same command plus `--resume`:
+`<general.input_dir>/sandbox_status.json`. Resume an interrupted run with the
+same command plus `--resume`:
 
 ```bash
-tools/batch/run_sandbox_resources_parallel.sh \
-  --step forc \
-  --config configs/my_project.yaml \
-  --jobs 2 \
-  --resume
+sandbox --forc -i configs/my_project.yaml --jobs 4 --resume
 ```
 
 Resume skips only gages recorded as successful for the selected step. Failed,
@@ -409,9 +413,6 @@ pending, and previously unrecorded gages run again. Running without `--resume`
 processes every selected gage and refreshes its status. Do not use `--resume`
 after changing the subset or forcing settings; run without it to rebuild the
 selected resources.
-
-The shell script contains an editable Slurm header. It can also be run directly
-from a local Linux or macOS terminal.
 
 ## When a Step Fails
 

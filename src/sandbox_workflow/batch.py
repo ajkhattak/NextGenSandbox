@@ -1,7 +1,16 @@
-#!/usr/bin/env python3
+"""Run ``sandbox --subset`` or ``sandbox --forc`` for many gages in parallel.
+
+``sandbox --subset --jobs N`` and ``sandbox --forc --jobs N`` call
+:func:`run_batch`, which runs one serial ``sandbox --<step> --gage <id>``
+command per gage, at most N at a time. Results are recorded in
+``<general.input_dir>/sandbox_status.json`` so that ``--resume`` can skip gages
+that already succeeded. Both steps download data, so run them on a node with
+internet access (an interactive or login node), not in a batch job on a compute
+node.
+"""
+
 from __future__ import annotations
 
-import argparse
 import concurrent.futures
 import json
 import os
@@ -14,9 +23,7 @@ from pathlib import Path
 
 import yaml
 
-
 from sandbox_workflow.gages import load_general_gages, resolve_step_gages
-
 
 STEP_BLOCK = {
     "subset": "subsetting",
@@ -27,75 +34,6 @@ STATUS_BLOCK = {
     "subset": "subset",
     "forc": "forcing",
 }
-
-
-def parse_args():
-    parser = argparse.ArgumentParser(
-        description=(
-            "Run independent Sandbox subset or forcing jobs in parallel, "
-            "one serial sandbox command per gage."
-        ),
-        epilog=(
-            "Examples:\n"
-            "  Local/macOS terminal:\n"
-            "    tools/batch/run_sandbox_resources_parallel.sh "
-            "--step forc --config configs/sandbox_config1.yaml --jobs 2\n"
-            "\n"
-            "  Slurm submit script:\n"
-            "    tools/batch/run_sandbox_resources_parallel.sh "
-            "--step forc --config configs/sandbox_config1.yaml "
-            "--jobs \"$SLURM_CPUS_PER_TASK\"\n"
-            "\n"
-            "Notes:\n"
-            "  --jobs may be lower than SLURM_CPUS_PER_TASK to throttle "
-            "memory, I/O, or remote-data pressure.\n"
-            "  --jobs may not exceed SLURM_CPUS_PER_TASK unless "
-            "--allow-oversubscribe is set.\n"
-            "  Each worker calls sandbox --gage internally; use sandbox "
-            "--gage directly to debug one basin."
-        ),
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-    )
-    parser.add_argument(
-        "--step",
-        choices=sorted(STEP_BLOCK),
-        required=True,
-        help="Sandbox workflow step to run.",
-    )
-    parser.add_argument(
-        "--config",
-        required=True,
-        type=Path,
-        help="Sandbox config YAML file.",
-    )
-    parser.add_argument(
-        "--jobs",
-        required=True,
-        type=int,
-        help="Number of gages to run at the same time.",
-    )
-    parser.add_argument(
-        "--log-dir",
-        type=Path,
-        help="Directory for per-gage logs and success/failure lists.",
-    )
-    parser.add_argument(
-        "--resume",
-        action="store_true",
-        help=(
-            "Skip gages already recorded as successful for this step in "
-            "<general.input_dir>/sandbox_status.json."
-        ),
-    )
-    parser.add_argument(
-        "--allow-oversubscribe",
-        action="store_true",
-        help=(
-            "Allow --jobs to exceed SLURM_CPUS_PER_TASK when running under "
-            "Slurm. Use only when oversubscription is intentional."
-        ),
-    )
-    return parser.parse_args()
 
 
 def validate_slurm_allocation(jobs: int, allow_oversubscribe: bool) -> None:
@@ -114,8 +52,8 @@ def validate_slurm_allocation(jobs: int, allow_oversubscribe: bool) -> None:
     raise ValueError(
         f"--jobs {jobs} would run more simultaneous gages than the "
         f"allocated SLURM_CPUS_PER_TASK={allocated_cpus}. "
-        "Request more CPUs with #SBATCH --cpus-per-task, lower --jobs, "
-        "or pass --allow-oversubscribe."
+        "Request more CPUs (for example salloc --cpus-per-task), lower "
+        "--jobs, or pass --allow-oversubscribe."
     )
 
 
@@ -235,17 +173,29 @@ def run_one(step: str, config: Path, log_dir: Path, gage_id: str) -> tuple[str, 
     return gage_id, result.returncode
 
 
-def main() -> int:
-    args = parse_args()
+def run_batch(
+    step: str,
+    config: Path,
+    jobs: int,
+    *,
+    log_dir: Path | None = None,
+    resume: bool = False,
+    allow_oversubscribe: bool = False,
+) -> int:
+    """Run one step for every selected gage, ``jobs`` gages at a time.
 
-    if not args.config.is_file():
-        print(f"--config must point to an existing file: {args.config}", file=sys.stderr)
+    Returns 0 when every gage succeeds, 1 when any gage fails, and 2 when the
+    batch cannot start.
+    """
+    config = Path(config)
+    if not config.is_file():
+        print(f"Configuration file not found: {config}", file=sys.stderr)
         return 2
-    if args.jobs < 1:
+    if jobs < 1:
         print("--jobs must be a positive integer", file=sys.stderr)
         return 2
     try:
-        validate_slurm_allocation(args.jobs, args.allow_oversubscribe)
+        validate_slurm_allocation(jobs, allow_oversubscribe)
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 2
@@ -256,17 +206,17 @@ def main() -> int:
         )
         return 2
 
-    config = args.config.resolve()
+    config = config.resolve()
     try:
         with config.open("r") as file:
             sandbox_config = yaml.safe_load(file)
-        gages = load_gages(config, args.step)
+        gages = load_gages(config, step)
     except Exception as exc:
         print(f"Failed to resolve gages from {config}: {exc}", file=sys.stderr)
         return 2
 
     if not gages:
-        print(f"No gages selected for {args.step}", file=sys.stderr)
+        print(f"No gages selected for {step}", file=sys.stderr)
         return 2
 
     duplicates = duplicate_gages(gages)
@@ -291,15 +241,15 @@ def main() -> int:
 
     run_gages, completed_gages = pending_gages(
         status,
-        args.step,
+        step,
         gages,
-        args.resume,
+        resume,
     )
 
-    log_dir = args.log_dir
     if log_dir is None:
         timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
-        log_dir = Path("logs") / f"{args.step}_{timestamp}"
+        log_dir = Path("logs") / f"{step}_{timestamp}"
+    log_dir = Path(log_dir)
     log_dir.mkdir(parents=True, exist_ok=True)
 
     success_file = log_dir / "success_gages.txt"
@@ -313,9 +263,9 @@ def main() -> int:
     selected_file.write_text("\n".join(gages) + "\n")
 
     total = len(gages)
-    jobs = min(args.jobs, len(run_gages)) if run_gages else 0
+    workers = min(jobs, len(run_gages)) if run_gages else 0
 
-    warning = subset_domain_warning(sandbox_config, args.step, total)
+    warning = subset_domain_warning(sandbox_config, step, total)
     if warning:
         print(f"WARNING: {warning}", file=sys.stderr)
 
@@ -327,15 +277,15 @@ def main() -> int:
     print(f"Status : {status_file}")
 
     if not run_gages:
-        print(f"All selected gages have completed the {args.step} step.")
+        print(f"All selected gages have completed the {step} step.")
         return 0
 
     print(
-        f"Running sandbox --{args.step} with {jobs} parallel job(s)."
+        f"Running sandbox --{step} with {workers} parallel job(s)."
     )
 
     for gage_id in run_gages:
-        set_gage_status(status, args.step, gage_id, "pending")
+        set_gage_status(status, step, gage_id, "pending")
     try:
         save_status(status_file, status)
     except OSError as exc:
@@ -343,9 +293,9 @@ def main() -> int:
         return 2
 
     failed = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as executor:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
         futures = {
-            executor.submit(run_one, args.step, config, log_dir, gage): gage
+            executor.submit(run_one, step, config, log_dir, gage): gage
             for gage in run_gages
         }
         for future in concurrent.futures.as_completed(futures):
@@ -354,24 +304,24 @@ def main() -> int:
                 gage_id, returncode = future.result()
             except Exception as exc:
                 failed.append(gage)
-                set_gage_status(status, args.step, gage, "failed")
+                set_gage_status(status, step, gage, "failed")
                 save_status(status_file, status)
                 with failed_file.open("a") as file:
                     file.write(f"{gage}\n")
-                print(f"FAIL  {args.step} {gage}: {exc}", file=sys.stderr)
+                print(f"FAIL  {step} {gage}: {exc}", file=sys.stderr)
                 continue
 
             if returncode == 0:
-                set_gage_status(status, args.step, gage_id, "success")
+                set_gage_status(status, step, gage_id, "success")
                 save_status(status_file, status)
                 with success_file.open("a") as file:
                     file.write(f"{gage_id}\n")
-                print(f"DONE  {args.step} {gage_id}")
+                print(f"DONE  {step} {gage_id}")
             else:
                 failed.append(gage_id)
                 set_gage_status(
                     status,
-                    args.step,
+                    step,
                     gage_id,
                     "failed",
                     returncode=returncode,
@@ -380,15 +330,15 @@ def main() -> int:
                 with failed_file.open("a") as file:
                     file.write(f"{gage_id}\n")
                 print(
-                    f"FAIL  {args.step} {gage_id}; "
-                    f"see {log_dir / f'{args.step}_{gage_id}.out'} and "
-                    f"{log_dir / f'{args.step}_{gage_id}.err'}",
+                    f"FAIL  {step} {gage_id}; "
+                    f"see {log_dir / f'{step}_{gage_id}.out'} and "
+                    f"{log_dir / f'{step}_{gage_id}.err'}",
                     file=sys.stderr,
                 )
 
     success_count = len(completed_gages) + len(run_gages) - len(failed)
     print("")
-    print(f"Completed {args.step} batch.")
+    print(f"Completed {step} batch.")
     print(f"  Success: {success_count}")
     print(f"  Failed : {len(failed)}")
     print(f"  Logs   : {log_dir}")
@@ -400,7 +350,3 @@ def main() -> int:
         return 1
 
     return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

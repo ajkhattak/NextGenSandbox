@@ -44,6 +44,14 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   imports keep working for this release with a warning when the repository
   folder is on the import path. R paths such as
   `src/R/install_load_libs.R` become `src/sandbox_subset/install_load_libs.R`.
+- **Parallel subsetting and forcing moved into the `sandbox` command.**
+  `tools/batch/run_sandbox_resources_parallel.sh` was removed; add `--jobs`
+  to the step instead. For example,
+  `tools/batch/run_sandbox_resources_parallel.sh --step forc --config configs/my_project.yaml --jobs 4`
+  becomes `sandbox --forc -i configs/my_project.yaml --jobs 4`. `--resume`,
+  `--log-dir`, and `--allow-oversubscribe` work as before. The Slurm job
+  header is gone: both steps need internet access, which HPC compute nodes
+  usually lack, so run them on an interactive or login node.
 - **ngen-cal plugins moved: `ngen_cal_plugins` is now `sandbox_plugins`.** The
   plugins moved from `plugins/ngen_cal_plugins/` to `src/sandbox_plugins/` and
   are now part of the `ngen-sandbox` package; their tests moved to
@@ -75,6 +83,8 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 - `sandbox validate`, which checks a configuration file and lists every
   problem with its line number.
+- `--jobs N` for `sandbox --subset` and `sandbox --forc`, which runs N gages at
+  a time, with `--resume` to skip gages that already succeeded.
 - `test/test_formulation_configs.py`, which runs `sandbox --conf` and
   `sandbox --run --dryrun` for every supported formulation on the test basin
   and checks the files they write, without an ngen build. GitHub Actions runs

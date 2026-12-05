@@ -14,7 +14,7 @@ from pathlib import Path
 import platform
 
 
-from . import forcing, driver, helper, runner
+from . import batch, forcing, driver, helper, runner
 from .calibration_config import absolutize_optimizer_settings_file
 from .config_schema import check_config, load_and_validate
 from .context import SandboxContext
@@ -125,6 +125,34 @@ def normalize_dryrun_args(args):
         return
 
     raise ValueError("--dryrun is a standalone workflow mode. Do not combine it with --run, --conf, --subset, or --forc.")
+
+
+def validate_batch_args(args):
+    """Check the options for running --subset or --forc in parallel (--jobs)."""
+    batch_only = [
+        name
+        for name, given in (
+            ("--resume", args.resume),
+            ("--log-dir", args.log_dir is not None),
+            ("--allow-oversubscribe", args.allow_oversubscribe),
+        )
+        if given
+    ]
+    if args.jobs is None:
+        if batch_only:
+            raise ValueError(
+                f"{', '.join(batch_only)} can only be used with --jobs "
+                "(use --jobs 1 to run one gage at a time)"
+            )
+        return
+
+    steps = selected_workflow_steps(args)
+    if args.dryrun or steps not in (["subset"], ["forc"]):
+        raise ValueError("--jobs runs one step in parallel: use it with --subset or with --forc, alone")
+    if args.gage_id:
+        raise ValueError("--jobs runs every selected gage; do not combine it with --gage")
+    if args.jobs < 1:
+        raise ValueError("--jobs must be a positive integer")
 
 
 def validate_output_management_args(args):
@@ -444,11 +472,35 @@ def main():
     )
     parser.add_argument("--formulations", action="store_true", help="List supported formulations and exit")
 
+    parallel = parser.add_argument_group(
+        "parallel subsetting and forcing",
+        "Run --subset or --forc for several gages at once, one gage per job.\n"
+        "Both steps need internet access: run them on an interactive or login\n"
+        "node, not in a batch job on a compute node.",
+    )
+    parallel.add_argument(
+        "--jobs", type=int, metavar="N",
+        help="with --subset or --forc, run N gages at a time",
+    )
+    parallel.add_argument(
+        "--resume", action="store_true",
+        help="with --jobs, skip gages already recorded as successful in <general.input_dir>/sandbox_status.json",
+    )
+    parallel.add_argument(
+        "--log-dir", type=Path, metavar="DIR",
+        help="with --jobs, folder for per-gage logs (default: logs/<step>_<time> in the current folder)",
+    )
+    parallel.add_argument(
+        "--allow-oversubscribe", action="store_true",
+        help="with --jobs, allow more jobs than the CPUs Slurm allocated (SLURM_CPUS_PER_TASK)",
+    )
+
     args = parser.parse_args()
 
     try:
         normalize_dryrun_args(args)
         validate_output_management_args(args)
+        validate_batch_args(args)
     except ValueError as exc:
         parser.error(str(exc))
 
@@ -475,6 +527,18 @@ def main():
 
     if len(sys.argv) >= 2:
         check_config_before_run(sandbox_config)
+
+    if args.jobs is not None:
+        sys.exit(
+            batch.run_batch(
+                "subset" if args.subset else "forc",
+                Path(sandbox_config),
+                args.jobs,
+                log_dir=args.log_dir,
+                resume=args.resume,
+                allow_oversubscribe=args.allow_oversubscribe,
+            )
+        )
 
     temp_config = None
     if args.gage_id:
