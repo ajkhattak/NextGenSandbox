@@ -9,17 +9,17 @@
 #   forcing -> $FORCING_ENV
 #   subset  -> $SANDBOX_BUILD_DIR/rvenv/venv_subset
 #
-# Set SANDBOX_ENV_TOOL=legacy to build unlocked environments with conda/pip.
+#
+# SANDBOX_ENV_TOOL chooses the tool that builds the environments:
+#   auto (default)  pixi when it is found, otherwise conda
+#   pixi            locked environments from pixi.lock
+#   conda           your own conda or mamba, from scripts/bootstrap/conda/
 
 # Print the pixi executable, or fail when pixi is unavailable or disabled.
 # Looks on PATH, then in the installer's locations: $PIXI_BIN_DIR,
 # $PIXI_HOME/bin, and ~/.pixi/bin (pixi need not be on PATH).
 find_pixi() {
     local candidate
-
-    if [ "${SANDBOX_ENV_TOOL:-auto}" = "legacy" ]; then
-        return 1
-    fi
 
     if command -v pixi >/dev/null 2>&1; then
         command -v pixi
@@ -37,6 +37,32 @@ find_pixi() {
     done
 
     return 1
+}
+
+# Print the tool that builds the environments, pixi or conda, from
+# SANDBOX_ENV_TOOL. Fails, with a message, for an unsupported value.
+sandbox_env_tool() {
+    case "${SANDBOX_ENV_TOOL:-auto}" in
+        auto | "")
+            if find_pixi >/dev/null 2>&1; then
+                echo pixi
+            else
+                echo conda
+            fi
+            ;;
+        pixi | conda)
+            echo "$SANDBOX_ENV_TOOL"
+            ;;
+        legacy)
+            echo "ERROR: SANDBOX_ENV_TOOL=legacy is no longer supported." >&2
+            echo "Set SANDBOX_ENV_TOOL=conda to build with conda, or unset it to use pixi." >&2
+            return 1
+            ;;
+        *)
+            echo "ERROR: SANDBOX_ENV_TOOL must be auto, pixi, or conda (it is '$SANDBOX_ENV_TOOL')." >&2
+            return 1
+            ;;
+    esac
 }
 
 print_pixi_install_hint() {
@@ -106,8 +132,8 @@ install_pixi_environment() {
     link_pixi_environment "$prefix" "$link_path"
 }
 
-# Refuse to replace a non-pixi environment that is active in this shell.
-require_inactive_legacy_environment() {
+# Refuse to replace a conda environment that is active in this shell.
+require_inactive_conda_environment() {
     local env_path="$1"
     local active="${VIRTUAL_ENV:-${CONDA_PREFIX:-}}"
 
@@ -117,10 +143,10 @@ require_inactive_legacy_environment() {
     fi
 
     if [ "$(cd "$active" && pwd -P)" = "$(cd "$env_path" && pwd -P)" ]; then
-        echo "ERROR: The previous Sandbox environment is active in this shell:" >&2
+        echo "ERROR: The conda Sandbox environment is active in this shell:" >&2
         echo "  $env_path" >&2
         echo "Deactivate it, then rerun the build:" >&2
-        echo "  conda deactivate   # or: deactivate" >&2
+        echo "  conda deactivate   # or, for an older Python venv: deactivate" >&2
         return 1
     fi
 }

@@ -125,7 +125,7 @@ add_recommendation() {
 
 recommendation_priority() {
     case "$1" in
-        *"Install Python >= 3.11"*) echo 5 ;;
+        *"SANDBOX_ENV_TOOL"*) echo 5 ;;
         *"sandbox_activate.sh"*|*"sandbox_settings.sh"*) echo 10 ;;
         *"Install pixi"*) echo 15 ;;
         *"--sandbox"*) echo 20 ;;
@@ -231,29 +231,6 @@ check_expected_dir() {
             echo "           Run: $setup_hint"
             add_recommendation "Run: $setup_hint"
         fi
-    fi
-}
-
-check_python_version() {
-    local py_cmd=""
-
-    for cmd in python3 python; do
-        if command -v "$cmd" >/dev/null 2>&1; then
-            if "$cmd" -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)" >/dev/null 2>&1; then
-                py_cmd="$cmd"
-                break
-            fi
-        fi
-    done
-
-    if [ -n "$py_cmd" ]; then
-        status_ok "Python >= 3.11 (fallback build): $($py_cmd -c 'import sys; print(sys.executable, sys.version.split()[0])')"
-    elif [ "${SANDBOX_ENV_TOOL:-auto}" = "legacy" ]; then
-        status_fail "Python >= 3.11 not found in PATH; SANDBOX_ENV_TOOL=legacy requires it"
-        add_recommendation "Install Python >= 3.11, then rerun: ./bootstrap.sh --check"
-    else
-        status_fail "Python >= 3.11 not found in PATH; only the fallback build needs it"
-        echo "           Installing pixi avoids this: pixi provides Python."
     fi
 }
 
@@ -580,35 +557,46 @@ run_check() {
     echo "System Tools"
     check_command git "git"
     local pixi_bin=""
+    local env_tool=""
+    if env_tool="$(sandbox_env_tool 2>/dev/null)"; then
+        status_ok "Environment build tool: $env_tool (SANDBOX_ENV_TOOL=${SANDBOX_ENV_TOOL:-auto})"
+    else
+        status_fail "SANDBOX_ENV_TOOL=${SANDBOX_ENV_TOOL:-} is not supported; use auto, pixi, or conda"
+        add_recommendation "Set SANDBOX_ENV_TOOL to auto, pixi, or conda in sandbox_settings.sh, or remove it"
+    fi
     if pixi_bin="$(find_pixi)"; then
         status_ok "pixi: $pixi_bin ($("$pixi_bin" --version 2>/dev/null || echo "version unknown"))"
-        status_ok "System Python and conda are not required; pixi provides the environments"
-    else
-        if [ "${SANDBOX_ENV_TOOL:-auto}" = "legacy" ]; then
-            status_warn "SANDBOX_ENV_TOOL=legacy: environments are built with conda/pip, without lock files"
+    elif [ "${SANDBOX_ENV_TOOL:-auto}" != "conda" ]; then
+        if [ "$env_tool" = "pixi" ]; then
+            status_fail "pixi not found; SANDBOX_ENV_TOOL=pixi requires it"
         else
-            status_warn "pixi not found; environments would be built without lock files"
-            echo "           Install pixi without administrator rights (either command):"
-            echo "             curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
-            echo "             wget -qO- https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
-            echo "           If pixi is installed elsewhere, set PIXI_HOME in sandbox_settings.sh."
-            add_recommendation "Install pixi for locked environments (docs/install.md): curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
+            status_warn "pixi not found; environments will be built with conda, without lock files"
         fi
-
-        # The fallback build needs a system Python, and conda for --subset.
-        check_python_version
+        echo "           Install pixi without administrator rights (either command):"
+        echo "             curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
+        echo "             wget -qO- https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
+        echo "           If pixi is installed elsewhere, set PIXI_HOME in sandbox_settings.sh."
+        add_recommendation "Install pixi for locked environments (docs/install.md): curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
+    fi
+    if [ "$env_tool" = "conda" ]; then
         if command -v conda >/dev/null 2>&1; then
-            status_ok "conda (fallback build): $(command -v conda)"
+            status_ok "conda: $(command -v conda)"
         elif [ -n "${CONDA_EXE:-}" ] && [ -x "$CONDA_EXE" ]; then
-            status_ok "conda (fallback build): $CONDA_EXE (from CONDA_EXE)"
+            status_ok "conda: $CONDA_EXE (from CONDA_EXE)"
         else
-            status_warn "conda not found; the fallback --subset build requires it"
+            status_fail "conda not found; building without pixi requires conda"
+            add_recommendation "Install pixi, or load or install conda (for example Miniforge)"
         fi
         if command -v mamba >/dev/null 2>&1; then
-            status_ok "mamba (fallback build): $(command -v mamba)"
+            status_ok "mamba: $(command -v mamba)"
         else
-            status_warn "mamba not found; the fallback build uses conda where possible"
+            status_warn "mamba not found; conda solves the environments, which is slower"
         fi
+    fi
+    if [ -f "${SANDBOX_ENV:-}/pyvenv.cfg" ] && [ ! -d "${SANDBOX_ENV:-}/conda-meta" ]; then
+        status_warn "The Sandbox environment was built with Python venv, which is no longer supported"
+        echo "           Rebuild it with pixi or conda: ./bootstrap.sh --sandbox"
+        add_recommendation "Rebuild the Sandbox environment with pixi or conda: ./bootstrap.sh --sandbox"
     fi
     if command -v Rscript >/dev/null 2>&1; then
         status_ok "Rscript: $(command -v Rscript)"

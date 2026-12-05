@@ -192,13 +192,14 @@ does not need to be deleted and rebuilt.
 Symptoms:
 
 ```text
-[WARN] pixi not found; environments would be built without lock files
+[WARN] pixi not found; environments will be built with conda, without lock files
 ```
 
-or `./bootstrap.sh --sandbox` prints `pixi was not found` and continues with
-the unlocked fallback build.
+or `./bootstrap.sh --sandbox` prints `pixi was not found` and builds with conda
+instead. To build with conda on purpose, set `SANDBOX_ENV_TOOL=conda` (see
+[Build with conda instead of pixi](./install.md#build-with-conda-instead-of-pixi)).
 
-Install pixi with either command. Neither needs administrator rights:
+To use pixi, install it with either command. Neither needs administrator rights:
 
 ```bash
 curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash
@@ -272,10 +273,10 @@ an older macOS), pixi reports that the platform is not supported, or tries to
 compile geospatial packages from source and fails while looking for
 `gdal-config`.
 
-Use the fallback build, which needs a system Python 3.11 or newer:
+Build with conda instead:
 
 ```bash
-SANDBOX_ENV_TOOL=legacy ./bootstrap.sh --sandbox
+SANDBOX_ENV_TOOL=conda ./bootstrap.sh --sandbox
 ```
 
 To support the platform permanently, add it to `platforms` in `pixi.toml`, run
@@ -332,7 +333,7 @@ into it.
 
 ## Subset Build Cannot Find Conda Or Hits Home Quota
 
-This section applies only to the fallback build without pixi.
+This section applies only when building with conda.
 
 Symptoms from `./bootstrap.sh --subset`:
 

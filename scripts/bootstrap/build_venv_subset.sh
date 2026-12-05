@@ -87,12 +87,19 @@ EOF
   exit 2
 fi
 
-# Locked subset environment from pixi.toml and pixi.lock (Linux only).
+# Locked subset environment from pixi.toml and pixi.lock (Linux only), unless
+# SANDBOX_ENV_TOOL selects conda.
 source "${SANDBOX_DIR}/scripts/bootstrap/pixi_envs.sh"
-if [ "$(uname -s)" = "Linux" ] && PIXI_BIN="$(find_pixi)"; then
+SANDBOX_TOOL="$(sandbox_env_tool)" || exit 2
+if [ "$SANDBOX_TOOL" = "pixi" ] && ! PIXI_BIN="$(find_pixi)"; then
+  print_pixi_install_hint >&2
+  echo "Or build with your own conda: SANDBOX_ENV_TOOL=conda ./bootstrap.sh --subset" >&2
+  exit 127
+fi
+if [ "$(uname -s)" = "Linux" ] && [ "$SANDBOX_TOOL" = "pixi" ]; then
   echo "Building the locked subset environment with pixi: $PIXI_BIN"
   SUBSET_ENV="${SANDBOX_BUILD_DIR}/rvenv/venv_subset"
-  require_inactive_legacy_environment "$SUBSET_ENV"
+  require_inactive_conda_environment "$SUBSET_ENV"
   if ! install_pixi_environment "$PIXI_BIN" subset "$SUBSET_ENV"; then
     cat >&2 <<'EOF'
 
@@ -167,9 +174,14 @@ set +u; mamba activate "${SANDBOX_BUILD_DIR}/rvenv/mamba"; set -u
 
 SUBSET_ENV="${SANDBOX_BUILD_DIR}/rvenv/venv_subset"
 SUBSET_RSCRIPT="${SUBSET_ENV}/bin/Rscript"
+# A pixi build leaves a link here; build a separate conda environment instead.
+# Only the link is removed; the pixi environment stays in pixi_envs.
+if [ -L "$SUBSET_ENV" ]; then
+  echo "Replacing the link to the pixi subset environment with a conda environment: $SUBSET_ENV"
+  rm "$SUBSET_ENV"
+fi
 CONDA_SUBDIR="$(conda info | awk -F: '/platform/{gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2; exit}')"
-LOCKFILE="${SANDBOX_DIR}/scripts/bootstrap/venv/venv_subset.${CONDA_SUBDIR}.lock"
-LEGACY_LOCKFILE="${SANDBOX_DIR}/scripts/bootstrap/venv/venv_subset.lock"
+LOCKFILE="${SANDBOX_DIR}/scripts/bootstrap/conda/venv_subset.${CONDA_SUBDIR}.lock"
 GENERATE_LOCKFILE=false
 
 lockfile_matches_platform() {
@@ -205,13 +217,10 @@ if [ ! -x "$SUBSET_RSCRIPT" ]; then
     fi
     echo "Using lockfile for ${CONDA_SUBDIR} — skipping solver"
     conda create -y -p "$SUBSET_ENV" --file "$LOCKFILE"
-  elif [ -f "$LEGACY_LOCKFILE" ] && lockfile_matches_platform "$LEGACY_LOCKFILE"; then
-    echo "Using legacy lockfile for ${CONDA_SUBDIR} — skipping solver"
-    conda create -y -p "$SUBSET_ENV" --file "$LEGACY_LOCKFILE"
   else
     echo "No lockfile found — solving from YAML (this will be slow once)"
     mamba env create -y -p "$SUBSET_ENV" \
-      -f "${SANDBOX_DIR}/scripts/bootstrap/venv/venv_subset.yaml"
+      -f "${SANDBOX_DIR}/scripts/bootstrap/conda/venv_subset.yaml"
     GENERATE_LOCKFILE=true
   fi
 fi

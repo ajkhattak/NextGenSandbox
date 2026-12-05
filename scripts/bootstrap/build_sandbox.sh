@@ -5,7 +5,7 @@
 # Clone NextGenSandbox repository
 # git clone https://github.com/ajkhattak/NextGenSandbox && cd NextGenSandbox
 # Called by: ./bootstrap.sh --sandbox
-# install mamba if not already there: conda install -n base -c conda-forge mamba
+# Builds with pixi, or with the user's own conda (SANDBOX_ENV_TOOL=conda).
 
 ###############################################################
 
@@ -65,15 +65,6 @@ print_build_status()
     local status="$1"
     local message="$2"
     printf "  [%s] %s\n" "$status" "$message"
-}
-
-same_directory()
-{
-    local first="$1"
-    local second="$2"
-
-    [ -d "$first" ] && [ -d "$second" ] &&
-        [ "$(cd "$first" && pwd -P)" = "$(cd "$second" && pwd -P)" ]
 }
 
 find_conda_exe()
@@ -156,8 +147,8 @@ build_sandbox_with_pixi()
 
     echo "Building locked environments with pixi: $pixi_bin ($("$pixi_bin" --version))"
 
-    require_inactive_legacy_environment "$SANDBOX_ENV" || return 1
-    require_inactive_legacy_environment "$FORCING_ENV" || return 1
+    require_inactive_conda_environment "$SANDBOX_ENV" || return 1
+    require_inactive_conda_environment "$FORCING_ENV" || return 1
 
     # The Sandbox environment installs packages from these submodules.
     git -C "$SANDBOX_DIR" submodule update --init --recursive || return 1
@@ -175,111 +166,76 @@ build_sandbox_with_pixi()
 }
 
 #####################################################
-build_sandbox()
+# Replace a link left by a pixi build with a new conda environment. Only the
+# link is removed; the pixi environment stays under $SANDBOX_BUILD_DIR/pixi_envs.
+replace_pixi_link()
 {
-    if PIXI_BIN="$(find_pixi)"; then
-        build_sandbox_with_pixi "$PIXI_BIN"
-        return
+    local env_path="$1"
+
+    if [ -L "$env_path" ]; then
+        echo "Replacing the link to the pixi environment with a conda environment: $env_path"
+        rm "$env_path" || return 1
     fi
+}
 
-    if [ "${SANDBOX_ENV_TOOL:-auto}" != "legacy" ]; then
-        print_pixi_install_hint
-        echo "Continuing with the previous conda/pip build; its environments are not locked."
-        echo ""
+# Create the conda environment at a path from an environment file, or update it.
+create_or_update_conda_environment()
+{
+    local solver="$1"
+    local env_path="$2"
+    local env_file="$3"
+
+    replace_pixi_link "$env_path" || return 1
+    if [ -d "$env_path" ] && [ ! -d "$env_path/conda-meta" ]; then
+        # An environment built by an earlier version with Python venv.
+        local backup
+        backup="${env_path}.pre-conda.$(date +%Y%m%d%H%M%S)"
+        mv "$env_path" "$backup" || return 1
+        echo "Moved the previous environment to: $backup"
+        echo "Delete it once the new environment works."
     fi
-
-    SANDBOX_ENV_FILE="$SANDBOX_DIR/scripts/bootstrap/venv/venv_sandbox.yaml"
-
-    if [ ! -f "$SANDBOX_ENV_FILE" ]; then
-        echo "ERROR: Sandbox environment definition not found: $SANDBOX_ENV_FILE" >&2
-        return 1
-    fi
-
-    echo "Sandbox environment definition: $SANDBOX_ENV_FILE"
-
-    CONDA_AVAILABLE=OFF
-    if CONDA_EXE_PATH="$(find_conda_exe)"; then
-        eval "$("$CONDA_EXE_PATH" shell.bash hook)"
-        CONDA_AVAILABLE=ON
-    fi
-
-    # FIND PYTHON >= 3.11
-    for cmd in python3 python; do
-        if command -v "$cmd" &>/dev/null; then
-            if "$cmd" -c "import sys; sys.exit(0 if sys.version_info >= (3,11) else 1)" &>/dev/null; then
-                PYTHON_CMD="$cmd"
-                break
-            fi
-        fi
-    done
-
-    if [ -z "$PYTHON_CMD" ]; then
-        echo "ErrorMsg: Python >= 3.11 is required and not found in PATH."
-        return 1
-    fi
-
-    PY_VERSION=$("$PYTHON_CMD" -c "import sys; print(sys.version.split()[0])")
-    echo "Using Python: $PYTHON_CMD ($PY_VERSION)"
-
-
-    # -------------------------------
-    # USE CONDA / MAMBA
-    # -------------------------------
-    if [ "$CONDA_AVAILABLE" = "ON" ]; then
-
-	# Prefer mamba if available
-        if command -v mamba &>/dev/null; then
-            SOLVER="mamba"
-        else
-            SOLVER="conda"
-        fi
-
-	echo "Using solver: $SOLVER"
-
-	############################################
-        # SANDBOX ENV
-        ############################################
-	if [ ! -d "$SANDBOX_ENV" ]; then
-            echo "Creating sandbox environment at $SANDBOX_ENV"
-            "$SOLVER" env create -y -p "$SANDBOX_ENV" -f "$SANDBOX_ENV_FILE"
-        else
-            echo "Updating sandbox environment at $SANDBOX_ENV"
-            "$SOLVER" env update -p "$SANDBOX_ENV" -f "$SANDBOX_ENV_FILE"
-        fi
-
-	conda activate "$SANDBOX_ENV"
-
-	# To remove conda env long prefix 
-	conda config --env --set env_prompt '({name})'
-
-	#python -m pip install --upgrade pip --no-cache-dir
-	#pip install "setuptools>=64.0,<69.0" wheel
-        #conda install -y -c conda-forge numba==0.63 llvmlite
-	#conda install -y -c conda-forge pycares=4.11.0 # need for ngen-cal
+    if [ ! -d "$env_path" ]; then
+        echo "Creating conda environment at $env_path"
+        "$solver" env create -y -p "$env_path" -f "$env_file"
     else
-        # -------------------------------
-        # FALLBACK TO VIRTUALENV
-        # -------------------------------
-        ACTIVE_PYTHON_ENV="${VIRTUAL_ENV:-${CONDA_PREFIX:-}}"
-        if [ -n "$ACTIVE_PYTHON_ENV" ] && same_directory "$ACTIVE_PYTHON_ENV" "$SANDBOX_ENV"; then
-            echo "ERROR: The Sandbox Python environment is currently active:" >&2
-            echo "  $SANDBOX_ENV" >&2
-            echo "Deactivate it before rebuilding it:" >&2
-            echo "  deactivate        # Python venv" >&2
-            echo "  conda deactivate  # Conda environment" >&2
-            echo "  ./bootstrap.sh --sandbox" >&2
-            return 1
-        fi
-
-	echo "Conda not found -- building sandbox virtual python environment ($SANDBOX_ENV)"
-        mkdir -p "$(dirname "$SANDBOX_ENV")"
-        "$PYTHON_CMD" -m venv "$SANDBOX_ENV"
-        source "$SANDBOX_ENV/bin/activate"
-	"$SANDBOX_ENV/bin/python" -m pip install --upgrade pip --no-cache-dir
-	"$SANDBOX_ENV/bin/python" -m pip install \
-	    "setuptools>=64.0,<69.0" wheel
-
+        echo "Updating conda environment at $env_path"
+        "$solver" env update -p "$env_path" -f "$env_file"
     fi
+}
+
+#####################################################
+# Unlocked environments with the user's own conda (or mamba)
+build_sandbox_with_conda()
+{
+    local conda_dir="$SANDBOX_DIR/scripts/bootstrap/conda"
+    local solver
+
+    if ! CONDA_EXE_PATH="$(find_conda_exe)"; then
+        echo "ERROR: conda was not found in PATH, and CONDA_EXE is not set." >&2
+        echo "Install pixi (see above), or load or install conda (for example Miniforge)," >&2
+        echo "then source sandbox_activate.sh and rerun: ./bootstrap.sh --sandbox" >&2
+        return 1
+    fi
+    eval "$("$CONDA_EXE_PATH" shell.bash hook)"
+
+    # Prefer mamba if available
+    if command -v mamba &>/dev/null; then
+        solver="mamba"
+    else
+        solver="conda"
+    fi
+    echo "Building environments with $solver: $CONDA_EXE_PATH"
+
+    ############################################
+    # SANDBOX ENV
+    ############################################
+    create_or_update_conda_environment "$solver" "$SANDBOX_ENV" "$conda_dir/venv_sandbox.yaml" \
+        || return 1
+
+    conda activate "$SANDBOX_ENV"
+
+    # To remove conda env long prefix
+    conda config --env --set env_prompt '({name})'
 
     SANDBOX_PYTHON="$SANDBOX_ENV/bin/python"
     if [ ! -x "$SANDBOX_PYTHON" ]; then
@@ -297,55 +253,43 @@ build_sandbox()
     "$SANDBOX_PYTHON" -m pip install -e ./extern/lstm
     "$SANDBOX_PYTHON" -m pip install -e ./extern/dhbv2
     "$SANDBOX_PYTHON" -m pip install 'aiohttp<3.14'
- 
+
     echo "Sandbox Python Environment Created ($SANDBOX_ENV)"
-    
-    if [ "$CONDA_AVAILABLE" = "ON" ]; then
-        conda deactivate
-    else
-        deactivate
-    fi
+    conda deactivate
 
     ############################################
     # FORCING
     ############################################
-    echo "Creating virtual python environment for forcing downloader ($FORCING_ENV)"
-
-    if [ "$CONDA_AVAILABLE" = "ON" ]; then
-	# Prefer mamba if available
-        if command -v mamba &>/dev/null; then
-            SOLVER="mamba"
-        else
-            SOLVER="conda"
-        fi
-
-	echo "Using solver: $SOLVER"
-
-	if [ ! -d "$FORCING_ENV" ]; then
-            echo "Creating forcing environment at $FORCING_ENV"
-	    $SOLVER env create -y -p "$FORCING_ENV" \
-	        -f "$SANDBOX_DIR/scripts/bootstrap/venv/venv_forcing.yaml"
-	else
-            echo "Updating forcing environment at $FORCING_ENV"
-	    $SOLVER env update -p "$FORCING_ENV" \
-	        -f "$SANDBOX_DIR/scripts/bootstrap/venv/venv_forcing.yaml"
-	fi
-
-    else
-	echo "Conda not found -- building forcing virtual python environment ($FORCING_ENV)"
-
-	mkdir -p "$(dirname "$FORCING_ENV")"
-
-	"$PYTHON_CMD" -m venv "$FORCING_ENV"
-	source "$FORCING_ENV/bin/activate"
-	"$FORCING_ENV/bin/python" -m pip install --upgrade pip --no-cache-dir
-	"$FORCING_ENV/bin/python" -m pip install \
-	    -r "$SANDBOX_DIR/scripts/bootstrap/venv/requirements_forcing.txt"
-
-	deactivate
-    fi
+    echo "Creating the forcing downloader environment ($FORCING_ENV)"
+    create_or_update_conda_environment "$solver" "$FORCING_ENV" "$conda_dir/venv_forcing.yaml" \
+        || return 1
 
     summarize_sandbox_build
+}
+
+#####################################################
+build_sandbox()
+{
+    local tool
+
+    tool="$(sandbox_env_tool)" || return 1
+
+    if [ "$tool" = "pixi" ]; then
+        if ! PIXI_BIN="$(find_pixi)"; then
+            print_pixi_install_hint
+            echo "Or build with your own conda: SANDBOX_ENV_TOOL=conda ./bootstrap.sh --sandbox"
+            return 1
+        fi
+        build_sandbox_with_pixi "$PIXI_BIN"
+        return
+    fi
+
+    if [ "${SANDBOX_ENV_TOOL:-auto}" != "conda" ]; then
+        print_pixi_install_hint
+        echo "Building with conda instead; conda environments are not locked."
+        echo ""
+    fi
+    build_sandbox_with_conda
 }
 
 

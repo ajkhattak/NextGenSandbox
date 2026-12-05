@@ -204,7 +204,7 @@ Local users can keep the defaults. HPC users should edit `sandbox_settings.sh`
 to:
 
 - load a consistent compiler, MPI, NetCDF, and CMake module stack (a conda
-  module is needed only for the fallback build without pixi);
+  module is needed only when building with conda instead of pixi);
 - set compiler-specific build storage through `SANDBOX_BUILD_DIR`;
 - set `SANDBOX_BUILD_JOBS` to the desired build parallelism, normally `2`;
 - set `NETCDF_ROOT` or other site-specific library paths when they cannot be
@@ -301,7 +301,19 @@ the end of the check.
 
 `sandbox_activate.sh` must be sourced once in each new terminal. It does not edit
 `.bashrc`, `.bash_profile`, or `.zshrc`. Its summary shows which settings file
-it loaded.
+it loaded. Each time it is sourced, it:
+
+- finds the repository folder, in Bash or zsh;
+- loads `sandbox_settings.sh`, or the file named by `SANDBOX_SETTINGS`;
+- sets the Sandbox build, data, environment, and ngen paths;
+- selects the loaded MPI compiler wrappers, unless the settings file sets
+  compilers;
+- sets `NETCDF_ROOT` from `nf-config` when it is available;
+- activates the Sandbox Python environment (pixi, Conda, or a Python virtual
+  environment).
+
+Before `./bootstrap.sh --sandbox` has run, it reports that the Python
+environment does not exist; that is expected until Step 3.
 
 **Upgrading from an earlier version.** Earlier versions asked you to copy
 `configs/sandbox_profile.sh` to `sandbox_profile.sh` and edit the copy. That
@@ -359,8 +371,8 @@ Notes:
   proxy, export `HTTPS_PROXY` (and `HTTP_PROXY`) before installing and
   building. Compute nodes do not need pixi or internet access.
 - **Supported platforms.** `pixi.lock` covers Linux x86-64 and Apple Silicon
-  Macs running macOS 14 or later. On other platforms, use the fallback build
-  described below.
+  Macs running macOS 14 or later. On other platforms, build with conda
+  instead, as described below.
 
 Confirm the installation:
 
@@ -404,10 +416,49 @@ previous environments, so packages built into them must be rebuilt. After
 Then delete the moved-aside environments (`$SANDBOX_BUILD_DIR/venv/*.pre-pixi.*`)
 once the smoke test passes.
 
-Without pixi, or with `SANDBOX_ENV_TOOL=legacy`, the build falls back to the
-previous conda/pip method. That fallback needs a system Python 3.11 or newer,
-and conda for `--subset`. Its environments are not locked, so package versions
-can differ between installations.
+#### Build with conda instead of pixi
+
+Sandbox builds its environments with one of two tools:
+
+| Tool | Package versions | Choose it when |
+|---|---|---|
+| pixi (default) | exactly as recorded in `pixi.lock` | you want the tested, reproducible environments |
+| conda or mamba | solved when you build, from `scripts/bootstrap/conda/` | pixi is not available, your platform is not covered by `pixi.lock`, or you want to build your own environments, for example with newer versions |
+
+`./bootstrap.sh` uses pixi when it finds it, and conda otherwise. To choose
+explicitly, set `SANDBOX_ENV_TOOL` to `pixi` or `conda`, for example in
+`sandbox_settings.sh`:
+
+```bash
+export SANDBOX_ENV_TOOL=conda
+```
+
+The conda build uses `conda` from `PATH` (or `CONDA_EXE`), and `mamba` when it
+is installed. It does not need a separate system Python: conda installs
+Python 3.11 into each environment. If conda comes from an environment module,
+load the module in `sandbox_settings.sh`. When `$SANDBOX_ENV` or `$FORCING_ENV`
+links to a pixi environment, the conda build replaces the link with a conda
+environment; the pixi environment stays in `$SANDBOX_BUILD_DIR/pixi_envs`.
+
+conda environments are not locked, and the project's tests run against
+`pixi.lock`, so package versions can differ between installations. What the
+conda build installs:
+
+- Sandbox environment: Python and a few compiled packages from
+  `venv_sandbox.yaml`, then the Sandbox package with the versions allowed by
+  `pyproject.toml`, so new releases are picked up.
+- Forcing environment: the exact versions in `requirements_forcing.txt`. Edit
+  that file to use other versions.
+- Subsetting environment (Linux): the exact versions in the explicit conda
+  lock file `venv_subset.linux-64.lock`, so every Linux installation gets the
+  same R packages, with or without pixi. On a platform without a lock file,
+  such as Linux on ARM, conda solves the environment from `venv_subset.yaml`
+  once and writes a lock file for that platform next to it.
+
+Earlier versions could also build with Python's `venv` and pip. That build was
+removed; use pixi or conda. `./bootstrap.sh --check` reports an environment
+built that way. Rebuild it with `./bootstrap.sh --sandbox`, which moves the old
+environment aside.
 
 Verify the active command:
 
@@ -442,7 +493,7 @@ WhiteboxTools program from `whiteboxgeo.com`. If that last step fails, fix the
 network issue and rerun `./bootstrap.sh --subset`; the locked environment is
 reused.
 
-Without pixi, the build uses conda instead. If conda is provided through an
+Without pixi, or with `SANDBOX_ENV_TOOL=conda`, the build uses conda. If conda is provided through an
 environment module, load that module in `sandbox_settings.sh` first. Its
 environment and package caches are created under `$SANDBOX_BUILD_DIR/rvenv`.
 If that build reports `~/.conda/pkgs`, `Disk quota exceeded`, or

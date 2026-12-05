@@ -44,6 +44,16 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   imports keep working for this release with a warning when the repository
   folder is on the import path. R paths such as
   `src/R/install_load_libs.R` become `src/sandbox_subset/install_load_libs.R`.
+- **Environments are built with pixi or conda; the Python `venv` build was
+  removed.** `SANDBOX_ENV_TOOL` now takes `auto` (the default: pixi when it is
+  found, otherwise conda), `pixi`, or `conda`; `SANDBOX_ENV_TOOL=legacy` stops
+  with a message, so replace it with `SANDBOX_ENV_TOOL=conda`. The conda build
+  no longer needs a system Python 3.11, and it replaces a link left by a pixi
+  build instead of installing into the pixi environment. An environment built
+  earlier with Python `venv` keeps working until you rebuild it with
+  `./bootstrap.sh --sandbox`, which moves it aside; `./bootstrap.sh --check`
+  reports it. The conda environment files moved from `scripts/bootstrap/venv/`
+  to `scripts/bootstrap/conda/`.
 - **Parallel subsetting and forcing moved into the `sandbox` command.**
   `tools/batch/run_sandbox_resources_parallel.sh` was removed; add `--jobs`
   to the step instead. For example,

@@ -22,13 +22,13 @@ class TestBuildSandboxScript(unittest.TestCase):
             cls.repo_root / "scripts" / "bootstrap" / "build_venv_subset.sh"
         ).read_text()
         cls.subset_environment = (
-            cls.repo_root / "scripts" / "bootstrap" / "venv" / "venv_subset.yaml"
+            cls.repo_root / "scripts" / "bootstrap" / "conda" / "venv_subset.yaml"
         ).read_text()
         cls.subset_linux_lock = (
             cls.repo_root
             / "scripts"
             / "bootstrap"
-            / "venv"
+            / "conda"
             / "venv_subset.linux-64.lock"
         ).read_text()
         cls.profile = (cls.repo_root / "sandbox_activate.sh").read_text()
@@ -55,14 +55,13 @@ class TestBuildSandboxScript(unittest.TestCase):
         self.assertIn("Unknown option: --env", result.stdout)
 
     def test_environment_definitions_use_internal_script_directory(self):
-        self.assertIn(
-            "$SANDBOX_DIR/scripts/bootstrap/venv/venv_sandbox.yaml",
-            self.script,
-        )
-        self.assertIn(
-            "$SANDBOX_DIR/scripts/bootstrap/venv/venv_forcing.yaml",
-            self.script,
-        )
+        self.assertIn('local conda_dir="$SANDBOX_DIR/scripts/bootstrap/conda"', self.script)
+        self.assertIn('"$conda_dir/venv_sandbox.yaml"', self.script)
+        self.assertIn('"$conda_dir/venv_forcing.yaml"', self.script)
+        conda_dir = self.repo_root / "scripts" / "bootstrap" / "conda"
+        for name in ("venv_sandbox.yaml", "venv_forcing.yaml", "requirements_forcing.txt", "venv_subset.yaml"):
+            self.assertTrue((conda_dir / name).is_file(), name)
+        self.assertIn("-r requirements_forcing.txt", (conda_dir / "venv_forcing.yaml").read_text())
 
     def test_does_not_require_uv(self):
         self.assertNotIn("uv pip install", self.script)
@@ -112,20 +111,90 @@ class TestBuildSandboxScript(unittest.TestCase):
             '"$SANDBOX_PYTHON" -m pip install -e \'.[test]\'',
             self.script,
         )
-        self.assertIn(
-            '"$FORCING_ENV/bin/python" -m pip install',
-            self.script,
-        )
 
-    def test_rejects_rebuilding_active_virtual_environment(self):
-        self.assertIn(
-            'same_directory "$ACTIVE_PYTHON_ENV" "$SANDBOX_ENV"',
-            self.script,
+    def test_only_pixi_and_conda_build_environments(self):
+        # The Python venv build was removed; conda creates its own Python.
+        self.assertNotIn("-m venv", self.script)
+        self.assertNotIn("PYTHON_CMD", self.script)
+        self.assertNotIn("Python >= 3.11", self.bootstrap)
+        self.assertNotIn("fallback", self.bootstrap)
+
+    def _conda_build_helpers(self, root):
+        """Run create_or_update_conda_environment with a solver that records its call."""
+        solver = root / "solver"
+        solver.write_text(
+            '#!/bin/sh\necho "$@" >> "$SOLVER_LOG"\n'
+            'while [ $# -gt 0 ]; do [ "$1" = -p ] && mkdir -p "$2/conda-meta"; shift; done\n'
         )
-        self.assertIn(
-            "Deactivate it before rebuilding it:",
-            self.script,
-        )
+        solver.chmod(0o755)
+        env = {
+            **os.environ,
+            "SANDBOX_DIR": str(self.repo_root),
+            "SANDBOX_BUILD_DIR": str(root / "build"),
+            "SANDBOX_DATA_DIR": str(root / "data"),
+            "NGEN_DIR": str(root / "build" / "ngen"),
+            "SANDBOX_ENV": str(root / "build" / "venv" / "sandbox"),
+            "FORCING_ENV": str(root / "build" / "venv" / "forcing"),
+            "BUILD_SANDBOX": "OFF",
+            "SOLVER_LOG": str(root / "solver.log"),
+        }
+        script = self.repo_root / "scripts" / "bootstrap" / "build_sandbox.sh"
+
+        def run(env_path):
+            return subprocess.run(
+                [
+                    "bash", "-c",
+                    'source "$1" >/dev/null && create_or_update_conda_environment "$2" "$3" env.yaml',
+                    "_", str(script), str(solver), str(env_path),
+                ],
+                env=env, capture_output=True, text=True,
+            )
+
+        return run, root / "solver.log"
+
+    def test_conda_build_replaces_a_pixi_link_and_keeps_the_pixi_environment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run, log = self._conda_build_helpers(root)
+            pixi_prefix = root / "build" / "pixi_envs" / "sandbox"
+            (pixi_prefix / "conda-meta").mkdir(parents=True)
+            env_path = root / "build" / "venv" / "sandbox"
+            env_path.parent.mkdir(parents=True)
+            env_path.symlink_to(pixi_prefix)
+
+            result = run(env_path)
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse(env_path.is_symlink())
+            self.assertTrue((pixi_prefix / "conda-meta").is_dir())
+            self.assertIn(f"env create -y -p {env_path}", log.read_text())
+
+    def test_conda_build_moves_an_old_venv_aside(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run, log = self._conda_build_helpers(root)
+            env_path = root / "build" / "venv" / "sandbox"
+            env_path.mkdir(parents=True)
+            (env_path / "pyvenv.cfg").write_text("home = /usr/bin\n")
+
+            result = run(env_path)
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Moved the previous environment to:", result.stdout)
+            self.assertEqual(len(list(env_path.parent.glob("sandbox.pre-conda.*"))), 1)
+            self.assertIn("env create -y -p", log.read_text())
+
+    def test_conda_build_updates_an_existing_conda_environment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run, log = self._conda_build_helpers(root)
+            env_path = root / "build" / "venv" / "sandbox"
+            (env_path / "conda-meta").mkdir(parents=True)
+
+            result = run(env_path)
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(f"env update -p {env_path}", log.read_text())
 
     def test_finds_module_conda_through_conda_exe(self):
         self.assertIn('if [ -n "${CONDA_EXE:-}" ]', self.script)
@@ -133,9 +202,8 @@ class TestBuildSandboxScript(unittest.TestCase):
             'eval "$("$CONDA_EXE_PATH" shell.bash hook)"',
             self.script,
         )
-        self.assertIn('CONDA_AVAILABLE=ON', self.script)
         self.assertIn(
-            'status_ok "conda (fallback build): $CONDA_EXE (from CONDA_EXE)"',
+            'status_ok "conda: $CONDA_EXE (from CONDA_EXE)"',
             self.bootstrap,
         )
 
@@ -697,7 +765,33 @@ class TestBuildSandboxScript(unittest.TestCase):
                 ).stdout.strip(),
                 str(bin_dir_pixi),
             )
-            self.assertNotEqual(find_pixi(SANDBOX_ENV_TOOL="legacy").returncode, 0)
+
+    def test_sandbox_env_tool_chooses_pixi_or_conda(self):
+        helpers = self.repo_root / "scripts" / "bootstrap" / "pixi_envs.sh"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bin_dir = self._bin_dir_without_python(root)
+            self._fake_pixi(root / "with-pixi" / ".pixi" / "bin")
+
+            def tool(home, **extra):
+                env = {"PATH": str(bin_dir), "HOME": str(root / home), **extra}
+                return subprocess.run(
+                    ["bash", "-c", 'source "$1" && sandbox_env_tool', "_", str(helpers)],
+                    env=env, capture_output=True, text=True,
+                )
+
+            self.assertEqual(tool("with-pixi").stdout.strip(), "pixi")
+            self.assertEqual(tool("no-pixi").stdout.strip(), "conda")
+            self.assertEqual(tool("with-pixi", SANDBOX_ENV_TOOL="conda").stdout.strip(), "conda")
+            self.assertEqual(tool("no-pixi", SANDBOX_ENV_TOOL="pixi").stdout.strip(), "pixi")
+            legacy = tool("no-pixi", SANDBOX_ENV_TOOL="legacy")
+            self.assertNotEqual(legacy.returncode, 0)
+            self.assertIn("SANDBOX_ENV_TOOL=legacy is no longer supported", legacy.stderr)
+            self.assertIn("SANDBOX_ENV_TOOL=conda", legacy.stderr)
+            other = tool("no-pixi", SANDBOX_ENV_TOOL="venv")
+            self.assertNotEqual(other.returncode, 0)
+            self.assertIn("must be auto, pixi, or conda", other.stderr)
 
     def test_install_hint_offers_curl_and_wget_without_editing_startup_files(self):
         helpers = (
@@ -712,7 +806,7 @@ class TestBuildSandboxScript(unittest.TestCase):
             helpers,
         )
 
-    def test_check_does_not_require_system_python_when_pixi_is_available(self):
+    def test_check_reports_the_environment_build_tool(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             bin_dir = self._bin_dir_without_python(root)
@@ -734,19 +828,26 @@ class TestBuildSandboxScript(unittest.TestCase):
                 ).stdout
 
             output = check(PIXI_HOME=str(root / "pixi-home"))
+            self.assertIn("Environment build tool: pixi (SANDBOX_ENV_TOOL=auto)", output)
             self.assertIn("[OK]      pixi: ", output)
-            self.assertIn("System Python and conda are not required", output)
-            self.assertNotIn("Python >= 3.11 not found", output)
-            self.assertNotIn("Install Python >= 3.11", output)
+            self.assertNotIn("conda not found", output)
+            self.assertNotIn("Python >= 3.11", output)
 
             output = check()
-            self.assertIn("pixi not found", output)
+            self.assertIn("Environment build tool: conda (SANDBOX_ENV_TOOL=auto)", output)
+            self.assertIn("pixi not found; environments will be built with conda", output)
             self.assertIn("Install pixi for locked environments", output)
-            self.assertIn("only the fallback build needs it", output)
-            self.assertNotIn("Install Python >= 3.11", output)
+            self.assertIn("conda not found; building without pixi requires conda", output)
+
+            output = check(SANDBOX_ENV_TOOL="conda", PIXI_HOME=str(root / "pixi-home"))
+            self.assertIn("Environment build tool: conda (SANDBOX_ENV_TOOL=conda)", output)
+            self.assertNotIn("pixi not found", output)
+
+            output = check(SANDBOX_ENV_TOOL="pixi")
+            self.assertIn("pixi not found; SANDBOX_ENV_TOOL=pixi requires it", output)
 
             output = check(SANDBOX_ENV_TOOL="legacy")
-            self.assertIn("Install Python >= 3.11", output)
+            self.assertIn("SANDBOX_ENV_TOOL=legacy is not supported; use auto, pixi, or conda", output)
 
     def test_profile_adds_pixi_to_path_and_caches_on_build_storage(self):
         self.assertIn('"${PIXI_HOME:+$PIXI_HOME/bin}"', self.profile)

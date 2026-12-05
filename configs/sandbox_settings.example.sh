@@ -22,7 +22,7 @@
 # module load udunits/2.2.28
 # module load cmake/3.20.0
 # module load netcdf-fortran/<version-built-with-gcc>
-# module load conda/2026.03   # only for the fallback build without pixi
+# module load conda/2026.03   # only when building with conda instead of pixi
 
 # --- Build directory ---------------------------------------------------------
 # Keep every compiler-dependent build in its own directory. The default is
@@ -57,7 +57,12 @@
 #   wget -O "boost_${BOOST_VERSION//./_}.tar.gz" "https://archives.boost.io/release/$BOOST_VERSION/source/boost_${BOOST_VERSION//./_}.tar.gz"
 #   tar -xzf "boost_${BOOST_VERSION//./_}.tar.gz"
 
-# --- pixi --------------------------------------------------------------------
+# --- Environment build tool: pixi or conda ------------------------------------
+# ./bootstrap.sh builds the Python and R environments with pixi when it finds
+# it (locked versions from pixi.lock), otherwise with your own conda. Choose
+# explicitly with auto (the default), pixi, or conda:
+# export SANDBOX_ENV_TOOL=conda
+#
 # Needed only if pixi was installed outside ~/.pixi. Use the same location
 # given to the pixi installer.
 # export PIXI_HOME="/path/to/pixi"
