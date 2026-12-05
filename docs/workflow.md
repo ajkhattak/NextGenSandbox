@@ -380,7 +380,10 @@ step selects from the project gage set. It cannot be combined with `--gage`.
 Both steps need internet access: forcing preparation always downloads data,
 and subsetting does when `subsetting.hydrofabric.compute_divide_attributes` is
 `true`. On an HPC system, compute nodes usually have no internet access, so
-run these steps on an interactive or login node, not in an `sbatch` job. In an
+run these steps on an interactive or login node, not in an `sbatch` job.
+Sandbox checks that the data sources can be reached before the step starts,
+and stops with one message if they cannot (see
+[diagnostics.md](./diagnostics.md#this-computer-cannot-reach-the-data)). In an
 interactive Slurm allocation, `--jobs` must not exceed `SLURM_CPUS_PER_TASK`
 unless `--allow-oversubscribe` is given:
 

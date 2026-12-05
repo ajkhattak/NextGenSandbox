@@ -112,13 +112,15 @@ class TestRunBatch(unittest.TestCase):
             )
         )
         self.commands = []
+        self.environments = []
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def fake_run(self, failing=()):
-        def run(command, stdout, stderr):
+        def run(command, stdout, stderr, env):
             self.commands.append(command)
+            self.environments.append(env)
             return subprocess.CompletedProcess(command, 1 if command[-1] in failing else 0)
         return run
 
@@ -153,6 +155,10 @@ class TestRunBatch(unittest.TestCase):
             sorted((self.root / "logs" / "success_gages.txt").read_text().split()),
             ["01000001", "01000003"],
         )
+
+    def test_gages_skip_the_internet_check_that_the_batch_already_ran(self):
+        self.run_batch()
+        self.assertTrue(all(env["SANDBOX_SKIP_NETWORK_CHECK"] == "1" for env in self.environments))
 
     def test_resume_runs_only_gages_that_did_not_succeed(self):
         self.run_batch(failing={"01000002"})

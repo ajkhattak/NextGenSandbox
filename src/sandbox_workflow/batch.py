@@ -23,6 +23,7 @@ from pathlib import Path
 
 import yaml
 
+from sandbox_workflow import network_check
 from sandbox_workflow.gages import load_general_gages, resolve_step_gages
 
 STEP_BLOCK = {
@@ -167,8 +168,10 @@ def run_one(step: str, config: Path, log_dir: Path, gage_id: str) -> tuple[str, 
         gage_id,
     ]
 
+    # The batch checked that the data sources can be reached before it started.
+    env = {**os.environ, network_check.SKIP_ENV: "1"}
     with out_file.open("w") as stdout, err_file.open("w") as stderr:
-        result = subprocess.run(command, stdout=stdout, stderr=stderr)
+        result = subprocess.run(command, stdout=stdout, stderr=stderr, env=env)
 
     return gage_id, result.returncode
 

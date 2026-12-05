@@ -56,6 +56,7 @@ class TestSandboxCommandLine(unittest.TestCase):
             with (
                 patch.object(sys, "argv", ["sandbox", "--subset", "-i", str(config), "--jobs", "3", "--resume"]),
                 patch.object(sandbox, "check_config_before_run") as checked,
+                patch.object(sandbox.network_check, "check_data_sources", return_value=None),
                 patch.object(sandbox.batch, "run_batch", return_value=0) as run_batch,
                 self.assertRaises(SystemExit) as raised,
             ):
@@ -65,6 +66,24 @@ class TestSandboxCommandLine(unittest.TestCase):
         run_batch.assert_called_once_with(
             "subset", config.resolve(), 3, log_dir=None, resume=True, allow_oversubscribe=False
         )
+
+    def test_subset_and_forc_stop_when_the_data_cannot_be_reached(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config.yaml"
+            config.write_text("general: {}\n")
+            stderr = io.StringIO()
+            with (
+                patch.object(sys, "argv", ["sandbox", "--forc", "-i", str(config), "--jobs", "2"]),
+                patch.object(sandbox, "check_config_before_run"),
+                patch.object(sandbox.network_check, "check_data_sources", return_value="ERROR: cannot reach"),
+                patch.object(sandbox.batch, "run_batch") as run_batch,
+                redirect_stderr(stderr),
+                self.assertRaises(SystemExit) as raised,
+            ):
+                sandbox.main()
+        self.assertEqual(raised.exception.code, 1)
+        self.assertIn("ERROR: cannot reach", stderr.getvalue())
+        run_batch.assert_not_called()
 
 
 if __name__ == "__main__":

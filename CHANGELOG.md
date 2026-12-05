@@ -85,6 +85,11 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   problem with its line number.
 - `--jobs N` for `sandbox --subset` and `sandbox --forc`, which runs N gages at
   a time, with `--resume` to skip gages that already succeeded.
+- A check before `sandbox --subset` and `sandbox --forc` that the data sources
+  they download from can be reached. Without internet access, for example on
+  an HPC compute node, the step now stops at once with one message naming each
+  unreachable source, instead of failing for every gage.
+  `SANDBOX_SKIP_NETWORK_CHECK=1` skips it.
 - `test/test_formulation_configs.py`, which runs `sandbox --conf` and
   `sandbox --run --dryrun` for every supported formulation on the test basin
   and checks the files they write, without an ngen build. GitHub Actions runs

@@ -570,6 +570,32 @@ general:
 Without this field, Sandbox queries USGS metadata to infer the domain for each
 gage. Use separate batches when gages span multiple domains.
 
+## This Computer Cannot Reach The Data
+
+Before `sandbox --subset` or `sandbox --forc` starts, Sandbox checks that the
+data sources the step needs can be reached, and stops with a message such as:
+
+```text
+ERROR: sandbox --forc downloads data, but this computer cannot reach:
+  - AORC forcing data (s3://noaa-nws-aorc-v1-1-1km): https://noaa-nws-aorc-v1-1-1km.s3.amazonaws.com/ ([Errno 111] Connection refused)
+```
+
+The sources checked are:
+
+| Step | Source | When |
+|---|---|---|
+| `--forc` | AORC forcing data (`aorc_source` in `configs/basefiles/config_aorc.yaml`) | unless `forcings.forcing_dir` points to existing NetCDF files |
+| `--subset` | `lynker-spatial` bucket (DEM, TWI, model attributes) | `subsetting.hydrofabric.compute_divide_attributes: true` |
+| `--subset` | USGS Water Data API (each gage's domain) | `general.domain` is not set |
+| `--subset` | `subsetting.hydrofabric.gpkg_path` or `subsetting.dem.input_file` | when either is an `s3://` or `https://` location |
+
+HPC compute nodes usually have no internet access. Run these steps on an
+interactive or login node, not in an `sbatch` job. Any HTTP answer counts as
+reachable, and proxy settings in `HTTPS_PROXY` are used. If the computer
+reaches the data in a way the check does not use, skip it with
+`SANDBOX_SKIP_NETWORK_CHECK=1`. Setting `general.domain` removes the USGS
+lookup.
+
 ## Forcing Download Or Network Failure
 
 Symptoms:

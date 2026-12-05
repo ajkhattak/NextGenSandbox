@@ -14,7 +14,7 @@ from pathlib import Path
 import platform
 
 
-from . import batch, forcing, driver, helper, runner
+from . import batch, forcing, driver, helper, network_check, runner
 from .calibration_config import absolutize_optimizer_settings_file
 from .config_schema import check_config, load_and_validate
 from .context import SandboxContext
@@ -527,6 +527,15 @@ def main():
 
     if len(sys.argv) >= 2:
         check_config_before_run(sandbox_config)
+
+    # --subset and --forc download data; stop at once when it cannot be reached.
+    for step in ("subset", "forc"):
+        if getattr(args, step):
+            with open(sandbox_config) as file:
+                problem = network_check.check_data_sources(yaml.safe_load(file) or {}, step, sandbox_dir)
+            if problem:
+                print(problem, file=sys.stderr)
+                sys.exit(1)
 
     if args.jobs is not None:
         sys.exit(
