@@ -294,7 +294,6 @@ build_sandbox()
 
     "$SANDBOX_PYTHON" -m pip install 'extern/ngen-cal/python/ngen_cal[netcdf,pso]'
     "$SANDBOX_PYTHON" -m pip install extern/ngen-cal/python/ngen_conf
-    "$SANDBOX_PYTHON" -m pip install -e ./plugins/ngen_cal_plugins
     "$SANDBOX_PYTHON" -m pip install -e ./extern/lstm
     "$SANDBOX_PYTHON" -m pip install -e ./extern/dhbv2
     "$SANDBOX_PYTHON" -m pip install 'aiohttp<3.14'

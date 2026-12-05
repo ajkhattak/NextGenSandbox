@@ -9,7 +9,7 @@ from hypy.nexus import Nexus
 import pandas as pd
 
 from sandbox_workflow.observations import ObservationLoader
-from ngen_cal_plugins.units import unit_conversion_factor
+from sandbox_plugins.units import unit_conversion_factor
 
 if typing.TYPE_CHECKING:
     from datetime import datetime

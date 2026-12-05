@@ -9,7 +9,7 @@ from ngen.cal._hookspec import ModelHooks
 from ngen.cal._plugin_system import setup_scoped_plugin_manager
 from ngen.cal.ngen_hooks.observations import UsgsObservations
 
-from ngen_cal_plugins.usgs_observations_plugin import UsgsWaterDataObservations
+from sandbox_plugins.usgs_observations_plugin import UsgsWaterDataObservations
 
 
 def fifteen_minute_cfs():

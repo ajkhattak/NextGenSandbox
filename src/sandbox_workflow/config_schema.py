@@ -869,6 +869,16 @@ def _content_checks(raw: dict, add) -> None:
                 "is ignored because simulation.time is set; remove it",
             )
 
+    objective = _get(raw, ("calibration", "objective", "function"))
+    if isinstance(objective, str) and objective.strip().startswith("ngen_cal_plugins."):
+        renamed = "sandbox_plugins." + objective.strip()[len("ngen_cal_plugins."):]
+        add(
+            "warning",
+            ("calibration", "objective", "function"),
+            f"the plugins were renamed: use '{renamed}'; the old name will stop "
+            "working in the next release",
+        )
+
     general_gages = _get(raw, ("general", "gages"))
     if isinstance(general_gages, dict):
         option = str(general_gages.get("option", "")).lower()

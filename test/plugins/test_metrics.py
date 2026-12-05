@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pandas as pd
 
-from ngen_cal_plugins.metrics import (
+from sandbox_plugins.metrics import (
     ComputeMetrics,
     _coefficient_of_extrapolation,
 )

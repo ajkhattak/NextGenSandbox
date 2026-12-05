@@ -20,10 +20,10 @@ python -m pytest
 Pytest is configured to discover the project suite under `test/` without
 collecting executable test utilities shipped by external submodules.
 
-Run the local ngen-cal plugin tests:
+Run the tests of the ngen-cal plugins in `src/sandbox_plugins`:
 
 ```bash
-python -m pytest plugins/ngen_cal_plugins/tests
+python -m pytest test/plugins
 ```
 
 Run the upstream ngen-cal tests when its submodule is initialized:

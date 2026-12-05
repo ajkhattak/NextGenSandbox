@@ -244,6 +244,11 @@ class TestSchemaMessages(unittest.TestCase):
         _, report = config_schema.load_and_validate(path)
         self.assertEqual(report.notes, [])
 
+    def test_old_plugin_package_name_is_a_warning(self):
+        self.config["calibration"]["objective"]["function"] = "ngen_cal_plugins.objectives.kge_multi_variable"
+        _, found = issues(self.config)
+        self.assertIn("'sandbox_plugins.objectives.kge_multi_variable'", found[("warning", "calibration.objective.function")])
+
     def test_gage_placeholders_are_allowed(self):
         self.config["forcings"]["forcing_dir"] = "/data/forcing/*<gage_id>*_corrected.nc"
         report, _ = issues(self.config)

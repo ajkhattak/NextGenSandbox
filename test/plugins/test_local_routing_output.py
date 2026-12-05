@@ -11,7 +11,7 @@ from ngen.cal._hookspec import ModelHooks
 from ngen.cal._plugin_system import setup_scoped_plugin_manager
 from ngen.cal.agent import Agent
 from ngen.cal.ngen_hooks.ngen_output import TrouteOutput
-from ngen_cal_plugins.save_divide_output_plugin import SaveData, save_output
+from sandbox_plugins.save_divide_output_plugin import SaveData, save_output
 
 
 class ModelStub(SimpleNamespace):
@@ -151,7 +151,7 @@ def test_failed_copy_preserves_source_and_previous_best(model, tmp_path):
     saved = agent.job.workdir / "output_best" / source.name
     saved.parent.mkdir()
     saved.write_bytes(b"old")
-    with patch("ngen_cal_plugins.save_divide_output_plugin.shutil.copy2", side_effect=OSError("full")):
+    with patch("sandbox_plugins.save_divide_output_plugin.shutil.copy2", side_effect=OSError("full")):
         with pytest.raises(OSError, match="full"):
             save_output(agent.job.workdir, "best", source)
     assert source.read_bytes() == b"new"

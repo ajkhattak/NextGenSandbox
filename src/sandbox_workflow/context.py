@@ -268,7 +268,7 @@ class SandboxContext:
         if (
             getattr(self, "calib_eval_selection", None)
             and not self.calibration_objective.startswith(
-                "ngen_cal_plugins.objectives."
+                "sandbox_plugins.objectives."
             )
         ):
             raise ValueError(

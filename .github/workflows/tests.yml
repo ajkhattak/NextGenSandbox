@@ -41,7 +41,6 @@ jobs:
             extern/ngen-cal/python/ngen_init_config/pyproject.toml
             extern/ngen-cal/python/ngen_conf/pyproject.toml
             extern/ngen-cal/python/ngen_cal/pyproject.toml
-            plugins/ngen_cal_plugins/setup.cfg
 
       - name: Install test dependencies
         run: |
@@ -50,7 +49,6 @@ jobs:
           python -m pip install "extern/ngen-cal/python/ngen_init_config[all]"
           python -m pip install extern/ngen-cal/python/ngen_conf
           python -m pip install "extern/ngen-cal/python/ngen_cal[netcdf,pso]"
-          python -m pip install -e plugins/ngen_cal_plugins
 
       - name: Lint for runtime errors
         run: |
@@ -67,7 +65,7 @@ jobs:
           SANDBOX_TEST_MODEL_TABLES: ${{ runner.temp }}/model_tables
 
       - name: Run ngen-cal plugin tests
-        run: python -m pytest plugins/ngen_cal_plugins/tests
+        run: python -m pytest test/plugins
         env:
           MPLCONFIGDIR: ${{ runner.temp }}/matplotlib
 

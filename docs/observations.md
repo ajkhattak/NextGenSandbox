@@ -161,7 +161,7 @@ decommissions on February 22, 2027. Two parts of the Sandbox use it:
 
 - `utils/python/download_usgs_streamflow.py`, described above;
 - calibration runs without local streamflow observations, through the
-  `ngen_cal_plugins.usgs_observations_plugin.UsgsWaterDataObservations` plugin.
+  `sandbox_plugins.usgs_observations_plugin.UsgsWaterDataObservations` plugin.
   It returns the same series as ngen-cal's built-in provider, which still uses
   WaterServices: the observation nearest each simulation step, in m3/s.
 

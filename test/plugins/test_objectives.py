@@ -3,8 +3,8 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from ngen_cal_plugins import objectives
-from ngen_cal_plugins.objectives import (
+from sandbox_plugins import objectives
+from sandbox_plugins.objectives import (
     FDC_EXCEEDANCES,
     HIGH_FLOW_EXCEEDANCES,
     LOW_FLOW_EXCEEDANCES,

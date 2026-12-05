@@ -5,15 +5,15 @@ import unittest
 
 from ngen.cal import PROJECT_SLUG
 
-import ngen_cal_plugins
+import sandbox_plugins
 
 HOOKIMPL_MARKER = f"{PROJECT_SLUG}_impl"
 
 
 def plugin_hook_methods():
     """Yield (name, function) for every ngen-cal hook method on a plugin class."""
-    for module_info in pkgutil.iter_modules(ngen_cal_plugins.__path__):
-        module = importlib.import_module(f"ngen_cal_plugins.{module_info.name}")
+    for module_info in pkgutil.iter_modules(sandbox_plugins.__path__):
+        module = importlib.import_module(f"sandbox_plugins.{module_info.name}")
         for class_name, cls in inspect.getmembers(module, inspect.isclass):
             if cls.__module__ != module.__name__:
                 continue

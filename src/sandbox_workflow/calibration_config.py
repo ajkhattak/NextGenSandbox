@@ -10,11 +10,15 @@ import yaml
 
 SUPPORTED_OPTIMIZERS = {"dds", "pso"}
 OBJECTIVE_ALIASES = {
-    "kge": "ngen_cal_plugins.objectives.kge_multi_variable",
-    "nse": "ngen_cal_plugins.objectives.nse_multi_variable",
-    "nnse": "ngen_cal_plugins.objectives.nnse_multi_variable",
+    "kge": "sandbox_plugins.objectives.kge_multi_variable",
+    "nse": "sandbox_plugins.objectives.nse_multi_variable",
+    "nnse": "sandbox_plugins.objectives.nnse_multi_variable",
 }
-COMPOSITE_OBJECTIVE = "ngen_cal_plugins.objectives.composite_objective"
+COMPOSITE_OBJECTIVE = "sandbox_plugins.objectives.composite_objective"
+# The plugins were renamed from ngen_cal_plugins to sandbox_plugins. Objective
+# import paths that use the old name are translated, with a notice, for one release.
+OLD_PLUGIN_PREFIX = "ngen_cal_plugins."
+PLUGIN_PREFIX = "sandbox_plugins."
 COMPOSITE_METRICS = {
     "kge",
     "nse",
@@ -97,6 +101,14 @@ def load_calibration_settings(
         )
     else:
         objective = objective_spec.strip()
+        if objective.startswith(OLD_PLUGIN_PREFIX):
+            renamed = PLUGIN_PREFIX + objective[len(OLD_PLUGIN_PREFIX):]
+            print(
+                f"NOTE: calibration.objective.function: '{objective}' is now "
+                f"'{renamed}'. Update your configuration; the old name will stop "
+                "working in the next release."
+            )
+            objective = renamed
         objective_key = objective.lower()
         if objective_key in OBJECTIVE_ALIASES:
             objective = OBJECTIVE_ALIASES[objective_key]

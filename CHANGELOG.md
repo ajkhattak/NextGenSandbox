@@ -44,6 +44,18 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   imports keep working for this release with a warning when the repository
   folder is on the import path. R paths such as
   `src/R/install_load_libs.R` become `src/sandbox_subset/install_load_libs.R`.
+- **ngen-cal plugins moved: `ngen_cal_plugins` is now `sandbox_plugins`.** The
+  plugins moved from `plugins/ngen_cal_plugins/` to `src/sandbox_plugins/` and
+  are now part of the `ngen-sandbox` package; their tests moved to
+  `test/plugins/`. After pulling, run `./bootstrap.sh --sandbox` once so the
+  environment drops the separate `ngen-cal-plugins` package. Calibration,
+  restart, and validation write a fresh ngen-cal configuration that names
+  `sandbox_plugins`, so earlier output folders keep working. If you run
+  ngen-cal by hand on a configuration written by an earlier version, replace
+  `ngen_cal_plugins` with `sandbox_plugins` in it. An objective named by import
+  path in your calibration settings (`ngen_cal_plugins.objectives.<name>`) is
+  translated, with a note, for this release; replace it with
+  `sandbox_plugins.objectives.<name>`.
 - **USGS data now come from the USGS Water Data API.** USGS decommissions the
   legacy NWIS WaterServices on February 22, 2027, with outages on January 27
   and February 15-17. The new API limits requests per hour, so each user needs
@@ -72,7 +84,7 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   `src/sandbox_workflow/config_schema.py`, for key completion and checking in
   editors such as VS Code with the YAML extension.
 
-- `ngen_cal_plugins.usgs_observations_plugin.UsgsWaterDataObservations`, which
+- `sandbox_plugins.usgs_observations_plugin.UsgsWaterDataObservations`, which
   supplies USGS streamflow from the Water Data API when no local observations
   are configured, in place of ngen-cal's built-in WaterServices provider. It
   returns the same series as that provider.

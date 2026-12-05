@@ -105,3 +105,5 @@ test/*
 !test/**/*.yaml
 !test/**/*.gpkg
 !test/*.sh
+# The ngen-cal plugin tests
+!test/plugins/

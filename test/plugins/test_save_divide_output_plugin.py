@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import tempfile
 import unittest
 
-from ngen_cal_plugins.save_divide_output_plugin import SaveData
+from sandbox_plugins.save_divide_output_plugin import SaveData
 
 
 class TestSaveDivideOutput(unittest.TestCase):

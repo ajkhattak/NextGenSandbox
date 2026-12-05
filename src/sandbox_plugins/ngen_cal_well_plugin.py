@@ -257,6 +257,6 @@ class WellPlugin:
 
 def kling_gupta_well(df_observed, df_simulated):
     """Compatibility wrapper for the multi-variable KGE objective."""
-    from ngen_cal_plugins.objectives import kge_multi_variable
+    from sandbox_plugins.objectives import kge_multi_variable
 
     return kge_multi_variable(df_observed, df_simulated)

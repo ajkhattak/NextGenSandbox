@@ -816,7 +816,7 @@ run_check() {
     check_python_import "$sandbox_env/bin/python" "sandbox_workflow" "sandbox_workflow import (Sandbox package)"
     check_python_import "$sandbox_env/bin/python" "ngen.cal" "ngen.cal import"
     check_python_import "$sandbox_env/bin/python" "ngen.config" "ngen.config import"
-    check_python_import "$sandbox_env/bin/python" "ngen_cal_plugins" "ngen_cal_plugins import"
+    check_python_import "$sandbox_env/bin/python" "sandbox_plugins" "sandbox_plugins import (ngen-cal plugins)"
     check_python_import "$sandbox_env/bin/python" "nwm_routing" "nwm_routing import (t-route)" "./bootstrap.sh --troute"
     check_python_import "$sandbox_env/bin/python" "pytest" "pytest import"
     check_aiohttp_version "$sandbox_env/bin/python"

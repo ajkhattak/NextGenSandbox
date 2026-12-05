@@ -39,6 +39,7 @@ Source code lives under `src/`, in one folder per part of the workflow:
 | Folder | Language | What it does |
 |---|---|---|
 | `src/sandbox_workflow/` | Python | The `sandbox` and `sandbox-launcher` commands: forcing, model and realization configs (`models/`), runs, calibration, evaluation, and the launcher (`launcher/`). Installed as the Python package `sandbox_workflow` (distribution name `ngen-sandbox`). |
+| `src/sandbox_plugins/` | Python | ngen-cal plugins and objective functions that calibration and validation load: observation readers, objectives and metrics, and output savers. Installed as the Python package `sandbox_plugins`, part of `ngen-sandbox`; tests in `test/plugins/`. |
 | `src/sandbox_subset/` | R | The subset step (`./bootstrap.sh --subset` builds its environment; `sandbox --subset` runs it): hydrofabric subsetting and divide attributes such as TWI, GIUH, slope, and aspect. Entry point: `main.R`. |
 
 Import Sandbox code by package name, for example

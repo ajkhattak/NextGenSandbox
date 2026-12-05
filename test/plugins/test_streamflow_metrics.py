@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from ngen_cal_plugins.streamflow_metrics import (
+from sandbox_plugins.streamflow_metrics import (
     PEAK_METRIC_NAMES,
     StreamflowMetricSettings,
     compute_streamflow_diagnostics,

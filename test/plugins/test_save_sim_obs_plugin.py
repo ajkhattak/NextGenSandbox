@@ -5,7 +5,7 @@ import unittest
 
 import pandas as pd
 
-from ngen_cal_plugins.save_sim_obs_plugin import SaveData
+from sandbox_plugins.save_sim_obs_plugin import SaveData
 
 
 class TestSaveData(unittest.TestCase):

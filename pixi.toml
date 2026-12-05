@@ -39,7 +39,6 @@ pycares = "==4.11.0"
 ngen-sandbox = { path = ".", editable = true, extras = ["test"] }
 ngen-cal = { path = "extern/ngen-cal/python/ngen_cal", extras = ["netcdf", "pso"] }
 ngen-config = { path = "extern/ngen-cal/python/ngen_conf" }
-ngen-cal-plugins = { path = "plugins/ngen_cal_plugins", editable = true }
 lstm = { path = "extern/lstm", editable = true }
 dhbv2 = { path = "extern/dhbv2", editable = true }
 aiohttp = "<3.14"

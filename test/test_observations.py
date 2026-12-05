@@ -452,7 +452,7 @@ class TestObservationLoader(unittest.TestCase):
         )
         model_config = {
             "eval_params": {
-                "objective": "ngen_cal_plugins.objectives.multi_variable"
+                "objective": "sandbox_plugins.objectives.multi_variable"
             },
             "plugins": ["existing.Plugin"],
         }

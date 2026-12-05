@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from ngen.cal import hookimpl
 
-from ngen_cal_plugins.objectives import (
+from sandbox_plugins.objectives import (
     configure_composite_objective,
     configure_objective_evaluation,
 )

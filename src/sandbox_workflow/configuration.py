@@ -74,19 +74,19 @@ class CompositeConfigurationGenerator(ConfigurationGenerator):
 
 class ConfigurationCalib:
     OBSERVATION_PLUGIN = (
-        "ngen_cal_plugins.read_obs_plugin.ReadObservedData"
+        "sandbox_plugins.read_obs_plugin.ReadObservedData"
     )
     # Without local observation files, streamflow is downloaded from the USGS
     # Water Data API. ngen-cal's built-in provider uses the legacy NWIS
     # WaterServices, which USGS decommissions on February 22, 2027.
     USGS_OBSERVATION_PLUGIN = (
-        "ngen_cal_plugins.usgs_observations_plugin.UsgsWaterDataObservations"
+        "sandbox_plugins.usgs_observations_plugin.UsgsWaterDataObservations"
     )
     DEFAULT_PLUGINS = [
-        "ngen_cal_plugins.objective_plugin.ConfigureObjective",
-        "ngen_cal_plugins.save_divide_output_plugin.SaveData",
-        "ngen_cal_plugins.save_sim_obs_plugin.SaveData",
-        "ngen_cal_plugins.metrics.ComputeMetrics",
+        "sandbox_plugins.objective_plugin.ConfigureObjective",
+        "sandbox_plugins.save_divide_output_plugin.SaveData",
+        "sandbox_plugins.save_sim_obs_plugin.SaveData",
+        "sandbox_plugins.metrics.ComputeMetrics",
     ]
 
     def __init__(self,

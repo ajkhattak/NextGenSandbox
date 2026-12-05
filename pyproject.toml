@@ -30,7 +30,11 @@ dependencies = [
     "Cython>3,!=3.0.4",
     "pycares==4.11.0",
     "pydantic>=1.10,<3",
-    "dataretrieval>=1.5"
+    "dataretrieval>=1.5",
+    # Imported by the ngen-cal plugins in src/sandbox_plugins. Their other
+    # dependencies, ngen.cal and hypy, come from the ngen-cal submodule.
+    "hydrotools.metrics",
+    "scipy"
 ]
 
 [project.optional-dependencies]
@@ -51,11 +55,12 @@ sandbox = "sandbox_workflow.cli:main"
 sandbox-launcher = "sandbox_workflow.launcher.cli:main"
 
 
-# The Python package lives in src/sandbox_workflow; the R subsetting scripts in
+# The Python packages live in src/sandbox_workflow (the workflow) and
+# src/sandbox_plugins (the ngen-cal plugins); the R subsetting scripts in
 # src/sandbox_subset are not installed as Python code.
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["sandbox_workflow", "sandbox_workflow.*"]
+include = ["sandbox_workflow", "sandbox_workflow.*", "sandbox_plugins"]
 
 [tool.setuptools.package-data]
 "sandbox_workflow.launcher" = ["*.sh"]

@@ -5,8 +5,8 @@ import unittest
 import pandas as pd
 from ngen.cal._plugin_system import setup_plugin_manager
 
-import ngen_cal_plugins.read_obs_nonhourly_plugin as plugin_module
-from ngen_cal_plugins.read_obs_nonhourly_plugin import ReadObservedData
+import sandbox_plugins.read_obs_nonhourly_plugin as plugin_module
+from sandbox_plugins.read_obs_nonhourly_plugin import ReadObservedData
 
 
 class TestReadObservedDataNonHourly(unittest.TestCase):

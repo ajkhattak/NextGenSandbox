@@ -1,7 +1,7 @@
 """USGS continuous (instantaneous) values from the USGS Water Data API.
 
 Shared by ``utils/python/download_usgs_streamflow.py`` and the
-``ngen_cal_plugins.usgs_observations_plugin`` ngen-cal plugin. It replaces the legacy NWIS
+``sandbox_plugins.usgs_observations_plugin`` ngen-cal plugin. It replaces the legacy NWIS
 WaterServices instantaneous-values service, which USGS decommissions on
 February 22, 2027.
 """

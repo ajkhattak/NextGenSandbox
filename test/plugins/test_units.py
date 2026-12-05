@@ -1,6 +1,6 @@
 import unittest
 
-from ngen_cal_plugins.units import unit_conversion_factor
+from sandbox_plugins.units import unit_conversion_factor
 
 
 class TestUnitConversionFactor(unittest.TestCase):

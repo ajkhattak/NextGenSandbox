@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from ngen_cal_plugins.read_obs_plugin import ReadObservedData
+from sandbox_plugins.read_obs_plugin import ReadObservedData
 
 
 class TestReadObservedData(unittest.TestCase):
@@ -397,7 +397,7 @@ class TestReadObservedData(unittest.TestCase):
             )
 
             with patch(
-                "ngen_cal_plugins.read_obs_plugin.Path.cwd",
+                "sandbox_plugins.read_obs_plugin.Path.cwd",
                 return_value=root,
             ):
                 wrapper = plugin.ngen_cal_model_output(SimpleNamespace())
@@ -444,7 +444,7 @@ class TestReadObservedData(unittest.TestCase):
             }
 
             with patch(
-                "ngen_cal_plugins.read_obs_plugin.Path.cwd",
+                "sandbox_plugins.read_obs_plugin.Path.cwd",
                 return_value=root,
             ):
                 simulated = plugin._load_simulated_variable(
@@ -483,7 +483,7 @@ class TestReadObservedData(unittest.TestCase):
             }
 
             with patch(
-                "ngen_cal_plugins.read_obs_plugin.Path.cwd",
+                "sandbox_plugins.read_obs_plugin.Path.cwd",
                 return_value=root,
             ):
                 wrapper = plugin.ngen_cal_model_output(SimpleNamespace())

@@ -218,7 +218,6 @@ environments:
       - pypi: ./extern/ngen-cal/python/ngen_cal
       - pypi: ./extern/ngen-cal/python/ngen_conf
       - pypi: ./extern/ngen-cal/python/ngen_init_config
-      - pypi: ./plugins/ngen_cal_plugins
       - pypi: git+https://github.com/noaa-owp/hypy?subdirectory=python&rev=master#8d77772479aaeeb1b53bf11ebb17723dc1b01c47
       - pypi: https://files.pythonhosted.org/packages/00/b7/e3bf5133d697a08128598c8d0abc5e16377b51465a33756de24fa7dee953/aiosqlite-0.22.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/03/30/8c5625eee13ee894f368025d8d253c93a779eb1d26bade754ed23f9e28a2/netCDF4-1.6.3-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
@@ -441,7 +440,6 @@ environments:
       - pypi: ./extern/ngen-cal/python/ngen_cal
       - pypi: ./extern/ngen-cal/python/ngen_conf
       - pypi: ./extern/ngen-cal/python/ngen_init_config
-      - pypi: ./plugins/ngen_cal_plugins
       - pypi: git+https://github.com/noaa-owp/hypy?subdirectory=python&rev=master#8d77772479aaeeb1b53bf11ebb17723dc1b01c47
       - pypi: https://files.pythonhosted.org/packages/00/b7/e3bf5133d697a08128598c8d0abc5e16377b51465a33756de24fa7dee953/aiosqlite-0.22.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl
@@ -5906,6 +5904,8 @@ packages:
   - pycares==4.11.0
   - pydantic>=1.10,<3
   - dataretrieval>=1.5
+  - hydrotools-metrics
+  - scipy
   - pytest ; extra == 'test'
   - pytest-mock ; extra == 'test'
   requires_python: '>=3.11'
@@ -5992,17 +5992,6 @@ packages:
   - pyyaml ; extra == 'all'
   - tomli ; extra == 'all'
   - tomli-w ; extra == 'all'
-  requires_python: '>=3.8'
-- pypi: ./plugins/ngen_cal_plugins
-  name: ngen-cal-plugins
-  requires_dist:
-  - hydrotools-metrics
-  - hypy
-  - ngen-cal
-  - numpy
-  - pandas
-  - pyarrow
-  - scipy
   requires_python: '>=3.8'
 - pypi: git+https://github.com/noaa-owp/hypy?subdirectory=python&rev=master#8d77772479aaeeb1b53bf11ebb17723dc1b01c47
   name: hypy
