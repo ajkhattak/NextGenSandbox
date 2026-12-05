@@ -20,6 +20,7 @@ import shutil
 from datetime import datetime, timezone
 from sandbox_workflow import configuration
 from sandbox_workflow import helper
+from sandbox_workflow.context import ml_models_in
 from sandbox_workflow.resource_paths import find_gpkg_file, render_gage_path
 
 class Runner:
@@ -83,8 +84,9 @@ class Runner:
 
     def run(self):
 
-        if "LSTM" in self.ctx.formulation:
-            print("Running LSTM in NextGen ...")
+        ml_models = ml_models_in(self.ctx.formulation)
+        if ml_models:
+            print(f"Running {' and '.join(ml_models)} in NextGen ...")
             self.run_ngen_without_calibration()
             return
 

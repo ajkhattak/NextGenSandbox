@@ -569,7 +569,9 @@ moving branch.
 uncommitted changes to tracked files. Commit or save those changes first.
 
 To update a component, change its commit, rebuild it, and rerun the smoke
-test before committing the new pin. To change a Python or R dependency, edit
+test before committing the new pin. The formulation configuration check in
+GitHub Actions reads model parameter tables at the Noah-OWP-Modular and CASAM
+commits pinned there, so a new pin is picked up automatically. To change a Python or R dependency, edit
 `pixi.toml`, run `pixi lock`, rebuild with `./bootstrap.sh --sandbox` (or
 `--subset`), and commit both files. The build stops if `pixi.toml` changed
 without a matching `pixi.lock`.

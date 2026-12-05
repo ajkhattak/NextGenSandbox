@@ -40,6 +40,7 @@ ice_content_threshold : 0.3
 num_timesteps: 1
 verbosity: 0
 
-# this section adds spatial hetereoneity to the parameters
+# this section adds spatial heterogeneity to the parameters.
+# Not ready yet: sandbox --conf stops if this section is set.
 #spatial:
 #  - refkdt

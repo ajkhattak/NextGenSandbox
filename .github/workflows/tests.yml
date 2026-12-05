@@ -57,10 +57,14 @@ jobs:
           python -m pip install "ruff==0.17.6"
           ruff check .
 
+      - name: Download model tables for the formulation config check
+        run: bash test/fetch_model_tables.sh "${{ runner.temp }}/model_tables"
+
       - name: Run Python unit tests
         run: python -m unittest discover -s test -p "test_*.py"
         env:
           MPLCONFIGDIR: ${{ runner.temp }}/matplotlib
+          SANDBOX_TEST_MODEL_TABLES: ${{ runner.temp }}/model_tables
 
       - name: Run ngen-cal plugin tests
         run: python -m pytest plugins/ngen_cal_plugins/tests
@@ -78,4 +82,5 @@ jobs:
           bash -n scripts/bootstrap/build_venv_subset.sh
           bash -n scripts/bootstrap/build_models.sh
           bash -n src/sandbox_workflow/launcher/submit_launcher.sh
+          bash -n test/fetch_model_tables.sh
 

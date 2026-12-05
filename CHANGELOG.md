@@ -63,6 +63,11 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 - `sandbox validate`, which checks a configuration file and lists every
   problem with its line number.
+- `test/test_formulation_configs.py`, which runs `sandbox --conf` and
+  `sandbox --run --dryrun` for every supported formulation on the test basin
+  and checks the files they write, without an ngen build. GitHub Actions runs
+  it on every pull request, with model parameter tables downloaded by
+  `test/fetch_model_tables.sh` at the pinned model commits.
 - `configs/sandbox_config.schema.json`, generated from
   `src/sandbox_workflow/config_schema.py`, for key completion and checking in
   editors such as VS Code with the YAML extension.
@@ -115,6 +120,20 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
+- dHBV formulations now run as control runs, like LSTM: ML models are never
+  calibrated. Earlier versions sent a dHBV formulation with
+  `simulation.tasks: [calibration, validation]` to ngen-cal with no parameters
+  to adjust. Set `simulation.time.control` for these formulations.
+- `sandbox --conf` crashed for the `NOM, CFE, SMP, SFT` and
+  `NOM, CASAM, SMP, SFT` formulations. SMP again uses the conceptual soil
+  storage model with CFE and the layered one with CASAM, and SFT takes its ice
+  fraction scheme from the coupled CFE (Schaake without CFE).
+- The optional CFE spatial parameters (a `spatial:` section such as
+  `[refkdt]`, commented out in the shipped CFE basefiles) now stop
+  `sandbox --conf` with a message that the feature is not ready yet; they need
+  more work and testing. Earlier versions crashed with
+  `'SandboxContext' object has no attribute 'gdf'`. CFE configuration
+  generation without them is not affected.
 - Crashes from missing imports in the non-hourly observations plugin, the
   landcover tiling ensemble path, and `download_nwm_streamflow.py`.
 - `ngen_cal_finish` hooks missing `self` in two plugins; the simulated and

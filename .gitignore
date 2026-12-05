@@ -100,7 +100,8 @@ data/
 # Ignore everything in test/
 test/*
 
-# Except .py, .yaml, .gpkg files
+# Except .py, .yaml, .gpkg files, and shell scripts directly in test/
 !test/**/*.py
 !test/**/*.yaml
 !test/**/*.gpkg
+!test/*.sh

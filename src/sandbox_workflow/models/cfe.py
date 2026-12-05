@@ -8,6 +8,24 @@ import numpy as np
 from sandbox_workflow.models_registry import register_model
 from sandbox_workflow.configuration import ConfigurationGenerator
 
+
+def stop_if_spatial_parameters(template, basefile_path):
+    """Stop config generation when a CFE basefile asks for spatial parameters.
+
+    Spatial parameters (a ``spatial:`` section, for example ``[refkdt]``) are
+    not ready yet: they need more work and testing before they can be used.
+    """
+    spatial = template.get("spatial")
+    if spatial:
+        names = ", ".join(str(name) for name in spatial) if isinstance(spatial, list) else str(spatial)
+        sys.exit(
+            "ERROR: CFE spatial parameters are not ready yet; they need more testing "
+            "before they can be used.\n"
+            f"  {basefile_path} has a 'spatial:' section ({names}).\n"
+            "  Comment out or remove that section, then run sandbox --conf again."
+        )
+
+
 @register_model("CFE")
 class CFEConfigurationGenerator(ConfigurationGenerator):
     def __init__(self, ctx, static_data, output_dir):
@@ -32,6 +50,8 @@ class CFEConfigurationGenerator(ConfigurationGenerator):
 
             with open(basefile_path, "r") as f:
                 self.cfe_template = yaml.safe_load(f) or {}
+
+            stop_if_spatial_parameters(self.cfe_template, basefile_path)
 
             self.write_cfe_input_files(config_dir, basefile_path, member_id=member_id, tag=tag)
 
@@ -177,7 +197,7 @@ class CFEConfigurationGenerator(ConfigurationGenerator):
 
     def _apply_spatial_parameter(self, param, cat_name, member_id):
 
-        gdf = self.ctx.gdf
+        gdf = self.static_data.gdf
         
         if param == "refkdt":
 

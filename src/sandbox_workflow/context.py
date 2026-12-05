@@ -49,6 +49,18 @@ from sandbox_workflow.time_windows import (
     normalize_simulation_tasks,
 )
 
+
+# Machine-learning models: they have no calibration parameters, so formulations
+# that include them always run as control runs.
+ML_MODELS = ("LSTM", "DHBV")
+
+
+def ml_models_in(formulation: str) -> list:
+    """Return the ML models in a formulation such as "LSTM,T-ROUTE"."""
+    models = formulation.upper().replace(" ", "").split(",")
+    return [model for model in ML_MODELS if model in models]
+
+
 @dataclass
 class SandboxContext:
 
@@ -366,8 +378,12 @@ class SandboxContext:
         self.simulation_tasks = normalize_simulation_tasks(dsim)
         self.task_type = self.simulation_tasks[0]
 
-        if "LSTM" in self.formulation:
-            print("INFO: LSTM formulation -- setting simulation.tasks to control")
+        ml_models = ml_models_in(self.formulation)
+        if ml_models and self.simulation_tasks != ("control",):
+            print(
+                f"INFO: {' and '.join(ml_models)} formulation -- ML models are not "
+                "calibrated; setting simulation.tasks to control"
+            )
             self.simulation_tasks = ("control",)
             self.task_type = "control"
 
@@ -713,8 +729,6 @@ class SandboxContext:
         ]
 
     def prepare_model_instances(self):
-
-        ML_MODELS = ["LSTM", "DHBV"]
 
         if not hasattr(self, "model_registry"):
             return
