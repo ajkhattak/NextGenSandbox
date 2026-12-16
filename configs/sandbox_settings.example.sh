@@ -58,9 +58,9 @@
 # explicitly with auto (the default), pixi, or conda:
 # export SANDBOX_ENV_TOOL=conda
 #
-# Needed only if pixi was installed outside ~/.pixi. Use the same location
-# given to the pixi installer.
-# export PIXI_HOME="/path/to/pixi"
+# If you installed pixi outside ~/.pixi (for example, on scratch storage), set
+# the same path you gave the installer:
+# export PIXI_HOME="/scratch/$USER/pixi"
 
 # --- USGS Water Data API --------------------------------------------------------
 # Streamflow downloads and calibration without local observations use the USGS

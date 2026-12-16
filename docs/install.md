@@ -33,19 +33,51 @@ first time. A local installation can keep the defaults; on HPC, see
 Run these commands from Bash or zsh. HPC users should first identify a matched
 compiler, MPI, NetCDF, and CMake module stack for their site.
 
-### 1. Clone and load the environment profile
+### 1. Clone, install pixi, and load the environment profile
 
 ```bash
 git clone --recurse-submodules https://github.com/ajkhattak/NextGenSandbox.git
 cd NextGenSandbox
+```
+
+Install pixi once per machine, if you don't have it yet. It is recommended
+because it builds faster, with tested package versions. Use either command;
+neither needs administrator rights:
+
+```bash
+curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash
+```
+
+```bash
+wget -qO- https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash
+```
+
+This installs pixi in `~/.pixi`. On HPC systems with a small home quota,
+install it on project or scratch storage instead by adding `PIXI_HOME`, for
+example:
+
+```bash
+curl -fsSL https://pixi.sh/install.sh | PIXI_HOME=/scratch/$USER/pixi PIXI_NO_PATH_UPDATE=1 bash
+```
+
+See [Install pixi](#install-pixi) for details.
+
+Then load the environment profile:
+
+```bash
 source ./sandbox_activate.sh
 ```
 
 The first `source` creates `sandbox_settings.sh` in the repository folder. Its
 defaults are suitable for a local installation. On HPC systems, open
-`sandbox_settings.sh`, uncomment and adjust the module commands, set
-`SANDBOX_BUILD_DIR` to project or scratch storage, and source
-`sandbox_activate.sh` again. See [Step 2](#step-2-review-your-site-settings) for details.
+`sandbox_settings.sh` and:
+
+- uncomment and adjust the module commands;
+- set `SANDBOX_BUILD_DIR` to project or scratch storage;
+- if you installed pixi outside `~/.pixi`, set `PIXI_HOME` to that location.
+
+Then source `sandbox_activate.sh` again. See
+[Step 2](#step-2-review-your-site-settings) for details.
 
 Inspect the initial configuration:
 
@@ -59,23 +91,7 @@ are expected because they have not been built yet.
 
 ### 2. Build and activate the Python environment
 
-Install pixi once per machine if it is not already available. Use either
-command; neither needs administrator rights:
-
-```bash
-curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash
-```
-
-```bash
-wget -qO- https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash
-```
-
-This installs a single `pixi` program in `~/.pixi/bin`. `PIXI_NO_PATH_UPDATE=1`
-stops the installer from editing your shell startup files; NextGenSandbox finds
-pixi there without it. To install elsewhere, or for other details, see
-[Install pixi](#install-pixi).
-
-Then build the environments and load them:
+Build the environments and load them:
 
 ```bash
 ./bootstrap.sh --sandbox
@@ -187,6 +203,7 @@ to:
   project or scratch filesystem with enough quota rather than a small home
   directory;
 - set `SANDBOX_BUILD_JOBS` to the desired build parallelism, normally `2`;
+- set `PIXI_HOME` if pixi is installed outside `~/.pixi`;
 - set `NETCDF_ROOT` or other site-specific library paths when they cannot be
   detected.
 

@@ -199,7 +199,18 @@ EOF
     fi
 else
     echo "Sandbox environment has not been built for this setup."
-    echo "  Run: $SANDBOX_REPO/bootstrap.sh --sandbox"
+    if [ "${SANDBOX_ENV_TOOL:-auto}" != "conda" ] && ! command -v pixi >/dev/null 2>&1; then
+        echo "  1. Install pixi (recommended: faster builds with tested package versions),"
+        echo "     using either command:"
+        echo "       curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
+        echo "       wget -qO- https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
+        echo "     To install outside your home folder, add PIXI_HOME=/path/to/pixi before"
+        echo "     bash in that command, and set the same PIXI_HOME in sandbox_settings.sh."
+        echo "  2. Run: source ./sandbox_activate.sh"
+        echo "  3. Run: ./bootstrap.sh --sandbox"
+    else
+        echo "  Run: $SANDBOX_REPO/bootstrap.sh --sandbox"
+    fi
 fi
 
 # Linux executables built against the Sandbox Python environment need its
