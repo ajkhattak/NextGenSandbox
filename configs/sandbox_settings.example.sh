@@ -1,15 +1,10 @@
-# NextGenSandbox site settings.
+# NextGenSandbox settings for this computer.
 #
-# sandbox_activate.sh copies this file to sandbox_settings.sh in the repository
-# folder the first time it runs, then loads it every time it is sourced. Edit
-# sandbox_settings.sh, not this example. It is yours: git ignores it, and
-# repository updates never change it.
+# To change a setting, uncomment its line and edit it, then run
+#   source ./sandbox_activate.sh
 #
-# Everything here is optional. On a laptop or workstation where compilers, MPI,
-# NetCDF, and CMake are already on PATH (for example, from Homebrew), leave it
-# all commented out. On HPC systems, load your modules here.
-#
-# SANDBOX_REPO (the repository folder) is already set when this file runs.
+# On a laptop or workstation, you usually don't need to change anything.
+# On HPC, load your modules and set SANDBOX_BUILD_DIR.
 
 # --- Modules (HPC) -----------------------------------------------------------
 # GCC with a GCC-built OpenMPI is the recommended HPC starting point. Load
