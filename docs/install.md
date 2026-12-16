@@ -48,10 +48,13 @@ source ./sandbox_activate.sh
 
 The first `source` creates `sandbox_settings.sh` in the repository folder. Its
 defaults are suitable for a local installation. On HPC systems, open
-`sandbox_settings.sh` and:
+`sandbox_settings.sh` and set the items in its "HPC: set these" section:
 
 - uncomment and adjust the module commands;
-- set `SANDBOX_BUILD_DIR` to project or scratch storage.
+- load a Boost module, or set `BOOST_ROOT` (ngen needs Boost 1.86 or newer);
+- set `SANDBOX_BUILD_DIR` and `SANDBOX_DATA_DIR` to project or scratch storage.
+
+Everything in its "Optional" section can stay commented out.
 
 Then source `sandbox_activate.sh` again. See
 [Step 2](#step-2-review-your-site-settings) for details.
@@ -178,18 +181,24 @@ the repository and is replaced by updates, while your settings file is ignored
 by Git and never changed. It loads your settings first, so the rest of
 the setup sees your modules and compilers.
 
-Local users can keep the defaults. HPC users should edit `sandbox_settings.sh`
-to:
+Local users can keep the defaults. The file has two parts. HPC users set the
+items in **HPC: set these**:
 
-- load a consistent compiler, MPI, NetCDF, and CMake module stack (a conda
-  module is needed only when building with conda instead of pixi);
+- load a consistent compiler, MPI, NetCDF, and CMake module stack;
+- load a Boost module, or set `BOOST_ROOT` (ngen needs Boost 1.86 or newer;
+  see below);
 - set compiler-specific build storage through `SANDBOX_BUILD_DIR`, on a
   project or scratch filesystem with enough quota rather than a small home
   directory;
-- set `SANDBOX_BUILD_JOBS` to the desired build parallelism, normally `2`;
-- set `PIXI_HOME` only to use a pixi you installed yourself outside `~/.pixi`;
-- set `NETCDF_ROOT` or other site-specific library paths when they cannot be
-  detected.
+- set `SANDBOX_DATA_DIR`, where downloaded data such as the hydrofabric is
+  kept, on the same kind of storage.
+
+Everything under **Optional** can stay commented out unless you need it:
+`NETCDF_ROOT` (found automatically from `nf-config` once the NetCDF module is
+loaded; set it only if `./bootstrap.sh --check` reports it is not set),
+`SANDBOX_BUILD_JOBS` (default `2`), the USGS API key, `SANDBOX_ENV_TOOL=conda`
+with a conda module, `PIXI_HOME` for a pixi you installed yourself, and
+compilers other than the MPI wrappers.
 
 #### Choose one HPC toolchain
 
