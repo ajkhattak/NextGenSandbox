@@ -13,42 +13,20 @@ configuration.
 
 ## Before You Begin
 
-The complete NextGenSandbox build is intended for Linux, HPC systems, and
-macOS. It uses a Unix-like shell and requires:
+You need Linux, an HPC system, or macOS, with:
 
-- Git
-- Bash
-- `curl` or `wget`, to install [pixi](https://pixi.sh). pixi installs the
-  locked Python and R environments without administrator rights, so the
-  system does not need Python or conda.
-- internet access while downloading packages and source repositories
-- a C, C++, and Fortran build toolchain
-- CMake, MPI, and NetCDF development libraries for building ngen and its models
+- Git, Bash, and `curl` or `wget`
+- internet access while installing
+- C, C++, and Fortran compilers, CMake, MPI, and NetCDF (on HPC, loaded as
+  modules)
 
-Every installation uses two files in the repository folder:
+You don't need Python or conda: [pixi](https://pixi.sh) installs the locked
+environments without administrator rights.
 
-- `sandbox_activate.sh` sets up the shell: compilers, environments, and paths.
-  It is part of the repository, updated by `git pull`, and never edited.
-- `sandbox_settings.sh` holds your site settings, such as HPC module loads,
-  compilers, and the build directory. `sandbox_activate.sh` creates it from
-  [`configs/sandbox_settings.example.sh`](https://github.com/ajkhattak/NextGenSandbox/blob/main/configs/sandbox_settings.example.sh)
-  the first time it runs. Git ignores it, so it is yours to edit.
-
-The defaults support a normal local installation, where `sandbox_settings.sh`
-can stay as created. `sandbox_activate.sh` configures only the current shell, never edits
-shell startup files, and is also used by Sandbox Launcher jobs.
-
-Build environments, compiled software, and package caches are stored under
-`$SANDBOX_BUILD_DIR`. On an HPC system, choose a project or scratch filesystem
-with sufficient quota instead of a small home directory. Compiled components
-use `SANDBOX_BUILD_JOBS=2` by default; increase it only when the build node has
-enough memory for additional concurrent compiler processes.
-
-For routine HPC installations, the recommended build stack is GCC with an
-OpenMPI module built using that GCC version. Load NetCDF and other compiled
-libraries from the same compiler family. Intel builds are supported as a
-separate, optional settings file and should use MPI and libraries built with
-the Intel compiler.
+Your site settings, such as HPC modules, compilers, and the build folder, go in
+`sandbox_settings.sh`. Running `source ./sandbox_activate.sh` creates it the
+first time. A local installation can keep the defaults; on HPC, see
+[Step 2](#step-2-review-your-site-settings).
 
 ## Quick Path
 
@@ -205,7 +183,9 @@ to:
 
 - load a consistent compiler, MPI, NetCDF, and CMake module stack (a conda
   module is needed only when building with conda instead of pixi);
-- set compiler-specific build storage through `SANDBOX_BUILD_DIR`;
+- set compiler-specific build storage through `SANDBOX_BUILD_DIR`, on a
+  project or scratch filesystem with enough quota rather than a small home
+  directory;
 - set `SANDBOX_BUILD_JOBS` to the desired build parallelism, normally `2`;
 - set `NETCDF_ROOT` or other site-specific library paths when they cannot be
   detected.
