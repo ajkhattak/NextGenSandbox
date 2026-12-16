@@ -168,10 +168,19 @@ EOF
         case "$-" in
             *i*)
                 if [ "$CONDA_CHANGEPS1" != "false" ]; then
-                    case "${PS1:-}" in
-                        "(sandbox) "*) ;;
-                        *) PS1="(sandbox) ${PS1:-}" ;;
-                    esac
+                    # Show "(sandbox) " once, however often this script is
+                    # sourced: drop earlier "(sandbox)" tags and the spaces
+                    # before the rest of the prompt.
+                    SANDBOX_PS1="${PS1:-}"
+                    while :; do
+                        case "$SANDBOX_PS1" in
+                            "(sandbox)"*) SANDBOX_PS1="${SANDBOX_PS1#"(sandbox)"}" ;;
+                            [[:space:]]*) SANDBOX_PS1="${SANDBOX_PS1#?}" ;;
+                            *) break ;;
+                        esac
+                    done
+                    PS1="(sandbox) $SANDBOX_PS1"
+                    unset SANDBOX_PS1
                 fi
                 ;;
         esac
