@@ -6,6 +6,15 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Upgrade notes
 
+- **`sandbox --subset` downloads the hydrofabric when `gpkg_path` is not
+  set.** `subsetting.hydrofabric.gpkg_path` is now optional. Without it,
+  `--subset` uses the NextGenSandbox CONUS hydrofabric
+  (https://zenodo.org/records/25265509), downloading it once (2.4 GB) into
+  `$SANDBOX_DATA_DIR/hydrofabric` before any parallel runs start.
+  `sandbox download hydrofabric` downloads it ahead of time. A configured
+  `gpkg_path` is used as before, and a missing one now stops `--subset` at
+  once. The smoke test no longer needs `--gpkg`. On HPC systems, set
+  `SANDBOX_DATA_DIR` to project or scratch storage in `sandbox_settings.sh`.
 - **pixi is installed automatically.** When `./bootstrap.sh --sandbox` or
   `--subset` finds no pixi, it downloads pixi 0.87.0 into
   `$SANDBOX_BUILD_DIR/pixi`, checks its published checksum, and uses it;

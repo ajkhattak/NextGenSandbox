@@ -1,4 +1,5 @@
 import io
+import os
 import sys
 import tempfile
 import unittest
@@ -53,16 +54,25 @@ class TestSandboxCommandLine(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             config = Path(tmp) / "config.yaml"
             config.write_text("general: {}\n")
+            seen = {}
             with (
                 patch.object(sys, "argv", ["sandbox", "--subset", "-i", str(config), "--jobs", "3", "--resume"]),
                 patch.object(sandbox, "check_config_before_run") as checked,
                 patch.object(sandbox.network_check, "check_data_sources", return_value=None),
-                patch.object(sandbox.batch, "run_batch", return_value=0) as run_batch,
+                patch.object(sandbox.datasets, "resolve_hydrofabric", return_value=Path("/data/hf.gpkg")) as resolved,
+                patch.dict(os.environ),
+                patch.object(
+                    sandbox.batch, "run_batch",
+                    side_effect=lambda *a, **k: seen.update(gpkg=os.environ.get("SANDBOX_HYDROFABRIC_GPKG")) or 0,
+                ) as run_batch,
                 self.assertRaises(SystemExit) as raised,
             ):
                 sandbox.main()
         self.assertEqual(raised.exception.code, 0)
         checked.assert_called_once()
+        # The hydrofabric is ready (downloaded if needed) before the parallel runs start.
+        resolved.assert_called_once()
+        self.assertEqual(seen["gpkg"], "/data/hf.gpkg")
         run_batch.assert_called_once_with(
             "subset", config.resolve(), 3, log_dir=None, resume=True, allow_oversubscribe=False
         )

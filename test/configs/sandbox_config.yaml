@@ -15,7 +15,6 @@ general:
 subsetting:
   hydrofabric:
     version: "2.2"
-    gpkg_path: "<path_to>/conus_nextgen.gpkg"
     compute_divide_attributes: false
   vegetation:
     enabled: false

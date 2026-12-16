@@ -14,7 +14,7 @@ from pathlib import Path
 import platform
 
 
-from . import batch, forcing, driver, helper, network_check, runner
+from . import batch, datasets, forcing, driver, helper, network_check, runner
 from .calibration_config import absolutize_optimizer_settings_file
 from .config_schema import check_config, load_and_validate
 from .context import SandboxContext
@@ -375,10 +375,11 @@ def write_gage_override_config(
     return temp_path, temp_path
 
 
-SUBCOMMANDS = ("validate",)
 OTHER_COMMANDS_HELP = """other commands:
   sandbox validate [-i FILE]   check a configuration file and list every problem
-Run "sandbox validate -h" for its options."""
+  sandbox download NAME        download data into $SANDBOX_DATA_DIR ahead of time
+                               (NAME: hydrofabric)
+Run "sandbox validate -h" or "sandbox download -h" for their options."""
 
 
 def default_config_path() -> Path:
@@ -414,6 +415,40 @@ def run_validate(argv) -> int:
     return 0 if report.ok else 1
 
 
+def run_download(argv) -> int:
+    parser = argparse.ArgumentParser(
+        prog="sandbox download",
+        description=(
+            "Download data that Sandbox uses into $SANDBOX_DATA_DIR ahead of time, "
+            "for example on a login node with internet access. Steps that need the "
+            "data also download it themselves the first time."
+        ),
+    )
+    parser.add_argument(
+        "name",
+        choices=sorted(datasets.DATASETS),
+        help="hydrofabric: " + datasets.HYDROFABRIC.description,
+    )
+    args = parser.parse_args(argv)
+    dataset = datasets.DATASETS[args.name]
+    if dataset.path().is_file():
+        print(f"Already downloaded: {dataset.path()}")
+        return 0
+    problem = network_check.unreachable_reason(dataset.url)
+    if problem:
+        print(f"ERROR: Cannot reach {dataset.url}: {problem}", file=sys.stderr)
+        return 1
+    try:
+        datasets.ensure(dataset)
+    except datasets.DownloadError as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+SUBCOMMANDS = {"validate": run_validate, "download": run_download}
+
+
 def check_config_before_run(path) -> None:
     """Stop before any workflow step when the configuration has structural errors."""
     _, report = load_and_validate(path)
@@ -432,7 +467,7 @@ def check_config_before_run(path) -> None:
 def main():
 
     if len(sys.argv) > 1 and sys.argv[1] in SUBCOMMANDS:
-        sys.exit(run_validate(sys.argv[2:]))
+        sys.exit(SUBCOMMANDS[sys.argv[1]](sys.argv[2:]))
 
     parser = argparse.ArgumentParser(
         description="NextGenSandbox workflow",
@@ -536,6 +571,18 @@ def main():
             if problem:
                 print(problem, file=sys.stderr)
                 sys.exit(1)
+
+    # The hydrofabric that --subset cuts each gage from: subsetting.hydrofabric.gpkg_path,
+    # or the NextGenSandbox hydrofabric, downloaded once to $SANDBOX_DATA_DIR/hydrofabric
+    # (before any parallel runs start). The R subsetting reads it from the environment.
+    if args.subset:
+        with open(sandbox_config) as file:
+            config_data = yaml.safe_load(file) or {}
+        try:
+            os.environ["SANDBOX_HYDROFABRIC_GPKG"] = str(datasets.resolve_hydrofabric(config_data))
+        except datasets.DownloadError as error:
+            print(f"ERROR: {error}", file=sys.stderr)
+            sys.exit(1)
 
     if args.jobs is not None:
         sys.exit(

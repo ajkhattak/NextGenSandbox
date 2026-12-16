@@ -77,12 +77,30 @@ Each selected gage needs a geopackage before configuration generation.
 If gage-specific geopackages do not exist, subset them from a CONUS
 hydrofabric. NextGenSandbox supports Hydrofabric 2.2 from either source:
 
-- **NextGenSandbox hydrofabric (recommended).** Download it from
-  [Zenodo](https://zenodo.org/records/25265509); the download commands are in
-  [Run the smoke test](./install.md#5-run-the-smoke-test). It is Lynker
-  Spatial's Hydrofabric 2.2 with the model attributes already added, so
-  subsetting only cuts out each gage. Keep
-  `subsetting.hydrofabric.compute_divide_attributes: false` (the default).
+- **NextGenSandbox hydrofabric (recommended).** Leave
+  `subsetting.hydrofabric.gpkg_path` out. The first `sandbox --subset`
+  downloads the hydrofabric from [Zenodo](https://zenodo.org/records/25265509)
+  (2.4 GB) into `$SANDBOX_DATA_DIR/hydrofabric` and later runs reuse it. It is
+  Lynker Spatial's Hydrofabric 2.2 with the model attributes already added, so
+  subsetting only cuts out each gage; keep
+  `subsetting.hydrofabric.compute_divide_attributes: false` (the default). To
+  download it ahead of time, for example on a login node, run
+  `sandbox download hydrofabric`. To download it yourself, use either command,
+  then unzip it into `$SANDBOX_DATA_DIR/hydrofabric`, where Sandbox looks for
+  it, or anywhere else and set `gpkg_path` to the unzipped file:
+
+    ```bash
+    curl -L -o conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip "https://zenodo.org/records/25265509/files/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip?download=1"
+    ```
+
+    ```bash
+    wget -O conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip "https://zenodo.org/records/25265509/files/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip?download=1"
+    ```
+
+    ```bash
+    unzip -j conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg -d "$SANDBOX_DATA_DIR/hydrofabric"
+    ```
+
 - **Lynker Spatial hydrofabric.** Download `conus_nextgen.gpkg` from
   [Lynker Spatial](https://www.lynker-spatial.com/data?path=hydrofabric%2Fv2.2%2F)
   and set `compute_divide_attributes: true`. Subsetting then computes the
@@ -102,8 +120,7 @@ hydrofabric. NextGenSandbox supports Hydrofabric 2.2 from either source:
         input_file: "/path/to/dem.vrt"   # or omit: Lynker Spatial's dem.vrt
     ```
 
-Set `subsetting.hydrofabric.gpkg_path` to the downloaded file and set
-`general.domain` to the common domain of the selected gages. Providing the
+Set `general.domain` to the common domain of the selected gages. Providing the
 domain is especially important for large batches because it avoids one USGS
 metadata request per gage. Then run:
 

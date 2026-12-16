@@ -22,6 +22,8 @@ from pathlib import Path
 
 import yaml
 
+from . import datasets
+
 SKIP_ENV = "SANDBOX_SKIP_NETWORK_CHECK"
 TIMEOUT_SECONDS = 10
 
@@ -75,6 +77,14 @@ def data_sources(config: dict, step: str, sandbox_dir) -> list[tuple[str, str]]:
         url = remote_url(hydrofabric.get("gpkg_path"))
         if url:
             sources.append((url, "the hydrofabric (subsetting.hydrofabric.gpkg_path)"))
+        if datasets.hydrofabric_needs_download(config):
+            sources.append(
+                (
+                    datasets.HYDROFABRIC.url,
+                    f"the {datasets.HYDROFABRIC.description}, downloaded once to "
+                    f"{datasets.HYDROFABRIC.path().parent}",
+                )
+            )
         if _is_true(hydrofabric.get("compute_divide_attributes")):
             sources.append(
                 (

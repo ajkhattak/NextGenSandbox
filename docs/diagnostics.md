@@ -582,6 +582,29 @@ general:
 Without this field, Sandbox queries USGS metadata to infer the domain for each
 gage. Use separate batches when gages span multiple domains.
 
+## The Hydrofabric Download Fails
+
+Without `subsetting.hydrofabric.gpkg_path`, the first `sandbox --subset`
+downloads the NextGenSandbox hydrofabric (2.4 GB) into
+`$SANDBOX_DATA_DIR/hydrofabric` and unpacks it (5.8 GB). The message says what
+went wrong:
+
+- `Not enough free space in <folder>`: the download and the unpacked file need
+  about 8.2 GB together. Set `SANDBOX_DATA_DIR` in `sandbox_settings.sh` to a
+  folder with more space, such as project or scratch storage on HPC, then
+  source `sandbox_activate.sh` again.
+- `does not match its checksum`: the download was incomplete or changed on the
+  way, often by a proxy. Run the command again; nothing partial is kept.
+- `Could not download the hydrofabric`: this computer cannot reach
+  `zenodo.org`. Download it on a computer or login node that can, with
+  `sandbox download hydrofabric`, then run `--subset` where you need it.
+- `subsetting.hydrofabric.gpkg_path does not exist`: the configured file is
+  missing. Correct the path, or remove `gpkg_path` to use the NextGenSandbox
+  hydrofabric.
+
+To download it yourself instead, see
+[Prepare the hydrofabric](./workflow.md#prepare-the-hydrofabric).
+
 ## This Computer Cannot Reach The Data
 
 Before `sandbox --subset` or `sandbox --forc` starts, Sandbox checks that the
@@ -597,6 +620,7 @@ The sources checked are:
 | Step | Source | When |
 |---|---|---|
 | `--forc` | AORC forcing data (`aorc_source` in `configs/basefiles/config_aorc.yaml`) | unless `forcings.forcing_dir` points to existing NetCDF files |
+| `--subset` | NextGenSandbox hydrofabric on Zenodo | `subsetting.hydrofabric.gpkg_path` is not set and the hydrofabric is not yet in `$SANDBOX_DATA_DIR/hydrofabric` |
 | `--subset` | `lynker-spatial` bucket (DEM, TWI, model attributes) | `subsetting.hydrofabric.compute_divide_attributes: true` |
 | `--subset` | USGS Water Data API (each gage's domain) | `general.domain` is not set |
 | `--subset` | `subsetting.hydrofabric.gpkg_path` or `subsetting.dem.input_file` | when either is an `s3://` or `https://` location |
@@ -633,7 +657,7 @@ from [directory_layout.md](./directory_layout.md).
 Run the smoke test from the active Sandbox environment:
 
 ```bash
-python test/sandbox_test.py --all --gpkg <path/to/conus_nextgen.gpkg>
+python test/sandbox_test.py --all
 ```
 
 Expected final message:
@@ -642,13 +666,16 @@ Expected final message:
 SUCCESS: NextGenSandbox smoke test completed. Installation and the core workflow are ready.
 ```
 
-If this fails, run the individual steps to isolate the problem:
+It uses the NextGenSandbox hydrofabric, downloading it the first time (see
+[The Hydrofabric Download Fails](#the-hydrofabric-download-fails)); add
+`--gpkg <path/to/file.gpkg>` to test with another file. If the test fails, run
+the individual steps to isolate the problem:
 
 ```bash
-python test/sandbox_test.py --subset --gpkg <path/to/conus_nextgen.gpkg>
-python test/sandbox_test.py --forc   --gpkg <path/to/conus_nextgen.gpkg>
-python test/sandbox_test.py --conf   --gpkg <path/to/conus_nextgen.gpkg>
-python test/sandbox_test.py --run    --gpkg <path/to/conus_nextgen.gpkg>
+python test/sandbox_test.py --subset
+python test/sandbox_test.py --forc
+python test/sandbox_test.py --conf
+python test/sandbox_test.py --run
 ```
 
 ## Dry Run

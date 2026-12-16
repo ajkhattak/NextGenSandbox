@@ -28,9 +28,10 @@ general:
 subsetting:
   hydrofabric:
     version: "2.2"
-    # NextGenSandbox CONUS hydrofabric with model attributes:
-    # https://zenodo.org/records/25265509 (see docs/install.md)
-    gpkg_path: "<path/to>/conus_nextgen.gpkg"
+    # Without gpkg_path, --subset uses the NextGenSandbox CONUS hydrofabric
+    # (https://zenodo.org/records/25265509) and downloads it to
+    # $SANDBOX_DATA_DIR/hydrofabric the first time. To use another file:
+    # gpkg_path: "/path/to/hydrofabric.gpkg"
     # Set true to subset from Lynker Spatial's hydrofabric instead: the
     # attributes are then computed from the DEM (needs internet).
     compute_divide_attributes: false

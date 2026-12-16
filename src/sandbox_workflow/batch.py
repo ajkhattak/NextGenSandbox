@@ -143,8 +143,7 @@ def subset_domain_warning(config: dict, step: str, gage_count: int) -> str | Non
         return None
 
     general = config.get("general") or {}
-    hydrofabric = (config.get("subsetting") or {}).get("hydrofabric") or {}
-    if general.get("domain") or not hydrofabric.get("gpkg_path"):
+    if general.get("domain"):
         return None
 
     return (

@@ -56,12 +56,15 @@ class TestDataSources(unittest.TestCase):
     def test_subsetting_with_attributes_reads_lynker_spatial(self):
         config = {
             "general": {"domain": "conus"},
-            "subsetting": {"hydrofabric": {"compute_divide_attributes": True}},
+            "subsetting": {"hydrofabric": {"gpkg_path": "/data/conus.gpkg", "compute_divide_attributes": True}},
         }
         self.assertEqual(urls(config, "subset"), [LYNKER_SPATIAL])
 
     def test_subsetting_without_a_domain_looks_up_each_gage_at_usgs(self):
-        config = {"general": {}, "subsetting": {"hydrofabric": {"compute_divide_attributes": False}}}
+        config = {
+            "general": {},
+            "subsetting": {"hydrofabric": {"gpkg_path": "/data/conus.gpkg", "compute_divide_attributes": False}},
+        }
         self.assertEqual(urls(config, "subset"), [USGS_WATER_DATA])
 
 

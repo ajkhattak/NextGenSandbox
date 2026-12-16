@@ -292,7 +292,7 @@ and vegetation attributes.
 | Field | Meaning |
 |---|---|
 | `hydrofabric.version` | Source hydrofabric version. NextGenSandbox supports `"2.2"` only. |
-| `hydrofabric.gpkg_path` | Source hydrofabric geopackage. Its version must match `hydrofabric.version`. |
+| `hydrofabric.gpkg_path` | Source hydrofabric geopackage. Its version must match `hydrofabric.version`. Leave it out to use the [NextGenSandbox hydrofabric](https://zenodo.org/records/25265509), which `sandbox --subset` downloads to `$SANDBOX_DATA_DIR/hydrofabric` the first time. |
 | `hydrofabric.compute_divide_attributes` | Compute DEM-derived divide attributes during subsetting. Default `false`, for a geopackage that already contains them, such as the [NextGenSandbox hydrofabric](https://zenodo.org/records/25265509). Set `true` to subset from Lynker Spatial's hydrofabric; the attributes are then computed from `dem` (and `vegetation`, if enabled), which needs internet access. |
 | `dem.input_file` | Your own DEM file or VRT, used when `compute_divide_attributes` is `true`. When omitted, Sandbox uses Lynker Spatial's USGS 3DEP DEM, `s3://lynker-spatial/gridded/3DEP/USGS_seamless_DEM_13.vrt`. |
 | `dem.output_dir` | Retained DEM output location. Use `dem` for the project resource layout or an explicit path; use null/empty to remove temporary DEM files. |

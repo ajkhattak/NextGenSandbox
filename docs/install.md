@@ -132,34 +132,18 @@ edits. It does not pull, switch branches, or create a copy under `$NGEN_DIR`.
 
 ### 5. Run the smoke test
 
-Download the NextGenSandbox CONUS hydrofabric (a 2.3 GB zip file) from
-[Zenodo](https://zenodo.org/records/25265509), using either command:
+Run the smoke test:
 
 ```bash
-curl -L -o conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip "https://zenodo.org/records/25265509/files/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip?download=1"
+python test/sandbox_test.py --all
 ```
 
-```bash
-wget -O conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip "https://zenodo.org/records/25265509/files/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip?download=1"
-```
-
-Then unzip it, which gives `conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg` (5.8 GB). Unzipping needs about 8 GB
-of free space; you can delete the zip file afterwards:
-
-```bash
-unzip conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip
-```
-
-It is the Lynker Spatial hydrofabric v2.2 with the model attributes Sandbox
-needs already added, so subsetting does not compute them. The smoke test uses
-this file; for your own projects you can also subset from Lynker Spatial's
-hydrofabric (see [Prepare the hydrofabric](./workflow.md#prepare-the-hydrofabric)).
-
-Then run:
-
-```bash
-python test/sandbox_test.py --all --gpkg <path/to>/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg
-```
+The first run downloads the NextGenSandbox CONUS hydrofabric from
+[Zenodo](https://zenodo.org/records/25265509) (2.4 GB) into
+`$SANDBOX_DATA_DIR/hydrofabric`; later runs reuse it. The download needs about
+8.2 GB of free space while it is unpacked. To download it ahead of time, for
+example on a login node, run `sandbox download hydrofabric`. To test with
+another hydrofabric file, add `--gpkg <path/to/file.gpkg>`.
 
 Expected final message:
 
@@ -621,36 +605,23 @@ or see [diagnostics.md](./diagnostics.md).
 
 The smoke test verifies more than package installation. It exercises
 hydrofabric subsetting, forcing preparation, configuration generation, and a
-short ngen simulation.
-
-Download the NextGenSandbox CONUS hydrofabric (a 2.3 GB zip file) from
-[Zenodo](https://zenodo.org/records/25265509), using either command:
+short ngen simulation. Run it from the active Sandbox environment:
 
 ```bash
-curl -L -o conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip "https://zenodo.org/records/25265509/files/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip?download=1"
+python test/sandbox_test.py --all
 ```
 
-```bash
-wget -O conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip "https://zenodo.org/records/25265509/files/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip?download=1"
-```
-
-Then unzip it, which gives `conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg` (5.8 GB). Unzipping needs about 8 GB
-of free space; you can delete the zip file afterwards:
-
-```bash
-unzip conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip
-```
-
-It is the Lynker Spatial hydrofabric v2.2 with the model attributes Sandbox
-needs already added, so subsetting does not compute them. The smoke test uses
-this file; for your own projects you can also subset from Lynker Spatial's
-hydrofabric (see [Prepare the hydrofabric](./workflow.md#prepare-the-hydrofabric)).
-
-Then run the test from the active Sandbox environment:
-
-```bash
-python test/sandbox_test.py --all --gpkg <path/to>/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg
-```
+The first run downloads the NextGenSandbox CONUS hydrofabric from
+[Zenodo](https://zenodo.org/records/25265509) (2.4 GB) into
+`$SANDBOX_DATA_DIR/hydrofabric`; later runs reuse it. It is the Lynker Spatial
+hydrofabric v2.2 with the model attributes Sandbox needs already added. The
+download needs about 8.2 GB of free space while it is unpacked; on HPC systems,
+set `SANDBOX_DATA_DIR` to project or scratch storage in `sandbox_settings.sh`.
+To download it ahead of time, for example on a login node, run
+`sandbox download hydrofabric`. To test with another hydrofabric file, add
+`--gpkg <path/to/file.gpkg>`. For downloading it yourself or using Lynker
+Spatial's hydrofabric, see
+[Prepare the hydrofabric](./workflow.md#prepare-the-hydrofabric).
 
 Expected final message:
 

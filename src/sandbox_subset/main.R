@@ -85,7 +85,13 @@ load_subset_config <- function(runtime) {
     resource_layout = resource_layout,
     hydrofabric = list(
       version = inputs$subsetting$hydrofabric$version,
-      gpkg_path = inputs$subsetting$hydrofabric$gpkg_path,
+      # sandbox --subset sets SANDBOX_HYDROFABRIC_GPKG: gpkg_path, or the
+      # NextGenSandbox hydrofabric it downloads when gpkg_path is not set.
+      gpkg_path = get_param(
+        inputs,
+        "subsetting$hydrofabric$gpkg_path",
+        Sys.getenv("SANDBOX_HYDROFABRIC_GPKG")
+      ),
       compute_divide_attributes = get_param(
         inputs,
         "subsetting$hydrofabric$compute_divide_attributes",

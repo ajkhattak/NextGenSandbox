@@ -220,7 +220,7 @@
         },
         "gpkg_path": {
           "title": "Gpkg Path",
-          "description": "CONUS (or domain) hydrofabric geopackage.",
+          "description": "Hydrofabric geopackage to subset from. Leave it out to use the NextGenSandbox hydrofabric, which --subset downloads to $SANDBOX_DATA_DIR/hydrofabric.",
           "type": "string"
         },
         "compute_divide_attributes": {
@@ -230,9 +230,6 @@
           "type": "boolean"
         }
       },
-      "required": [
-        "gpkg_path"
-      ],
       "additionalProperties": false
     },
     "Dem": {

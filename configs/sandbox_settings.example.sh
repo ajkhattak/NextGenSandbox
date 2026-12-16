@@ -52,6 +52,11 @@
 #   wget -O "boost_${BOOST_VERSION//./_}.tar.gz" "https://archives.boost.io/release/$BOOST_VERSION/source/boost_${BOOST_VERSION//./_}.tar.gz"
 #   tar -xzf "boost_${BOOST_VERSION//./_}.tar.gz"
 
+# --- Data directory ------------------------------------------------------------
+# Downloaded data, such as the hydrofabric that sandbox --subset fetches, is
+# kept in $SANDBOX_REPO/data. On HPC systems, use project or scratch storage:
+# export SANDBOX_DATA_DIR="/scratch/$USER/sandbox_data"
+
 # --- Environment build tool: pixi or conda ------------------------------------
 # ./bootstrap.sh builds the Python and R environments with pixi (locked
 # versions from pixi.lock). If it finds no pixi, it installs one into

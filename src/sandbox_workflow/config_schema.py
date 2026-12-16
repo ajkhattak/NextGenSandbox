@@ -203,7 +203,10 @@ class General(Strict):
 # ---------------------------------------------------------------------------
 class Hydrofabric(Strict):
     version: Union[StrictStr, float, StrictInt] = Field("2.2", description='Hydrofabric version; quote it, for example "2.2".')
-    gpkg_path: StrictStr = Field(..., description="CONUS (or domain) hydrofabric geopackage.")
+    gpkg_path: Optional[StrictStr] = Field(
+        None,
+        description="Hydrofabric geopackage to subset from. Leave it out to use the NextGenSandbox hydrofabric, which --subset downloads to $SANDBOX_DATA_DIR/hydrofabric.",
+    )
     compute_divide_attributes: StrictBool = Field(
         False,
         description="Compute DEM-derived divide attributes during --subset. Leave false when the source geopackage already has them, as the NextGenSandbox hydrofabric does.",
