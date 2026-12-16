@@ -89,7 +89,7 @@ load_subset_config <- function(runtime) {
       compute_divide_attributes = get_param(
         inputs,
         "subsetting$hydrofabric$compute_divide_attributes",
-        TRUE
+        FALSE
       )
     ),
     dem = list(

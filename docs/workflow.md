@@ -74,13 +74,38 @@ the relevant files under `configs/calibration/`.
 
 Each selected gage needs a geopackage before configuration generation.
 
-If gage-specific geopackages do not exist, download the source hydrofabric for
-your domain. CONUS hydrofabric files are available from
-[Lynker Spatial](https://www.lynker-spatial.com/data?path=hydrofabric%2Fv2.2%2F).
-NextGenSandbox supports Hydrofabric 2.2. Set
-`subsetting.hydrofabric.gpkg_path` and set `general.domain` to the common
-domain of the selected gages. Providing the domain is especially important for
-large batches because it avoids one USGS metadata request per gage. Then run:
+If gage-specific geopackages do not exist, subset them from a CONUS
+hydrofabric. NextGenSandbox supports Hydrofabric 2.2 from either source:
+
+- **NextGenSandbox hydrofabric (recommended).** Download it from
+  [Zenodo](https://zenodo.org/records/25265509); the download commands are in
+  [Run the smoke test](./install.md#5-run-the-smoke-test). It is Lynker
+  Spatial's Hydrofabric 2.2 with the model attributes already added, so
+  subsetting only cuts out each gage. Keep
+  `subsetting.hydrofabric.compute_divide_attributes: false` (the default).
+- **Lynker Spatial hydrofabric.** Download `conus_nextgen.gpkg` from
+  [Lynker Spatial](https://www.lynker-spatial.com/data?path=hydrofabric%2Fv2.2%2F)
+  and set `compute_divide_attributes: true`. Subsetting then computes the
+  attributes (GIUH, TWI, width function, Nash parameters, terrain slope and
+  aspect) from a DEM, which takes longer and needs internet access. Provide
+  your own DEM file or VRT in `subsetting.dem.input_file`, or leave it out to
+  use Lynker Spatial's USGS 3DEP DEM (`s3://lynker-spatial/gridded/3DEP/USGS_seamless_DEM_13.vrt`). To also compute vegetation
+  types from NLCD, set `subsetting.vegetation.enabled: true` and
+  `nlcd_path`.
+
+    ```yaml
+    subsetting:
+      hydrofabric:
+        gpkg_path: "/path/to/conus_nextgen.gpkg"
+        compute_divide_attributes: true
+      dem:
+        input_file: "/path/to/dem.vrt"   # or omit: Lynker Spatial's dem.vrt
+    ```
+
+Set `subsetting.hydrofabric.gpkg_path` to the downloaded file and set
+`general.domain` to the common domain of the selected gages. Providing the
+domain is especially important for large batches because it avoids one USGS
+metadata request per gage. Then run:
 
 ```bash
 sandbox --subset -i configs/my_project.yaml

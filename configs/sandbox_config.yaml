@@ -17,8 +17,12 @@ general:
 subsetting:
   hydrofabric:
     version: "2.2"
+    # NextGenSandbox CONUS hydrofabric with model attributes:
+    # https://zenodo.org/records/25265509 (see docs/install.md)
     gpkg_path: "<path_to>/conus_nextgen.gpkg"
-    compute_divide_attributes: true
+    # Set true to subset from Lynker Spatial's hydrofabric instead: the
+    # attributes are then computed from the DEM (needs internet).
+    compute_divide_attributes: false
   dem:
     output_dir: dem
     aggregate_factor: 3

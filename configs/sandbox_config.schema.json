@@ -225,7 +225,8 @@
         },
         "compute_divide_attributes": {
           "title": "Compute Divide Attributes",
-          "default": true,
+          "description": "Compute DEM-derived divide attributes during --subset. Leave false when the source geopackage already has them, as the NextGenSandbox hydrofabric does.",
+          "default": false,
           "type": "boolean"
         }
       },
@@ -240,7 +241,7 @@
       "properties": {
         "input_file": {
           "title": "Input File",
-          "description": "DEM file; omit to use the default source.",
+          "description": "Your own DEM file or VRT; omit to use Lynker Spatial's DEM (s3://lynker-spatial/gridded/3DEP/USGS_seamless_DEM_13.vrt).",
           "type": "string"
         },
         "output_dir": {

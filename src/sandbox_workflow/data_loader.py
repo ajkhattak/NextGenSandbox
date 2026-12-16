@@ -29,6 +29,27 @@ except:
 os_name = platform.system()
 
 
+
+# Divide attributes computed during --subset (compute_divide_attributes: true),
+# or already present in the NextGenSandbox hydrofabric.
+DERIVED_DIVIDE_ATTRIBUTES = ("twi", "width_dist", "giuh", "N_nash_surface", "K_nash_surface")
+NEXTGENSANDBOX_HYDROFABRIC = "https://zenodo.org/records/25265509"
+
+
+def stop_if_derived_attributes_missing(params, gpkg_file):
+    """Stop with an explanation when the geopackage lacks the derived divide attributes."""
+    missing = [name for name in DERIVED_DIVIDE_ATTRIBUTES if name not in params]
+    if not missing:
+        return
+    sys.exit(
+        f"ERROR: {gpkg_file} has no {', '.join(missing)} in its divide attributes.\n"
+        "  Subset from the NextGenSandbox hydrofabric, which includes them:\n"
+        f"    {NEXTGENSANDBOX_HYDROFABRIC}\n"
+        "  or set subsetting.hydrofabric.compute_divide_attributes: true to compute them,\n"
+        "  then run sandbox --subset again."
+    )
+
+
 class SandboxData:
 
     def __init__(self, ctx, gage_id, gpkg_file, output_dir, config_dir=None):
@@ -95,6 +116,7 @@ class SandboxData:
             print("Geopackage layers: ", layers, "\n")
 
         params = schema.get_schema_model_attributes(gdf_soil)
+        stop_if_derived_attributes_missing(params, self.gpkg_file)
 
         gdf_soil['soil_b']           = gdf_soil[params['soil_b']].fillna(16)
         gdf_soil['soil_dksat']       = gdf_soil[params['soil_dksat']].fillna(0.00000338)

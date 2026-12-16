@@ -6,6 +6,12 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Upgrade notes
 
+- **`subsetting.hydrofabric.compute_divide_attributes` now defaults to
+  `false`.** The documented hydrofabric is now the NextGenSandbox CONUS
+  hydrofabric on Zenodo (https://zenodo.org/records/25265509), which already
+  contains the model attributes. If you subset from Lynker Spatial's original
+  geopackage, set `compute_divide_attributes: true` in your configuration;
+  otherwise `sandbox --conf` stops and names the missing attributes.
 - **Configuration files are now checked before every `sandbox` command.**
   Unknown or misspelled keys, wrong types, values outside the allowed set, and
   unreplaced `<...>` placeholders in `general` now stop the command with a list

@@ -153,12 +153,33 @@ edits. It does not pull, switch branches, or create a copy under `$NGEN_DIR`.
 
 ### 5. Run the smoke test
 
-Download a CONUS hydrofabric geopackage from
-[Lynker Spatial](https://www.lynker-spatial.com/data?path=hydrofabric%2Fv2.2%2F),
-then run:
+Download the NextGenSandbox CONUS hydrofabric (a 2.3 GB zip file) from
+[Zenodo](https://zenodo.org/records/25265509), using either command:
 
 ```bash
-python test/sandbox_test.py --all --gpkg <path/to/conus_nextgen.gpkg>
+curl -L -o conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip "https://zenodo.org/records/25265509/files/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip?download=1"
+```
+
+```bash
+wget -O conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip "https://zenodo.org/records/25265509/files/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip?download=1"
+```
+
+Then unzip it, which gives `conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg` (5.8 GB). Unzipping needs about 8 GB
+of free space; you can delete the zip file afterwards:
+
+```bash
+unzip conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip
+```
+
+It is the Lynker Spatial hydrofabric v2.2 with the model attributes Sandbox
+needs already added, so subsetting does not compute them. The smoke test uses
+this file; for your own projects you can also subset from Lynker Spatial's
+hydrofabric (see [Prepare the hydrofabric](./workflow.md#prepare-the-hydrofabric)).
+
+Then run:
+
+```bash
+python test/sandbox_test.py --all --gpkg <path/to>/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg
 ```
 
 Expected final message:
@@ -648,12 +669,33 @@ The smoke test verifies more than package installation. It exercises
 hydrofabric subsetting, forcing preparation, configuration generation, and a
 short ngen simulation.
 
-Download a CONUS hydrofabric geopackage from
-[Lynker Spatial](https://www.lynker-spatial.com/data?path=hydrofabric%2Fv2.2%2F),
-then run the test from the active Sandbox environment:
+Download the NextGenSandbox CONUS hydrofabric (a 2.3 GB zip file) from
+[Zenodo](https://zenodo.org/records/25265509), using either command:
 
 ```bash
-python test/sandbox_test.py --all --gpkg <path/to/conus_nextgen.gpkg>
+curl -L -o conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip "https://zenodo.org/records/25265509/files/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip?download=1"
+```
+
+```bash
+wget -O conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip "https://zenodo.org/records/25265509/files/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip?download=1"
+```
+
+Then unzip it, which gives `conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg` (5.8 GB). Unzipping needs about 8 GB
+of free space; you can delete the zip file afterwards:
+
+```bash
+unzip conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip
+```
+
+It is the Lynker Spatial hydrofabric v2.2 with the model attributes Sandbox
+needs already added, so subsetting does not compute them. The smoke test uses
+this file; for your own projects you can also subset from Lynker Spatial's
+hydrofabric (see [Prepare the hydrofabric](./workflow.md#prepare-the-hydrofabric)).
+
+Then run the test from the active Sandbox environment:
+
+```bash
+python test/sandbox_test.py --all --gpkg <path/to>/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg
 ```
 
 Expected final message:

@@ -204,11 +204,14 @@ class General(Strict):
 class Hydrofabric(Strict):
     version: Union[StrictStr, float, StrictInt] = Field("2.2", description='Hydrofabric version; quote it, for example "2.2".')
     gpkg_path: StrictStr = Field(..., description="CONUS (or domain) hydrofabric geopackage.")
-    compute_divide_attributes: StrictBool = True
+    compute_divide_attributes: StrictBool = Field(
+        False,
+        description="Compute DEM-derived divide attributes during --subset. Leave false when the source geopackage already has them, as the NextGenSandbox hydrofabric does.",
+    )
 
 
 class Dem(Strict):
-    input_file: Optional[StrictStr] = Field(None, description="DEM file; omit to use the default source.")
+    input_file: Optional[StrictStr] = Field(None, description="Your own DEM file or VRT; omit to use Lynker Spatial's DEM (s3://lynker-spatial/gridded/3DEP/USGS_seamless_DEM_13.vrt).")
     output_dir: StrictStr = "dem"
     aggregate_factor: PositiveInt = 3
 
