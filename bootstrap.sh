@@ -566,17 +566,15 @@ run_check() {
     fi
     if pixi_bin="$(find_pixi)"; then
         status_ok "pixi: $pixi_bin ($("$pixi_bin" --version 2>/dev/null || echo "version unknown"))"
-    elif [ "${SANDBOX_ENV_TOOL:-auto}" != "conda" ]; then
-        if [ "$env_tool" = "pixi" ]; then
-            status_fail "pixi not found; SANDBOX_ENV_TOOL=pixi requires it"
+    elif [ "$env_tool" = "pixi" ]; then
+        if pixi_lock_covers_this_computer; then
+            status_ok "pixi: not installed yet; ./bootstrap.sh --sandbox installs pixi $SANDBOX_PIXI_VERSION into $(sandbox_pixi_dir)"
         else
-            status_warn "pixi not found; environments will be built with conda, without lock files"
+            status_fail "pixi not found, and Sandbox cannot install it on $(uname -s) $(uname -m)"
+            add_recommendation "Build with conda instead: set SANDBOX_ENV_TOOL=conda in sandbox_settings.sh"
         fi
-        echo "           Install pixi without administrator rights (either command):"
-        echo "             curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
-        echo "             wget -qO- https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
-        echo "           If pixi is installed elsewhere, set PIXI_HOME in sandbox_settings.sh."
-        add_recommendation "Install pixi for locked environments (docs/install.md): curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
+    elif [ "${SANDBOX_ENV_TOOL:-auto}" != "conda" ]; then
+        status_warn "pixi.lock has no environments for this computer; environments will be built with conda"
     fi
     if [ "$env_tool" = "conda" ]; then
         if command -v conda >/dev/null 2>&1; then
@@ -585,7 +583,7 @@ run_check() {
             status_ok "conda: $CONDA_EXE (from CONDA_EXE)"
         else
             status_fail "conda not found; building without pixi requires conda"
-            add_recommendation "Install pixi, or load or install conda (for example Miniforge)"
+            add_recommendation "Load or install conda (for example Miniforge), or unset SANDBOX_ENV_TOOL to use pixi"
         fi
         if command -v mamba >/dev/null 2>&1; then
             status_ok "mamba: $(command -v mamba)"

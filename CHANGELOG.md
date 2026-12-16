@@ -6,6 +6,13 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Upgrade notes
 
+- **pixi is installed automatically.** When `./bootstrap.sh --sandbox` or
+  `--subset` finds no pixi, it downloads pixi 0.87.0 into
+  `$SANDBOX_BUILD_DIR/pixi`, checks its published checksum, and uses it;
+  `sandbox_activate.sh` adds it to `PATH`. An existing pixi is still used
+  first. With `SANDBOX_ENV_TOOL` unset (`auto`), a missing pixi no longer makes
+  the build fall back to conda; conda is used only with
+  `SANDBOX_ENV_TOOL=conda` or on computers that `pixi.lock` does not cover.
 - **`subsetting.hydrofabric.compute_divide_attributes` now defaults to
   `false`.** The documented hydrofabric is now the NextGenSandbox CONUS
   hydrofabric on Zenodo (https://zenodo.org/records/25265509), which already

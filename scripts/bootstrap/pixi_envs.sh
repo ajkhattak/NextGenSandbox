@@ -11,13 +11,23 @@
 #
 #
 # SANDBOX_ENV_TOOL chooses the tool that builds the environments:
-#   auto (default)  pixi when it is found, otherwise conda
+#   auto (default)  pixi, installed into the build folder if it is not found;
+#                   conda only on computers that pixi.lock does not cover
 #   pixi            locked environments from pixi.lock
 #   conda           your own conda or mamba, from scripts/bootstrap/conda/
 
-# Print the pixi executable, or fail when pixi is unavailable or disabled.
-# Looks on PATH, then in the installer's locations: $PIXI_BIN_DIR,
-# $PIXI_HOME/bin, and ~/.pixi/bin (pixi need not be on PATH).
+# pixi installed into $SANDBOX_BUILD_DIR/pixi when none is found: a fixed
+# version, checked against the SHA-256 checksum published with that release.
+SANDBOX_PIXI_VERSION="0.87.0"
+
+# Folder that holds the pixi installed by Sandbox.
+sandbox_pixi_dir() {
+    printf "%s\n" "${SANDBOX_BUILD_DIR:-${SANDBOX_DIR:-.}/build}/pixi"
+}
+
+# Print the pixi executable, or fail when pixi is unavailable. Looks on PATH,
+# then in the installer's locations ($PIXI_BIN_DIR, $PIXI_HOME/bin and
+# ~/.pixi/bin), then in the copy Sandbox installs in the build folder.
 find_pixi() {
     local candidate
 
@@ -29,7 +39,8 @@ find_pixi() {
     for candidate in \
         "${PIXI_BIN_DIR:+$PIXI_BIN_DIR/pixi}" \
         "${PIXI_HOME:+$PIXI_HOME/bin/pixi}" \
-        "${HOME:+$HOME/.pixi/bin/pixi}"; do
+        "${HOME:+$HOME/.pixi/bin/pixi}" \
+        "$(sandbox_pixi_dir)/bin/pixi"; do
         if [ -n "$candidate" ] && [ -x "$candidate" ]; then
             printf "%s\n" "$candidate"
             return 0
@@ -39,12 +50,107 @@ find_pixi() {
     return 1
 }
 
+# Print the pixi release name and its SHA-256 checksum for this computer.
+# Only the platforms that pixi.lock covers: Linux x86-64 and Apple Silicon.
+pixi_release() {
+    case "$(uname -s)-$(uname -m)" in
+        Linux-x86_64)
+            echo "x86_64-unknown-linux-musl 8b101f60fcd7a3792e5788f92477f9e5d77ab7aa57f30ab25e244fbf7bac6aa7"
+            ;;
+        Darwin-arm64)
+            echo "aarch64-apple-darwin 7883851c1e442d13745b3a1c83c18a760869e55519e6e85177c359faf48d29f1"
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+}
+
+# Succeed when pixi.lock has environments for this computer.
+pixi_lock_covers_this_computer() {
+    local macos_major
+
+    pixi_release >/dev/null || return 1
+    if [ "$(uname -s)" = "Darwin" ]; then
+        macos_major="$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)"
+        [ -n "$macos_major" ] && [ "$macos_major" -ge 14 ] 2>/dev/null || return 1
+    fi
+    return 0
+}
+
+sha256_of() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | cut -d' ' -f1
+    else
+        shasum -a 256 "$1" | cut -d' ' -f1
+    fi
+}
+
+# Download pixi $SANDBOX_PIXI_VERSION into $SANDBOX_BUILD_DIR/pixi/bin, check
+# it, and print its path. Messages go to stderr.
+install_pixi() {
+    local release target expected url dir tmp archive actual
+
+    if ! release="$(pixi_release)"; then
+        echo "ERROR: Sandbox cannot install pixi on $(uname -s) $(uname -m)." >&2
+        return 1
+    fi
+    target="${release%% *}"
+    expected="${release#* }"
+    url="https://github.com/prefix-dev/pixi/releases/download/v${SANDBOX_PIXI_VERSION}/pixi-${target}.tar.gz"
+    dir="$(sandbox_pixi_dir)"
+
+    mkdir -p "$dir/bin" || return 1
+    tmp="$(mktemp -d "$dir/download.XXXXXX")" || return 1
+    archive="$tmp/pixi.tar.gz"
+
+    echo "Installing pixi $SANDBOX_PIXI_VERSION into $dir" >&2
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL -o "$archive" "$url"
+    elif command -v wget >/dev/null 2>&1; then
+        wget -q -O "$archive" "$url"
+    else
+        echo "ERROR: curl or wget is needed to download pixi." >&2
+        rm -rf "$tmp"
+        return 1
+    fi || {
+        echo "ERROR: Could not download pixi from $url" >&2
+        echo "  Check that this computer can reach github.com." >&2
+        rm -rf "$tmp"
+        return 1
+    }
+
+    actual="$(sha256_of "$archive")"
+    if [ "$actual" != "$expected" ]; then
+        echo "ERROR: The pixi download does not match its published checksum." >&2
+        echo "  expected $expected" >&2
+        echo "  got      $actual" >&2
+        rm -rf "$tmp"
+        return 1
+    fi
+
+    if ! tar -xzf "$archive" -C "$tmp" pixi || ! mv -f "$tmp/pixi" "$dir/bin/pixi"; then
+        echo "ERROR: Could not unpack pixi into $dir/bin" >&2
+        rm -rf "$tmp"
+        return 1
+    fi
+    chmod +x "$dir/bin/pixi"
+    rm -rf "$tmp"
+    printf "%s\n" "$dir/bin/pixi"
+}
+
+# Print the pixi executable, installing pixi into the build folder first when
+# none is found.
+find_or_install_pixi() {
+    find_pixi || install_pixi
+}
+
 # Print the tool that builds the environments, pixi or conda, from
 # SANDBOX_ENV_TOOL. Fails, with a message, for an unsupported value.
 sandbox_env_tool() {
     case "${SANDBOX_ENV_TOOL:-auto}" in
         auto | "")
-            if find_pixi >/dev/null 2>&1; then
+            if find_pixi >/dev/null 2>&1 || pixi_lock_covers_this_computer; then
                 echo pixi
             else
                 echo conda
@@ -65,15 +171,14 @@ sandbox_env_tool() {
     esac
 }
 
+# Printed when pixi is neither found nor installable.
 print_pixi_install_hint() {
-    echo "pixi was not found. NextGenSandbox builds locked environments with pixi."
-    echo "Install it without administrator rights, using either command:"
+    echo "Sandbox could not install pixi into $(sandbox_pixi_dir)."
+    echo "Install it yourself, without administrator rights, using either command:"
     echo "  curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
     echo "  wget -qO- https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash"
-    echo "PIXI_NO_PATH_UPDATE=1 leaves your shell startup files unchanged."
-    echo "To install somewhere other than ~/.pixi (for example, outside a small"
-    echo "home quota), add PIXI_HOME=/path/to/pixi before bash in that command,"
-    echo "and set the same PIXI_HOME in sandbox_settings.sh."
+    echo "To install it outside ~/.pixi, add PIXI_HOME=/path/to/pixi before bash in"
+    echo "that command and set the same PIXI_HOME in sandbox_settings.sh."
     echo "Then source sandbox_activate.sh and rerun this step. See docs/install.md."
 }
 

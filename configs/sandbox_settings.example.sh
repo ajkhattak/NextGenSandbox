@@ -53,14 +53,13 @@
 #   tar -xzf "boost_${BOOST_VERSION//./_}.tar.gz"
 
 # --- Environment build tool: pixi or conda ------------------------------------
-# ./bootstrap.sh builds the Python and R environments with pixi when it finds
-# it (locked versions from pixi.lock), otherwise with your own conda. Choose
-# explicitly with auto (the default), pixi, or conda:
+# ./bootstrap.sh builds the Python and R environments with pixi (locked
+# versions from pixi.lock). If it finds no pixi, it installs one into
+# $SANDBOX_BUILD_DIR/pixi. To build with your own conda instead:
 # export SANDBOX_ENV_TOOL=conda
 #
-# If you installed pixi outside ~/.pixi (for example, on scratch storage), set
-# the same path you gave the installer:
-# export PIXI_HOME="/scratch/$USER/pixi"
+# To use a pixi you installed yourself outside ~/.pixi, set its location:
+# export PIXI_HOME="/path/to/pixi"
 
 # --- USGS Water Data API --------------------------------------------------------
 # Streamflow downloads and calibration without local observations use the USGS

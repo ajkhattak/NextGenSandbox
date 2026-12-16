@@ -728,6 +728,71 @@ class TestBuildSandboxScript(unittest.TestCase):
                 (bin_dir / tool.name).symlink_to(tool)
         return bin_dir
 
+    def _fake_uname(self, directory, system, machine):
+        """A directory with a uname that reports another system and machine."""
+        directory.mkdir(parents=True, exist_ok=True)
+        uname = directory / "uname"
+        uname.write_text(
+            "#!/bin/sh\n"
+            f'case "$1" in -s) echo {system} ;; -m) echo {machine} ;; *) exec /usr/bin/uname "$@" ;; esac\n'
+        )
+        uname.chmod(0o755)
+        return directory
+
+    def test_install_pixi_downloads_checks_and_installs_into_build_folder(self):
+        helpers = self.repo_root / "scripts" / "bootstrap" / "pixi_envs.sh"
+        self.assertIn('SANDBOX_PIXI_VERSION="0.87.0"', helpers.read_text())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bin_dir = self._bin_dir_without_python(root)
+            # A release archive holding a fake pixi, and a curl that "downloads" it.
+            release = root / "release"
+            self._fake_pixi(release)
+            archive = root / "pixi.tar.gz"
+            subprocess.run(["tar", "-czf", str(archive), "-C", str(release), "pixi"], check=True)
+            digest = subprocess.run(
+                ["sha256sum", str(archive)], capture_output=True, text=True, check=True
+            ).stdout.split()[0]
+            fake_net = root / "fake-net"
+            fake_net.mkdir()
+            curl = fake_net / "curl"
+            curl.write_text(
+                "#!/bin/sh\n"
+                'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift ;; esac; shift; done\n'
+                f'cp "{archive}" "$out"\n'
+            )
+            curl.chmod(0o755)
+
+            def install(checksum):
+                build = root / f"build-{checksum[:6]}"
+                script = (
+                    'source "$1" && checksum="$2" && '
+                    'pixi_release() { echo "x86_64-unknown-linux-musl $checksum"; } '
+                    "&& install_pixi"
+                )
+                result = subprocess.run(
+                    ["bash", "-c", script, "_", str(helpers), checksum],
+                    env={"PATH": f"{fake_net}:{bin_dir}", "HOME": str(root / "home"),
+                         "SANDBOX_BUILD_DIR": str(build)},
+                    capture_output=True, text=True,
+                )
+                return result, build
+
+            result, build = install(digest)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            installed = build / "pixi" / "bin" / "pixi"
+            self.assertEqual(result.stdout.strip(), str(installed))
+            self.assertTrue(os.access(installed, os.X_OK))
+            self.assertIn("Installing pixi 0.87.0 into", result.stderr)
+            self.assertEqual(sorted(p.name for p in (build / "pixi").iterdir()), ["bin"])
+
+            result, build = install("0" * 64)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("does not match its published checksum", result.stderr)
+            self.assertFalse((build / "pixi" / "bin" / "pixi").exists())
+            self.assertEqual(sorted(p.name for p in (build / "pixi").iterdir()), ["bin"])
+
     def _fake_pixi(self, directory):
         directory.mkdir(parents=True)
         pixi = directory / "pixi"
@@ -755,6 +820,11 @@ class TestBuildSandboxScript(unittest.TestCase):
                 )
 
             self.assertEqual(find_pixi().stdout.strip(), str(home_pixi))
+            build_pixi = self._fake_pixi(root / "build" / "pixi" / "bin")
+            self.assertEqual(
+                find_pixi(HOME=str(root / "no-home"), SANDBOX_BUILD_DIR=str(root / "build")).stdout.strip(),
+                str(build_pixi),
+            )
             self.assertEqual(
                 find_pixi(PIXI_HOME=str(root / "custom")).stdout.strip(),
                 str(custom_pixi),
@@ -774,15 +844,24 @@ class TestBuildSandboxScript(unittest.TestCase):
             bin_dir = self._bin_dir_without_python(root)
             self._fake_pixi(root / "with-pixi" / ".pixi" / "bin")
 
-            def tool(home, **extra):
-                env = {"PATH": str(bin_dir), "HOME": str(root / home), **extra}
+            other_platform = self._fake_uname(root / "fake-arm-linux", "Linux", "aarch64")
+
+            def tool(home, path=str(bin_dir), **extra):
+                env = {"PATH": path, "HOME": str(root / home),
+                       "SANDBOX_BUILD_DIR": str(root / "build"), **extra}
                 return subprocess.run(
                     ["bash", "-c", 'source "$1" && sandbox_env_tool', "_", str(helpers)],
                     env=env, capture_output=True, text=True,
                 )
 
             self.assertEqual(tool("with-pixi").stdout.strip(), "pixi")
-            self.assertEqual(tool("no-pixi").stdout.strip(), "conda")
+            # No pixi yet: still pixi, which the build installs, on computers
+            # that pixi.lock covers; conda on the others.
+            self.assertEqual(
+                tool("no-pixi", path=f"{self._fake_uname(root / 'fake-linux', 'Linux', 'x86_64')}:{bin_dir}").stdout.strip(),
+                "pixi",
+            )
+            self.assertEqual(tool("no-pixi", path=f"{other_platform}:{bin_dir}").stdout.strip(), "conda")
             self.assertEqual(tool("with-pixi", SANDBOX_ENV_TOOL="conda").stdout.strip(), "conda")
             self.assertEqual(tool("no-pixi", SANDBOX_ENV_TOOL="pixi").stdout.strip(), "pixi")
             legacy = tool("no-pixi", SANDBOX_ENV_TOOL="legacy")
@@ -833,24 +912,32 @@ class TestBuildSandboxScript(unittest.TestCase):
             self.assertNotIn("conda not found", output)
             self.assertNotIn("Python >= 3.11", output)
 
-            output = check()
+            output = check(PATH=f"{self._fake_uname(root / 'fake-linux', 'Linux', 'x86_64')}:{bin_dir}")
+            self.assertIn("Environment build tool: pixi (SANDBOX_ENV_TOOL=auto)", output)
+            self.assertIn("pixi: not installed yet; ./bootstrap.sh --sandbox installs pixi 0.87.0 into", output)
+            self.assertNotIn("conda not found", output)
+
+            output = check(PATH=f"{self._fake_uname(root / 'fake-arm-linux', 'Linux', 'aarch64')}:{bin_dir}")
             self.assertIn("Environment build tool: conda (SANDBOX_ENV_TOOL=auto)", output)
-            self.assertIn("pixi not found; environments will be built with conda", output)
-            self.assertIn("Install pixi for locked environments", output)
+            self.assertIn("pixi.lock has no environments for this computer", output)
             self.assertIn("conda not found; building without pixi requires conda", output)
 
             output = check(SANDBOX_ENV_TOOL="conda", PIXI_HOME=str(root / "pixi-home"))
             self.assertIn("Environment build tool: conda (SANDBOX_ENV_TOOL=conda)", output)
             self.assertNotIn("pixi not found", output)
 
-            output = check(SANDBOX_ENV_TOOL="pixi")
-            self.assertIn("pixi not found; SANDBOX_ENV_TOOL=pixi requires it", output)
+            output = check(
+                SANDBOX_ENV_TOOL="pixi",
+                PATH=f"{self._fake_uname(root / 'fake-arm-linux-2', 'Linux', 'aarch64')}:{bin_dir}",
+            )
+            self.assertIn("pixi not found, and Sandbox cannot install it on Linux aarch64", output)
 
             output = check(SANDBOX_ENV_TOOL="legacy")
             self.assertIn("SANDBOX_ENV_TOOL=legacy is not supported; use auto, pixi, or conda", output)
 
     def test_profile_adds_pixi_to_path_and_caches_on_build_storage(self):
         self.assertIn('"${PIXI_HOME:+$PIXI_HOME/bin}"', self.profile)
+        self.assertIn('"$SANDBOX_BUILD_DIR/pixi/bin"', self.profile)
         self.assertIn(
             'export PIXI_CACHE_DIR="${PIXI_CACHE_DIR:-$SANDBOX_BUILD_DIR/pixi_cache}"',
             self.profile,

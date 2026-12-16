@@ -275,7 +275,7 @@ build_sandbox()
     tool="$(sandbox_env_tool)" || return 1
 
     if [ "$tool" = "pixi" ]; then
-        if ! PIXI_BIN="$(find_pixi)"; then
+        if ! PIXI_BIN="$(find_or_install_pixi)"; then
             print_pixi_install_hint
             echo "Or build with your own conda: SANDBOX_ENV_TOOL=conda ./bootstrap.sh --sandbox"
             return 1
@@ -285,8 +285,8 @@ build_sandbox()
     fi
 
     if [ "${SANDBOX_ENV_TOOL:-auto}" != "conda" ]; then
-        print_pixi_install_hint
-        echo "Building with conda instead; conda environments are not locked."
+        echo "pixi.lock has no environments for this computer ($(uname -s) $(uname -m));"
+        echo "building with conda instead. Conda environments are not locked."
         echo ""
     fi
     build_sandbox_with_conda

@@ -33,36 +33,14 @@ first time. A local installation can keep the defaults; on HPC, see
 Run these commands from Bash or zsh. HPC users should first identify a matched
 compiler, MPI, NetCDF, and CMake module stack for their site.
 
-### 1. Clone, install pixi, and load the environment profile
+### 1. Clone and load the environment profile
 
 ```bash
 git clone --recurse-submodules https://github.com/ajkhattak/NextGenSandbox.git
 cd NextGenSandbox
 ```
 
-Install pixi once per machine, if you don't have it yet. It is recommended
-because it builds faster, with tested package versions. Use either command;
-neither needs administrator rights:
-
-```bash
-curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash
-```
-
-```bash
-wget -qO- https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash
-```
-
-This installs pixi in `~/.pixi`. On HPC systems with a small home quota,
-install it on project or scratch storage instead by adding `PIXI_HOME`, for
-example:
-
-```bash
-curl -fsSL https://pixi.sh/install.sh | PIXI_HOME=/scratch/$USER/pixi PIXI_NO_PATH_UPDATE=1 bash
-```
-
-See [Install pixi](#install-pixi) for details.
-
-Then load the environment profile:
+Load the environment profile:
 
 ```bash
 source ./sandbox_activate.sh
@@ -73,8 +51,7 @@ defaults are suitable for a local installation. On HPC systems, open
 `sandbox_settings.sh` and:
 
 - uncomment and adjust the module commands;
-- set `SANDBOX_BUILD_DIR` to project or scratch storage;
-- if you installed pixi outside `~/.pixi`, set `PIXI_HOME` to that location.
+- set `SANDBOX_BUILD_DIR` to project or scratch storage.
 
 Then source `sandbox_activate.sh` again. See
 [Step 2](#step-2-review-your-site-settings) for details.
@@ -91,7 +68,9 @@ are expected because they have not been built yet.
 
 ### 2. Build and activate the Python environment
 
-Build the environments and load them:
+Build the environments and load them. If pixi is not installed, the build
+first installs it into `$SANDBOX_BUILD_DIR/pixi`; see
+[pixi](#pixi) for details.
 
 ```bash
 ./bootstrap.sh --sandbox
@@ -224,7 +203,7 @@ to:
   project or scratch filesystem with enough quota rather than a small home
   directory;
 - set `SANDBOX_BUILD_JOBS` to the desired build parallelism, normally `2`;
-- set `PIXI_HOME` if pixi is installed outside `~/.pixi`;
+- set `PIXI_HOME` only to use a pixi you installed yourself outside `~/.pixi`;
 - set `NETCDF_ROOT` or other site-specific library paths when they cannot be
   detected.
 
@@ -346,59 +325,34 @@ creates `sandbox_settings.sh`), paste only those listed lines into
 
 ### Step 3: Build the Python environments
 
-#### Install pixi
+#### pixi
 
 pixi installs the Python and R environments exactly as recorded in
 `pixi.lock`. It brings its own Python, so the system needs neither Python nor
-conda. Install it once per machine with either command:
+conda.
 
-```bash
-curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash
-```
-
-```bash
-wget -qO- https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash
-```
+You don't need to install it. When `./bootstrap.sh --sandbox` (or `--subset`)
+finds no pixi, it downloads pixi 0.87.0 from GitHub into
+`$SANDBOX_BUILD_DIR/pixi`, checks it against the checksum published with that
+release, and uses it. `sandbox_activate.sh` adds it to `PATH` for that shell.
+Nothing is written to your home directory or shell startup files.
 
 Notes:
 
-- **No administrator rights.** The installer writes one program,
-  `~/.pixi/bin/pixi`.
-- **Shell startup files stay unchanged.** Without `PIXI_NO_PATH_UPDATE=1`, the
-  installer adds `~/.pixi/bin` to `PATH` in `~/.bashrc` or `~/.zshrc`.
-  NextGenSandbox does not need that: the build finds pixi in `~/.pixi/bin`, and
-  sourcing `sandbox_activate.sh` adds it to `PATH` for that shell.
-- **Installing outside your home directory.** On HPC systems with a small home
-  quota, choose another location with `PIXI_HOME`:
-
-    ```bash
-    curl -fsSL https://pixi.sh/install.sh | PIXI_HOME=/project/$USER/pixi PIXI_NO_PATH_UPDATE=1 bash
-    ```
-
-    Then set the same location in `sandbox_settings.sh` and source
-    `sandbox_activate.sh` again:
-
-    ```bash
-    export PIXI_HOME="/project/$USER/pixi"
-    ```
-
-- **Network access.** The installer downloads pixi from `pixi.sh` and
-  `github.com`. Building the environments downloads packages from
-  `conda.anaconda.org`, `pypi.org`, `files.pythonhosted.org`, and `github.com`.
-  Run the build on a login node with internet access. If your site uses a web
-  proxy, export `HTTPS_PROXY` (and `HTTP_PROXY`) before installing and
-  building. Compute nodes do not need pixi or internet access.
+- **Your own pixi.** If pixi is already installed, on `PATH` or in `~/.pixi`,
+  Sandbox uses it instead. For a pixi installed elsewhere, set its location in
+  `sandbox_settings.sh` with `export PIXI_HOME="/path/to/pixi"`.
+- **Network access.** The build downloads pixi from `github.com`, and packages
+  from `conda.anaconda.org`, `pypi.org`, `files.pythonhosted.org`, and
+  `github.com`. Run it on a login node with internet access. If your site uses
+  a web proxy, export `HTTPS_PROXY` (and `HTTP_PROXY`) first. Compute nodes do
+  not need pixi or internet access.
 - **Supported platforms.** `pixi.lock` covers Linux x86-64 and Apple Silicon
-  Macs running macOS 14 or later. On other platforms, build with conda
+  Macs running macOS 14 or later. On other computers, Sandbox builds with conda
   instead, as described below.
 
-Confirm the installation:
-
-```bash
-~/.pixi/bin/pixi --version     # or $PIXI_HOME/bin/pixi --version
-```
-
-`./bootstrap.sh --check` also reports where it found pixi.
+`./bootstrap.sh --check` reports which pixi it found, or that the build will
+install one.
 
 #### Build the environments
 
@@ -441,10 +395,10 @@ Sandbox builds its environments with one of two tools:
 | Tool | Package versions | Choose it when |
 |---|---|---|
 | pixi (default) | exactly as recorded in `pixi.lock` | you want the tested, reproducible environments |
-| conda or mamba | solved when you build, from `scripts/bootstrap/conda/` | pixi is not available, your platform is not covered by `pixi.lock`, or you want to build your own environments, for example with newer versions |
+| conda or mamba | solved when you build, from `scripts/bootstrap/conda/` | your computer is not covered by `pixi.lock`, or you want to build your own environments, for example with newer versions |
 
-`./bootstrap.sh` uses pixi when it finds it, and conda otherwise. To choose
-explicitly, set `SANDBOX_ENV_TOOL` to `pixi` or `conda`, for example in
+`./bootstrap.sh` uses pixi, installing it when needed, on the computers that
+`pixi.lock` covers, and conda on the others. To choose explicitly, set `SANDBOX_ENV_TOOL` to `pixi` or `conda`, for example in
 `sandbox_settings.sh`:
 
 ```bash
@@ -511,7 +465,7 @@ WhiteboxTools program from `whiteboxgeo.com`. If that last step fails, fix the
 network issue and rerun `./bootstrap.sh --subset`; the locked environment is
 reused.
 
-Without pixi, or with `SANDBOX_ENV_TOOL=conda`, the build uses conda. If conda is provided through an
+On computers that `pixi.lock` does not cover, or with `SANDBOX_ENV_TOOL=conda`, the build uses conda. If conda is provided through an
 environment module, load that module in `sandbox_settings.sh` first. Its
 environment and package caches are created under `$SANDBOX_BUILD_DIR/rvenv`.
 If that build reports `~/.conda/pkgs`, `Disk quota exceeded`, or

@@ -187,19 +187,29 @@ binary and avoid that source compilation. Update the repository and rerun:
 An existing subset environment is updated in place when `RANN` is missing; it
 does not need to be deleted and rebuilt.
 
-## pixi Not Found
+## pixi Could Not Be Installed
 
-Symptoms:
+Symptoms: `./bootstrap.sh --sandbox` or `--subset` stops with
 
 ```text
-[WARN] pixi not found; environments will be built with conda, without lock files
+Sandbox could not install pixi into <build folder>/pixi.
 ```
 
-or `./bootstrap.sh --sandbox` prints `pixi was not found` and builds with conda
-instead. To build with conda on purpose, set `SANDBOX_ENV_TOOL=conda` (see
-[Build with conda instead of pixi](./install.md#build-with-conda-instead-of-pixi)).
+When no pixi is found, the build downloads pixi from `github.com` into
+`$SANDBOX_BUILD_DIR/pixi` (see [pixi](./install.md#pixi)). The messages just
+before that line say why it failed:
 
-To use pixi, install it with either command. Neither needs administrator rights:
+- `Could not download pixi`: this computer cannot reach `github.com`. Run the
+  build on a login node with internet access, or export `HTTPS_PROXY` if your
+  site uses a web proxy.
+- `does not match its published checksum`: the download was incomplete or
+  changed on the way, often by a proxy. Run the build again.
+- `cannot install pixi on <system>`: `pixi.lock` does not cover this computer.
+  Build with conda: set `SANDBOX_ENV_TOOL=conda` (see
+  [Build with conda instead of pixi](./install.md#build-with-conda-instead-of-pixi)).
+
+You can also install pixi yourself, without administrator rights, using either
+command:
 
 ```bash
 curl -fsSL https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash
@@ -210,9 +220,10 @@ wget -qO- https://pixi.sh/install.sh | PIXI_NO_PATH_UPDATE=1 bash
 ```
 
 NextGenSandbox looks for pixi on `PATH`, then in `$PIXI_BIN_DIR`,
-`$PIXI_HOME/bin`, and `~/.pixi/bin`. If pixi was installed somewhere else, set
-`PIXI_HOME` to that location in `sandbox_settings.sh`, source `sandbox_activate.sh`, and
-rerun `./bootstrap.sh --check`. It should report `[OK] pixi: ...`.
+`$PIXI_HOME/bin`, `~/.pixi/bin`, and `$SANDBOX_BUILD_DIR/pixi/bin`. If you
+installed it somewhere else, set `PIXI_HOME` to that location in
+`sandbox_settings.sh`, source `sandbox_activate.sh`, and rerun
+`./bootstrap.sh --check`. It should report `[OK] pixi: ...`.
 
 ## pixi Cannot Download Packages
 

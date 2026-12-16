@@ -8,8 +8,11 @@ be run directly.
 - `build_venv_subset.sh` builds the R subsetting environment.
 - `pixi_envs.sh` installs the locked environments from the repository's
   `pixi.toml` and `pixi.lock` and links them to the paths the workflow uses.
-  Without pixi, or with `SANDBOX_ENV_TOOL=conda`, the two build scripts build
-  with the user's own conda instead (`SANDBOX_ENV_TOOL`: auto, pixi, or conda).
+  When no pixi is found, it installs a pinned pixi release
+  (`SANDBOX_PIXI_VERSION`, checked against its SHA-256) into
+  `$SANDBOX_BUILD_DIR/pixi`. On computers that `pixi.lock` does not cover, or
+  with `SANDBOX_ENV_TOOL=conda`, the two build scripts build with the user's
+  own conda instead (`SANDBOX_ENV_TOOL`: auto, pixi, or conda).
 - `build_models.sh` builds ngen and model libraries in the build directory,
   and builds t-route directly in `extern/t-route` into the active environment.
 - `sandbox_env.sh` is the internal, non-persistent path initializer sourced

@@ -91,7 +91,7 @@ fi
 # SANDBOX_ENV_TOOL selects conda.
 source "${SANDBOX_DIR}/scripts/bootstrap/pixi_envs.sh"
 SANDBOX_TOOL="$(sandbox_env_tool)" || exit 2
-if [ "$SANDBOX_TOOL" = "pixi" ] && ! PIXI_BIN="$(find_pixi)"; then
+if [ "$SANDBOX_TOOL" = "pixi" ] && [ "$(uname -s)" = "Linux" ] && ! PIXI_BIN="$(find_or_install_pixi)"; then
   print_pixi_install_hint >&2
   echo "Or build with your own conda: SANDBOX_ENV_TOOL=conda ./bootstrap.sh --subset" >&2
   exit 127
