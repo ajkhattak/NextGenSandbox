@@ -169,18 +169,32 @@ EOF
             *i*)
                 if [ "$CONDA_CHANGEPS1" != "false" ]; then
                     # Show "(sandbox) " once, however often this script is
-                    # sourced: drop earlier "(sandbox)" tags and the spaces
-                    # before the rest of the prompt.
+                    # sourced. Earlier tags are removed wherever they are:
+                    # terminals such as VS Code wrap the prompt in hidden
+                    # markers, so an earlier tag may not be at the start.
                     SANDBOX_PS1="${PS1:-}"
                     while :; do
                         case "$SANDBOX_PS1" in
-                            "(sandbox)"*) SANDBOX_PS1="${SANDBOX_PS1#"(sandbox)"}" ;;
+                            *"(sandbox)"*) ;;
+                            *) break ;;
+                        esac
+                        SANDBOX_PS1_REST="${SANDBOX_PS1#*"(sandbox)"}"
+                        while :; do
+                            case "$SANDBOX_PS1_REST" in
+                                [[:space:]]*) SANDBOX_PS1_REST="${SANDBOX_PS1_REST#?}" ;;
+                                *) break ;;
+                            esac
+                        done
+                        SANDBOX_PS1="${SANDBOX_PS1%%"(sandbox)"*}$SANDBOX_PS1_REST"
+                    done
+                    while :; do
+                        case "$SANDBOX_PS1" in
                             [[:space:]]*) SANDBOX_PS1="${SANDBOX_PS1#?}" ;;
                             *) break ;;
                         esac
                     done
                     PS1="(sandbox) $SANDBOX_PS1"
-                    unset SANDBOX_PS1
+                    unset SANDBOX_PS1 SANDBOX_PS1_REST
                 fi
                 ;;
         esac
