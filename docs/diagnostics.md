@@ -473,6 +473,32 @@ If a partition file is part of the generated Sandbox command, include it as
 the final ngen argument. Do not launch an MPI-enabled ngen executable directly
 from an interactive Slurm allocation.
 
+## Two Sandbox Environments In One Shell
+
+When ngen starts a Python model, such as LSTM or dHBV, it may stop with an
+`undefined symbol` error from a Python library, for example:
+
+```text
+ImportError: .../lib/python3.11/lib-dynload/pyexpat.cpython-311-x86_64-linux-gnu.so: undefined symbol: XML_SetAllocTrackerActivationThreshold
+```
+
+ngen then loaded Python from one Sandbox environment and shared libraries from
+another. This happens when one shell has sourced `sandbox_activate.sh` from
+two checkouts, or from two settings files with different build folders. Check
+for another `.../venv/sandbox/lib` in the library paths:
+
+```bash
+echo "$LD_PRELOAD" | tr ':' '\n'
+echo "$LD_LIBRARY_PATH" | tr ':' '\n'
+```
+
+`sandbox` stops before it starts when it finds one. Source
+`sandbox_activate.sh` again in the checkout you are using: it removes every
+other Sandbox environment from `PATH`, `LD_LIBRARY_PATH`, `LIBRARY_PATH`, and
+`LD_PRELOAD` and puts its own first. Opening a new terminal also works. A shell
+startup file that sources another checkout's `sandbox_activate.sh`, or sets
+these variables, brings the other environment back in every new terminal.
+
 ## MPI Compiler Variables Are Not Set
 
 `./bootstrap.sh --check` reports the C, C++, and Fortran compilers used behind

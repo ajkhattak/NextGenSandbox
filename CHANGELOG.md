@@ -198,6 +198,12 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
+- `sandbox_activate.sh` removes other Sandbox environments from `PATH`,
+  `LD_LIBRARY_PATH`, `LIBRARY_PATH`, and `LD_PRELOAD`, and puts its own first.
+  After two checkouts were sourced in one shell, ngen could load Python from
+  one environment and libraries from the other, and stop with an
+  `undefined symbol` error when it started LSTM or dHBV. `sandbox` now stops
+  with an explanation when the library paths still name another environment.
 - `sandbox --conf` finds the trained LSTM that comes in the `extern/lstm`
   submodule, which the default `configs/basefiles/config_lstm.yaml` names; it
   looked only in `$SANDBOX_DATA_DIR/lstm` and the repository folder. A dHBV

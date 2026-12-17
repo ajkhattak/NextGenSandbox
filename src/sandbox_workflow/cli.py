@@ -5,6 +5,7 @@
 ############################################################################################
 
 import os
+import re
 import sys
 import subprocess
 import argparse
@@ -105,6 +106,35 @@ def check_sandbox_venv(sandbox_build_dir):
         if CONDA_ACTIVE:
             print(f"Active CONDA_PREFIX: {CONDA_ACTIVE}")
         sys.exit(1)
+
+    others = other_sandbox_libraries(SANDBOX_ENV)
+    if others:
+        print("Error: this shell also loads libraries from another NextGenSandbox environment:")
+        for entry in others:
+            print(f"  {entry}")
+        print(
+            f"ngen would mix them with this environment's ({SANDBOX_ENV}) and can fail,\n"
+            'for example with an "undefined symbol" error. Run `source ./sandbox_activate.sh`\n'
+            "again in this checkout, which removes them, or open a new terminal."
+        )
+        sys.exit(1)
+
+
+def other_sandbox_libraries(sandbox_env, environ=None) -> list:
+    """LD_PRELOAD and LD_LIBRARY_PATH entries of a Sandbox environment other than sandbox_env."""
+    environ = os.environ if environ is None else environ
+    own = Path(sandbox_env).resolve()
+    found = []
+    for name in ("LD_PRELOAD", "LD_LIBRARY_PATH"):
+        for entry in re.split(r"[:\s]+", environ.get(name, "")):
+            if not entry:
+                continue
+            path = Path(entry)
+            lib = path.parent if path.name == "libstdc++.so.6" else path
+            env = lib.parent
+            if (lib.name, env.name, env.parent.name) == ("lib", "sandbox", "venv") and env.resolve() != own:
+                found.append(f"{name}: {entry}")
+    return found
 
 
 def selected_workflow_steps(args):

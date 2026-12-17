@@ -226,32 +226,44 @@ else
     echo "  Run: ./bootstrap.sh --sandbox"
 fi
 
+# Print a colon-separated list without the entries of any Sandbox environment
+# (<build folder>/venv/sandbox), from this checkout or another one.
+sandbox_drop_envs() {
+    local rest="$1:" item kept=""
+    while [ -n "$rest" ]; do
+        item="${rest%%:*}"
+        rest="${rest#*:}"
+        case "$item" in
+            "" | */venv/sandbox/bin | */venv/sandbox/lib | */venv/sandbox/lib/libstdc++.so.6) ;;
+            *) kept="${kept:+$kept:}$item" ;;
+        esac
+    done
+    printf '%s' "$kept"
+}
+
 # Linux executables built against the Sandbox Python environment need its
 # shared libraries when launched directly or through mpirun. Retain the MPI,
-# NetCDF, and compiler library paths supplied by the loaded modules.
+# NetCDF, and compiler library paths supplied by the loaded modules. Entries an
+# earlier activation added, from this or another checkout, are removed first, so
+# the checkout sourced last is the one used: with two environments in the paths,
+# ngen can load one environment's Python and the other's libraries, and fail.
 if [ "$(uname -s)" = "Linux" ] && [ -d "$SANDBOX_ENV/lib" ]; then
-    case ":${LD_LIBRARY_PATH:-}:" in
-        *":$SANDBOX_ENV/lib:"*) ;;
-        *) export LD_LIBRARY_PATH="$SANDBOX_ENV/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
-    esac
+    SANDBOX_KEPT="$(sandbox_drop_envs "${LD_LIBRARY_PATH:-}")"
+    export LD_LIBRARY_PATH="$SANDBOX_ENV/lib${SANDBOX_KEPT:+:$SANDBOX_KEPT}"
 
     if [ -f "$SANDBOX_ENV/lib/libstdc++.so.6" ]; then
-        case ":${LIBRARY_PATH:-}:" in
-            *":$SANDBOX_ENV/lib:"*) ;;
-            *) export LIBRARY_PATH="$SANDBOX_ENV/lib${LIBRARY_PATH:+:$LIBRARY_PATH}" ;;
-        esac
+        SANDBOX_KEPT="$(sandbox_drop_envs "${LIBRARY_PATH:-}")"
+        export LIBRARY_PATH="$SANDBOX_ENV/lib${SANDBOX_KEPT:+:$SANDBOX_KEPT}"
 
-        case ":${LD_PRELOAD:-}:" in
-            *":$SANDBOX_ENV/lib/libstdc++.so.6:"*) ;;
-            *) export LD_PRELOAD="$SANDBOX_ENV/lib/libstdc++.so.6${LD_PRELOAD:+:$LD_PRELOAD}" ;;
-        esac
+        SANDBOX_KEPT="$(sandbox_drop_envs "${LD_PRELOAD:-}")"
+        export LD_PRELOAD="$SANDBOX_ENV/lib/libstdc++.so.6${SANDBOX_KEPT:+:$SANDBOX_KEPT}"
     fi
 fi
 
-case ":$PATH:" in
-    *":$SANDBOX_ENV/bin:"*) ;;
-    *) export PATH="$SANDBOX_ENV/bin:$PATH" ;;
-esac
+SANDBOX_KEPT="$(sandbox_drop_envs "$PATH")"
+export PATH="$SANDBOX_ENV/bin${SANDBOX_KEPT:+:$SANDBOX_KEPT}"
+unset SANDBOX_KEPT
+unset -f sandbox_drop_envs
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
 
 echo "NextGenSandbox environment loaded."

@@ -4,7 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
 from sandbox_workflow import cli as sandbox
@@ -98,3 +98,35 @@ class TestSandboxCommandLine(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestOtherSandboxEnvironment(unittest.TestCase):
+    def test_libraries_of_another_checkout_are_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            own = Path(tmp) / "ng_sandbox_x" / "build" / "gcc" / "venv" / "sandbox"
+            (own / "lib").mkdir(parents=True)
+            link = Path(tmp) / "env_link"
+            link.symlink_to(own)
+            other = Path(tmp) / "NextGenSandbox" / "build" / "gcc" / "venv" / "sandbox"
+            environ = {
+                "LD_PRELOAD": f"{own}/lib/libstdc++.so.6:{other}/lib/libstdc++.so.6",
+                "LD_LIBRARY_PATH": f"{link}/lib:{other}/lib:/opt/netcdf/lib",
+            }
+            self.assertEqual(
+                sandbox.other_sandbox_libraries(own, environ),
+                [f"LD_PRELOAD: {other}/lib/libstdc++.so.6", f"LD_LIBRARY_PATH: {other}/lib"],
+            )
+            self.assertEqual(sandbox.other_sandbox_libraries(own, {"LD_LIBRARY_PATH": f"{own}/lib"}), [])
+
+    def test_sandbox_stops_before_running_with_another_environment_loaded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            own = Path(tmp) / "build" / "venv" / "sandbox"
+            (own / "lib").mkdir(parents=True)
+            other = "/scratch/other/build/gcc/venv/sandbox/lib"
+            out = io.StringIO()
+            environ = {"SANDBOX_ENV": str(own), "CONDA_PREFIX": str(own), "LD_LIBRARY_PATH": other}
+            with patch.dict(os.environ, environ), redirect_stdout(out), self.assertRaises(SystemExit) as raised:
+                sandbox.check_sandbox_venv(Path(tmp) / "build")
+            self.assertEqual(raised.exception.code, 1)
+            self.assertIn(f"LD_LIBRARY_PATH: {other}", out.getvalue())
+            self.assertIn("source ./sandbox_activate.sh", out.getvalue())

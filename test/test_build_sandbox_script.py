@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -79,16 +80,18 @@ class TestBuildSandboxScript(unittest.TestCase):
         )
 
     def test_profile_exposes_sandbox_shared_libraries_on_linux(self):
+        # The behavior is tested in
+        # test_activation_replaces_another_checkouts_environment_in_the_paths.
         self.assertIn(
-            'export LD_LIBRARY_PATH="$SANDBOX_ENV/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"',
+            'export LD_LIBRARY_PATH="$SANDBOX_ENV/lib${SANDBOX_KEPT:+:$SANDBOX_KEPT}"',
             self.profile,
         )
         self.assertIn(
-            'export LIBRARY_PATH="$SANDBOX_ENV/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"',
+            'export LIBRARY_PATH="$SANDBOX_ENV/lib${SANDBOX_KEPT:+:$SANDBOX_KEPT}"',
             self.profile,
         )
         self.assertIn(
-            'export LD_PRELOAD="$SANDBOX_ENV/lib/libstdc++.so.6${LD_PRELOAD:+:$LD_PRELOAD}"',
+            'export LD_PRELOAD="$SANDBOX_ENV/lib/libstdc++.so.6${SANDBOX_KEPT:+:$SANDBOX_KEPT}"',
             self.profile,
         )
 
@@ -395,6 +398,57 @@ class TestBuildSandboxScript(unittest.TestCase):
             )
             self.assertIn("ERROR: Settings file not found", result.stdout)
             self.assertIn("status=1", result.stdout)
+
+    def test_activation_replaces_another_checkouts_environment_in_the_paths(self):
+        # Two checkouts in one shell: the one sourced last must come first, or
+        # ngen loads one environment's Python with the other's libraries.
+        if not sys.platform.startswith("linux"):
+            self.skipTest("library paths are set on Linux only")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._profile_checkout(Path(tmp) / "ng_sandbox_x")
+            (root / "sandbox_settings.sh").write_text('export SANDBOX_BUILD_DIR="$SANDBOX_REPO/build/gcc"\n')
+            env_dir = root / "build" / "gcc" / "venv" / "sandbox"
+            (env_dir / "bin").mkdir(parents=True)
+            (env_dir / "lib").mkdir()
+            (env_dir / "conda-meta").mkdir()
+            (env_dir / "conda-meta" / "pixi").write_text("")
+            (env_dir / "lib" / "libstdc++.so.6").write_text("")
+            python = env_dir / "bin" / "python"
+            python.write_text("#!/bin/sh\nexit 0\n")
+            python.chmod(0o755)
+
+            other = Path(tmp) / "NextGenSandbox" / "build" / "gcc" / "venv" / "sandbox"
+            env = self._clean_profile_env()
+            env["LD_LIBRARY_PATH"] = f"{other}/lib:/opt/netcdf/lib:{env_dir}/lib"
+            env["LD_PRELOAD"] = f"{other}/lib/libstdc++.so.6"
+            env["LIBRARY_PATH"] = f"{other}/lib"
+            env["PATH"] = f"{other}/bin:{env['PATH']}"
+
+            for shell in ("bash", "zsh"):
+                executable = shutil.which(shell)
+                if executable is None:
+                    continue
+                with self.subTest(shell=shell):
+                    result = subprocess.run(
+                        [
+                            executable,
+                            "-c",
+                            'source "$1" >/dev/null; source "$1" >/dev/null; '
+                            'printf "%s\\n" "$LD_LIBRARY_PATH" "$LD_PRELOAD" "$LIBRARY_PATH" "$PATH"',
+                            "_",
+                            str(root / "sandbox_activate.sh"),
+                        ],
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        check=True,
+                    )
+                    ld_library_path, ld_preload, library_path, path = result.stdout.splitlines()
+                    self.assertEqual(ld_library_path, f"{env_dir}/lib:/opt/netcdf/lib")
+                    self.assertEqual(ld_preload, f"{env_dir}/lib/libstdc++.so.6")
+                    self.assertEqual(library_path, f"{env_dir}/lib")
+                    self.assertTrue(path.startswith(f"{env_dir}/bin:"))
+                    self.assertNotIn(str(other), path)
 
     def test_settings_files_are_ignored_and_profile_is_tracked(self):
         gitignore = (self.repo_root / ".gitignore").read_text().splitlines()
