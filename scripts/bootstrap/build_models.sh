@@ -20,6 +20,11 @@ BUILD_MODELS=${MODELS:-OFF}
 BUILD_TROUTE=${TROUTE:-OFF}
 BUILD_CLEAN=${CLEAN:-false}
 BUILD_JOBS=${SANDBOX_BUILD_JOBS:-2}
+# REBUILD=true builds the requested components even when they are up to date.
+SANDBOX_REBUILD=${REBUILD:-false}
+# STATUS=ON only reports, for ./bootstrap.sh --check, whether each component is
+# up to date; it builds nothing.
+REPORT_STATUS=${STATUS:-OFF}
 
 if ! [[ "$BUILD_JOBS" =~ ^[1-9][0-9]*$ ]]; then
     echo "Error: SANDBOX_BUILD_JOBS must be a positive integer; received '$BUILD_JOBS'."
@@ -63,10 +68,112 @@ for arg in "$@"; do
         MODELS) BUILD_MODELS="$value" ;;
         TROUTE) BUILD_TROUTE="$value" ;;
         CLEAN)  BUILD_CLEAN="$value" ;;
+        REBUILD) SANDBOX_REBUILD="$value" ;;
+        STATUS) REPORT_STATUS="$value" ;;
         *) echo "Warning: unrecognized argument '$arg'" ;;
     esac
 done
 
+
+# --clean deletes the build folders first, so it always rebuilds.
+if [ "$BUILD_CLEAN" = true ]; then
+    SANDBOX_REBUILD=true
+fi
+export SANDBOX_REBUILD
+
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/build_records.sh"
+
+readonly MODEL_NAMES="noah-owp-modular cfe evapotranspiration SoilFreezeThaw SoilMoistureProfiles CASAM snow17 sac-sma"
+
+# Pinned commit for each model.
+pinned_model_commit() {
+    case "$1" in
+        noah-owp-modular)     echo "$NOM_COMMIT" ;;
+        cfe)                  echo "$CFE_COMMIT" ;;
+        evapotranspiration)   echo "$PET_COMMIT" ;;
+        SoilFreezeThaw)       echo "$SFT_COMMIT" ;;
+        SoilMoistureProfiles) echo "$SMP_COMMIT" ;;
+        CASAM)                echo "$CASAM_COMMIT" ;;
+        snow17)               echo "$SNOW17_COMMIT" ;;
+        sac-sma)              echo "$SACSMA_COMMIT" ;;
+        *) echo "Error: no pinned commit for model: $1" >&2; return 1 ;;
+    esac
+}
+
+###############################################################
+# What each component is built from (its build record), and whether its output
+# exists. Bump a component's "recipe" when its build options change, so
+# existing builds are rebuilt.
+
+ngen_expected_record() {
+    printf "recipe=1\ncommit=%s\nnetcdf_root=%s\nboost_root=%s\n%s" \
+        "$NGEN_COMMIT" "${NETCDF_ROOT:-}" "${BOOST_ROOT:-}" "$(compiler_fingerprint)"
+}
+
+ngen_is_built() {
+    [ -x "$SANDBOX_BUILD_DIR/ngen/cmake_build/ngen" ]
+}
+
+model_dir() {
+    printf "%s\n" "$NGEN_DIR/extern/$1/$1"
+}
+
+model_expected_record() {
+    printf "recipe=1\ncommit=%s\n%s" "$(pinned_model_commit "$1")" "$(compiler_fingerprint)"
+}
+
+model_is_built() {
+    local build="$(model_dir "$1")/cmake_build"
+    [ -d "$build" ] && [ -n "$(find "$build" -maxdepth 3 \( -name 'lib*.so*' -o -name 'lib*.dylib' \) -print -quit 2>/dev/null)" ]
+}
+
+troute_expected_record() {
+    printf "recipe=1\ncommit=%s\nlocal_edits=%s\nnetcdf_root=%s\n%s" \
+        "$(git -C "$TROUTE_SUBMODULE" rev-parse HEAD 2>/dev/null)" \
+        "$(git -C "$TROUTE_SUBMODULE" diff HEAD 2>/dev/null | sha256_stdin)" \
+        "${NETCDF_ROOT:-}" "$(compiler_fingerprint)"
+}
+
+troute_is_built() {
+    "$SANDBOX_ENV/bin/python" -c "import nwm_routing" >/dev/null 2>&1
+}
+
+# For ./bootstrap.sh --check: one "OK|WARN<tab>message" line per component.
+report_component() {
+    local name="$1" label="$2" expected="$3" built="$4" step="$5" changes
+    if [ "$built" != yes ]; then
+        printf "WARN\t%s: not built yet (./bootstrap.sh %s)\n" "$label" "$step"
+        return
+    fi
+    changes="$(build_record_changes "$name" "$expected")"
+    if [ -z "$changes" ]; then
+        printf "OK\t%s: up to date\n" "$label"
+    elif [ "$changes" = "no record of an earlier build" ]; then
+        printf "OK\t%s: built (recorded at the next ./bootstrap.sh %s)\n" "$label" "$step"
+    else
+        printf "WARN\t%s: out of date, %s changed (./bootstrap.sh %s)\n" "$label" "$changes" "$step"
+    fi
+}
+
+yes_if() { if "$@"; then echo yes; else echo no; fi; }
+
+if [ "$REPORT_STATUS" = "ON" ]; then
+    report_component ngen ngen "$(ngen_expected_record)" "$(yes_if ngen_is_built)" --ngen
+    any_model_built=no
+    for model in $MODEL_NAMES; do
+        model_is_built "$model" && any_model_built=yes
+    done
+    if [ "$any_model_built" = no ]; then
+        printf "WARN\tmodels: not built yet (./bootstrap.sh --models)\n"
+    else
+        for model in $MODEL_NAMES; do
+            report_component "models/$model" "$model" "$(model_expected_record "$model")" \
+                "$(yes_if model_is_built "$model")" --models
+        done
+    fi
+    report_component troute t-route "$(troute_expected_record)" "$(yes_if troute_is_built)" --troute
+    exit 0
+fi
 
 ###############################################################
 # Check if current active venv matches the sandbox venv
@@ -192,6 +299,15 @@ checkout_pinned_ngen() {
 
 build_ngen()
 {
+    local expected
+    expected="$(ngen_expected_record)"
+    if ngen_is_built && adopt_existing_build ngen ngen "$expected" \
+        "$SANDBOX_BUILD_DIR/ngen" "$NGEN_COMMIT" "$SANDBOX_BUILD_DIR/ngen/cmake_build"; then
+        return 0
+    fi
+    component_needs_build ngen ngen "$expected" "$(yes_if ngen_is_built)" || return 0
+    remove_build_record ngen
+
     pushd "$SANDBOX_BUILD_DIR" >/dev/null || return 1
 
     if [ "$BUILD_CLEAN" = true ]; then
@@ -220,10 +336,12 @@ build_ngen()
 	  -DNGEN_WITH_MPI=ON \
 	  -DNetCDF_ROOT=${NETCDF_ROOT}/lib \
 	  -B ${builddir} \
-	  -S .
+	  -S . || { popd >/dev/null; return 1; }
 
-    cmake --build "${builddir}" --target ngen --parallel "$BUILD_JOBS"
+    cmake --build "${builddir}" --target ngen --parallel "$BUILD_JOBS" \
+        || { popd >/dev/null; return 1; }
     popd >/dev/null || return 1
+    write_build_record ngen "$expected"
 }
 
 
@@ -238,6 +356,12 @@ build_troute()
         echo "Run: git submodule update --init --recursive extern/t-route"
         return 1
     fi
+    # The record includes local edits to the t-route source, which are built
+    # in. A t-route built before build records existed is rebuilt once.
+    component_needs_build troute t-route "$(troute_expected_record)" \
+        "$(yes_if troute_is_built)" || return 0
+    remove_build_record troute
+
     echo "Building t-route from: $TROUTE_SUBMODULE"
     pushd "$TROUTE_SUBMODULE" >/dev/null || return 1
 
@@ -279,6 +403,11 @@ build_troute()
     fi
 
     popd
+    if [ "$compiler_status" -eq 0 ] && troute_is_built; then
+        # Recorded after the build, which patches t-route's makefile and setup
+        # files on Linux; those patches are then part of the recorded state.
+        write_build_record troute "$(troute_expected_record)"
+    fi
     return "$compiler_status"
 }
 
@@ -308,24 +437,23 @@ build_models() {
     }
 
 
-    # Pinned commit for each model in the loop below.
-    pinned_model_commit() {
-        case "$1" in
-            noah-owp-modular)     echo "$NOM_COMMIT" ;;
-            cfe)                  echo "$CFE_COMMIT" ;;
-            evapotranspiration)   echo "$PET_COMMIT" ;;
-            SoilFreezeThaw)       echo "$SFT_COMMIT" ;;
-            SoilMoistureProfiles) echo "$SMP_COMMIT" ;;
-            *) echo "Error: no pinned commit for model: $1" >&2; return 1 ;;
-        esac
-    }
-
     # Model loop
-    for model in noah-owp-modular cfe evapotranspiration SoilFreezeThaw SoilMoistureProfiles CASAM snow17 sac-sma; do
+    local expected
+    for model in $MODEL_NAMES; do
 	echo "#-----------------------------------------------"
         echo "# Building model: $model"
 	echo "#---------------------------------- -------------"
-	
+
+        expected="$(model_expected_record "$model")"
+        if model_is_built "$model" && adopt_existing_build "models/$model" "$model" "$expected" \
+            "extern/$model/$model" "$(pinned_model_commit "$model")" "extern/$model/$model/$builddir"; then
+            continue
+        fi
+        if ! component_needs_build "models/$model" "$model" "$expected" "$(yes_if model_is_built "$model")"; then
+            continue
+        fi
+        remove_build_record "models/$model"
+
         case "$model" in
 
         noah-owp-modular)
@@ -378,6 +506,7 @@ build_models() {
             echo "Unknown model: $model"
             ;;
         esac
+        write_build_record "models/$model" "$expected"
     done
 
     popd >/dev/null || return 1

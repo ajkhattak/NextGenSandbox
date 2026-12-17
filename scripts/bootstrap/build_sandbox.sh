@@ -138,6 +138,7 @@ summarize_sandbox_build()
 }
 
 source "$SANDBOX_DIR/scripts/bootstrap/pixi_envs.sh"
+source "$SANDBOX_DIR/scripts/bootstrap/build_records.sh"
 
 #####################################################
 # Locked environments from pixi.toml and pixi.lock (preferred)
@@ -204,11 +205,43 @@ create_or_update_conda_environment()
 }
 
 #####################################################
+# What the conda environments are built from. pixi environments need no record:
+# pixi itself skips an install that already matches pixi.lock.
+conda_environments_expected_record()
+{
+    local conda_dir="$SANDBOX_DIR/scripts/bootstrap/conda" file
+    printf "recipe=1\n"
+    for file in "$conda_dir/venv_sandbox.yaml" "$conda_dir/venv_forcing.yaml" \
+        "$conda_dir/requirements_forcing.txt" "$SANDBOX_DIR/pyproject.toml"; do
+        printf "%s=%s\n" "$(basename "$file")" "$(sha256_stdin < "$file" 2>/dev/null)"
+    done
+    printf "ngen-cal=%s\n" "$(git -C "$SANDBOX_DIR/extern/ngen-cal" rev-parse HEAD 2>/dev/null)"
+}
+
+conda_environments_built()
+{
+    local env_path
+    for env_path in "$SANDBOX_ENV" "$FORCING_ENV"; do
+        [ ! -L "$env_path" ] && [ -d "$env_path/conda-meta" ] && [ -x "$env_path/bin/python" ] \
+            || return 1
+    done
+}
+
+#####################################################
 # Unlocked environments with the user's own conda (or mamba)
 build_sandbox_with_conda()
 {
     local conda_dir="$SANDBOX_DIR/scripts/bootstrap/conda"
     local solver
+    local expected built=no
+
+    expected="$(conda_environments_expected_record)"
+    conda_environments_built && built=yes
+    if ! component_needs_build conda-environments "The conda environments" "$expected" "$built"; then
+        summarize_sandbox_build
+        return
+    fi
+    remove_build_record conda-environments
 
     if ! CONDA_EXE_PATH="$(find_conda_exe)"; then
         echo "ERROR: conda was not found in PATH, and CONDA_EXE is not set." >&2
@@ -264,7 +297,8 @@ build_sandbox_with_conda()
     create_or_update_conda_environment "$solver" "$FORCING_ENV" "$conda_dir/venv_forcing.yaml" \
         || return 1
 
-    summarize_sandbox_build
+    summarize_sandbox_build || return 1
+    write_build_record conda-environments "$expected"
 }
 
 #####################################################

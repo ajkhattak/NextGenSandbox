@@ -11,6 +11,7 @@ BUILD_NGEN=OFF
 BUILD_MODELS=OFF
 BUILD_TROUTE=OFF
 BUILD_CLEAN=false
+BUILD_REBUILD=false
 
 COLOR_RESET=""
 COLOR_GREEN=""
@@ -52,8 +53,14 @@ Options:
   --ngen      Build ngen
   --models    Build model libraries
   --troute    Build/install t-route
-  --clean     Clean build artifacts where supported
+  --rebuild   Build the requested components even when they are up to date
+  --clean     Delete build folders where supported, then rebuild
   -h, --help  Show this help message
+
+Components that are already up to date are skipped: ngen, each model, and
+t-route are rebuilt only when their pinned commit, the compilers, or (for
+t-route) local source edits changed; pixi environments are checked against
+pixi.lock; conda environments against their environment files.
 EOF
 }
 
@@ -68,6 +75,7 @@ for arg in "$@"; do
       --models)  BUILD_MODELS=ON ;;
       --troute)  BUILD_TROUTE=ON ;;
       --clean)   BUILD_CLEAN=true ;;
+      --rebuild) BUILD_REBUILD=true ;;
       *) echo "Unknown option: $arg"; exit 1 ;;
   esac
 done
@@ -865,6 +873,28 @@ run_check() {
     fi
     echo ""
 
+    # Whether ngen, each model, and t-route match what they would be built from
+    # now (scripts/bootstrap/build_records.sh).
+    echo "Build Status"
+    local status_line status_kind status_text
+    while IFS= read -r status_line; do
+        [ -n "$status_line" ] || continue
+        status_kind="${status_line%%$'\t'*}"
+        status_text="${status_line#*$'\t'}"
+        if [ "$status_kind" = "OK" ]; then
+            status_ok "$status_text"
+        else
+            status_warn "$status_text"
+            case "$status_text" in
+                *"(./bootstrap.sh "*")")
+                    status_text="${status_text##*\(}"
+                    add_recommendation "Run: ${status_text%\)}"
+                    ;;
+            esac
+        fi
+    done < <(STATUS=ON bash "$sandbox_dir/scripts/bootstrap/build_models.sh" 2>/dev/null)
+    echo ""
+
     echo "Submodules"
     if git -C "$sandbox_dir" submodule status >/dev/null 2>&1; then
         while read -r line; do
@@ -897,6 +927,12 @@ fi
 
 
 # Run steps
+# --clean deletes build folders first, so it always rebuilds.
+if [ "$BUILD_CLEAN" = true ]; then
+    BUILD_REBUILD=true
+fi
+export SANDBOX_REBUILD="$BUILD_REBUILD"
+
 if [ "$BUILD_SANDBOX" = "ON" ]; then
     source ./scripts/bootstrap/build_sandbox.sh
 fi
@@ -910,5 +946,6 @@ if [ "$BUILD_NGEN" = "ON" ] || [ "$BUILD_MODELS" = "ON" ] || [ "$BUILD_TROUTE" =
         NGEN="$BUILD_NGEN" \
         MODELS="$BUILD_MODELS" \
         TROUTE="$BUILD_TROUTE" \
-        CLEAN="$BUILD_CLEAN"
+        CLEAN="$BUILD_CLEAN" \
+        REBUILD="$BUILD_REBUILD"
 fi

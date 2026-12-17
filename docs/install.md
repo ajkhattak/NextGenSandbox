@@ -127,7 +127,11 @@ existing ngen build was configured with a different compiler family.
 
 The final check should find the `ngen` executable, the Sandbox and forcing
 Python environments, key Python imports, required R packages, and initialized
-submodules.
+submodules. Its **Build Status** section should report ngen, the models, and
+t-route as up to date.
+
+Running a build again only rebuilds what changed. See
+[Rebuilding](#rebuilding).
 
 The t-route source is pinned as `extern/t-route`. The build compiles directly
 in that directory and installs into `$SANDBOX_ENV`, including local source
@@ -559,13 +563,47 @@ To share an updated t-route revision, commit and push the change in
 `extern/t-route`, then commit the updated submodule pointer in NextGenSandbox.
 Local edits can be tested with `./bootstrap.sh --troute` before committing.
 Build artifacts and Linux compiler compatibility patches are created directly
-in the submodule. Rebuild t-route when switching compiler setups (settings files), and do not
-run two t-route builds simultaneously from the same checkout.
+in the submodule. `./bootstrap.sh --troute` rebuilds t-route when its source
+or the compilers changed (see [Rebuilding](#rebuilding)). Do not run two
+t-route builds simultaneously from the same checkout.
 
 Set a distinct `SANDBOX_BUILD_DIR` in each settings file, such as `build/gcc` or
 `build/intel`, so compiled libraries from different toolchains never mix. Do
 not reuse an existing build directory after changing the compiler or MPI
 implementation.
+
+#### Rebuilding
+
+`./bootstrap.sh` skips a component that is already up to date and prints, for
+example, `ngen is up to date; skipping. Use --rebuild to build it again.` After
+each successful build it records what the component was built from, in
+`$SANDBOX_BUILD_DIR/.build_records/`, and rebuilds the component automatically
+when that changes:
+
+| Component | Rebuilt when |
+|---|---|
+| ngen | its pinned commit, the compilers (`CC`, `CXX`, `FC`), `NETCDF_ROOT`, or `BOOST_ROOT` changed |
+| each model | its pinned commit or the compilers changed |
+| t-route | its submodule commit, local edits to its source, the compilers, or `NETCDF_ROOT` changed |
+| conda environments | their environment files, `pyproject.toml`, or the ngen-cal commit changed |
+| pixi environments | `pixi.lock` changed (pixi checks this itself) |
+
+The compilers are compared by path and version, so loading a different
+compiler module also triggers a rebuild. To build anyway, add `--rebuild`:
+
+```bash
+./bootstrap.sh --ngen --rebuild
+```
+
+`--rebuild` applies to the components named on the same command line. To
+rebuild only one of several, run it on its own. `--clean` deletes the build
+folders first and always rebuilds.
+
+`./bootstrap.sh --check` reports each component as up to date, out of date
+(with what changed), or not built yet. Builds made before build records
+existed are kept: ngen and the models are recorded on their next build when
+they are at their pinned commit and were built with the current compilers;
+t-route is rebuilt once.
 
 #### Pinned source versions
 
@@ -584,7 +622,8 @@ moving branch.
 `./bootstrap.sh --models` refuses to move a model checkout that has
 uncommitted changes to tracked files. Commit or save those changes first.
 
-To update a component, change its commit, rebuild it, and rerun the smoke
+To update a component, change its commit, rebuild it (the changed commit
+triggers the rebuild), and rerun the smoke
 test before committing the new pin. The formulation configuration check in
 GitHub Actions reads model parameter tables at the Noah-OWP-Modular and CASAM
 commits pinned there, so a new pin is picked up automatically. To change a Python or R dependency, edit

@@ -6,6 +6,13 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Upgrade notes
 
+- **`./bootstrap.sh` skips components that are already up to date.** ngen,
+  each model, t-route, and conda environments are rebuilt only when what they
+  are built from changed (a pinned commit, the compilers, local t-route edits,
+  environment files). Add `--rebuild` to build them anyway. Existing ngen and
+  model builds are kept when they match their pinned commit and the current
+  compilers; t-route is rebuilt once. `./bootstrap.sh --check` has a new
+  **Build Status** section. See "Rebuilding" in `docs/install.md`.
 - **`sandbox --subset` downloads the hydrofabric when `gpkg_path` is not
   set.** `subsetting.hydrofabric.gpkg_path` is now optional. Without it,
   `--subset` uses the NextGenSandbox CONUS hydrofabric

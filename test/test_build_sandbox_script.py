@@ -713,6 +713,174 @@ class TestBuildSandboxScript(unittest.TestCase):
         )
 
 
+    # ------------------------------------------------------------------
+    # Build records: skip what is up to date, rebuild what changed
+    # ------------------------------------------------------------------
+    def _records(self, script, build_dir, **extra):
+        """Run bash with build_records.sh sourced; return the completed process."""
+        helpers = self.repo_root / "scripts" / "bootstrap" / "build_records.sh"
+        env = {"PATH": os.environ["PATH"], "HOME": str(build_dir), "SANDBOX_BUILD_DIR": str(build_dir), **extra}
+        return subprocess.run(
+            ["bash", "-c", f'source "$1"\n{script}', "_", str(helpers)],
+            env=env, capture_output=True, text=True,
+        )
+
+    def test_component_needs_build_decisions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp)
+            decide = 'component_needs_build demo Demo "$EXPECTED" "$BUILT"; echo "status=$?"'
+
+            def run(built, expected="commit=a\nCC=x", **extra):
+                return self._records(
+                    f'EXPECTED="$(printf "{expected}")"; BUILT={built}; {decide}', build, **extra
+                ).stdout
+
+            self.assertIn("Demo: not built yet; building", run("no"))
+            self.assertIn("status=0", run("no"))
+            self.assertIn("no build record yet; rebuilding once", run("yes"))
+
+            self._records('write_build_record demo "$(printf "commit=a\\nCC=x")"', build)
+            output = run("yes")
+            self.assertIn("Demo is up to date; skipping. Use --rebuild to build it again.", output)
+            self.assertIn("status=1", output)
+
+            output = run("yes", expected="commit=b\nCC=x")
+            self.assertIn("Demo: commit changed since it was built; rebuilding", output)
+            self.assertIn("status=0", output)
+
+            output = run("yes", SANDBOX_REBUILD="true")
+            self.assertIn("Demo: rebuilding (--rebuild)", output)
+            self.assertIn("status=0", output)
+
+    def test_compiler_fingerprint_follows_the_compilers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, version in (("cc-12", "gcc 12.3.0"), ("cc-13", "gcc 13.2.0")):
+                tool = root / name
+                tool.write_text(f"#!/bin/sh\necho '{version}'\n")
+                tool.chmod(0o755)
+            first = self._records("compiler_fingerprint", root, CC=str(root / "cc-12")).stdout
+            second = self._records("compiler_fingerprint", root, CC=str(root / "cc-13")).stdout
+            self.assertIn(f"CC={root / 'cc-12'} | gcc 12.3.0", first)
+            self.assertNotEqual(first, second)
+
+    def test_existing_build_is_adopted_only_at_pinned_commit_with_same_compilers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkout = root / "model"
+            checkout.mkdir()
+            git = ["git", "-C", str(checkout), "-c", "user.name=t", "-c", "user.email=t@t"]
+            subprocess.run(git[:3] + ["init", "-q"], check=True)
+            subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "x"], check=True)
+            head = subprocess.run(
+                git[:3] + ["rev-parse", "HEAD"], capture_output=True, text=True, check=True
+            ).stdout.strip()
+            cc = root / "mpicc"
+            cc.write_text("#!/bin/sh\necho 'gcc 12'\n")
+            cc.chmod(0o755)
+            build = checkout / "cmake_build"
+            build.mkdir()
+            (build / "CMakeCache.txt").write_text(f"CMAKE_C_COMPILER:FILEPATH={cc}\n")
+
+            def adopt(commit, compiler):
+                return self._records(
+                    f'adopt_existing_build models/x x "commit={commit}" "{checkout}" "{commit}" "{build}"; '
+                    'echo "status=$?"',
+                    root / "records", CC=str(compiler),
+                )
+
+            self.assertIn("status=1", adopt("0" * 40, cc).stdout)          # not at the pinned commit
+            other = root / "other-cc"
+            other.write_text("#!/bin/sh\necho 'gcc 13'\n")
+            other.chmod(0o755)
+            self.assertIn("status=1", adopt(head, other).stdout)           # built with other compilers
+            result = adopt(head, cc)
+            self.assertIn("x is already built at its pinned commit; recorded it and skipping.", result.stdout)
+            self.assertIn("status=0", result.stdout)
+            self.assertEqual(
+                (root / "records" / ".build_records" / "models" / "x").read_text(), f"commit={head}\n"
+            )
+            self.assertIn("status=1", adopt(head, cc).stdout)              # a record exists now
+
+    def _fake_ngen_build(self, root):
+        """A build folder with an ngen executable, and an activated fake Sandbox env."""
+        build = root / "build"
+        ngen = build / "ngen" / "cmake_build"
+        ngen.mkdir(parents=True)
+        (ngen / "ngen").write_text("#!/bin/sh\n")
+        (ngen / "ngen").chmod(0o755)
+        env_dir = build / "venv" / "sandbox"
+        (env_dir / "bin").mkdir(parents=True)
+        python = env_dir / "bin" / "python"
+        python.write_text("#!/bin/sh\nexit 1\n")  # t-route is not importable
+        python.chmod(0o755)
+        return build, env_dir
+
+    def test_build_status_reports_each_component(self):
+        script = self.repo_root / "scripts" / "bootstrap" / "build_models.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            build, env_dir = self._fake_ngen_build(Path(tmp))
+            env = {
+                "PATH": os.environ["PATH"], "HOME": tmp, "STATUS": "ON",
+                "SANDBOX_DIR": str(self.repo_root), "SANDBOX_BUILD_DIR": str(build),
+                "NGEN_DIR": str(build / "ngen"), "SANDBOX_ENV": str(env_dir),
+            }
+            output = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True).stdout
+            self.assertIn("OK\tngen: built (recorded at the next ./bootstrap.sh --ngen)", output)
+            self.assertIn("WARN\tmodels: not built yet (./bootstrap.sh --models)", output)
+            self.assertNotIn("cfe", output)
+            self.assertIn("WARN\tt-route: not built yet (./bootstrap.sh --troute)", output)
+
+            # A record that matches: up to date. A different pinned commit: out of date.
+            record = build / ".build_records" / "ngen"
+            record.parent.mkdir()
+            ngen_commit = re.search(r'NGEN_COMMIT="([0-9a-f]+)"', script.read_text()).group(1)
+            fingerprint = self._records("compiler_fingerprint", build).stdout.rstrip("\n")
+            record.write_text(
+                f"recipe=1\ncommit={ngen_commit}\nnetcdf_root=\nboost_root=\n{fingerprint}\n"
+            )
+            output = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True).stdout
+            self.assertIn("OK\tngen: up to date", output)
+
+            record.write_text(record.read_text().replace(ngen_commit, "0" * 40))
+            output = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True).stdout
+            self.assertIn("WARN\tngen: out of date, commit changed (./bootstrap.sh --ngen)", output)
+
+    def test_up_to_date_ngen_is_skipped_unless_rebuild(self):
+        script = self.repo_root / "scripts" / "bootstrap" / "build_models.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            build, env_dir = self._fake_ngen_build(Path(tmp))
+            ngen_commit = re.search(r'NGEN_COMMIT="([0-9a-f]+)"', script.read_text()).group(1)
+            fingerprint = self._records("compiler_fingerprint", build).stdout.rstrip("\n")
+            record = build / ".build_records" / "ngen"
+            record.parent.mkdir()
+            record.write_text(
+                f"recipe=1\ncommit={ngen_commit}\nnetcdf_root=\nboost_root=\n{fingerprint}\n"
+            )
+            env = {
+                "PATH": os.environ["PATH"], "HOME": tmp,
+                "SANDBOX_DIR": str(self.repo_root), "SANDBOX_BUILD_DIR": str(build),
+                "NGEN_DIR": str(build / "ngen"), "SANDBOX_ENV": str(env_dir),
+                "CONDA_PREFIX": str(env_dir),
+            }
+            result = subprocess.run(
+                ["bash", str(script), "NGEN=ON"], env=env, capture_output=True, text=True
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("ngen is up to date; skipping. Use --rebuild to build it again.", result.stdout)
+            self.assertNotIn("Checking out pinned ngen commit", result.stdout)
+
+    def test_bootstrap_offers_rebuild_and_reports_build_status(self):
+        bootstrap = (self.repo_root / "bootstrap.sh").read_text()
+        self.assertIn("--rebuild) BUILD_REBUILD=true", bootstrap)
+        self.assertIn('REBUILD="$BUILD_REBUILD"', bootstrap)
+        self.assertIn('export SANDBOX_REBUILD="$BUILD_REBUILD"', bootstrap)
+        self.assertIn('echo "Build Status"', bootstrap)
+        usage = subprocess.run(
+            ["bash", str(self.repo_root / "bootstrap.sh"), "--help"], capture_output=True, text=True
+        ).stdout
+        self.assertIn("--rebuild   Build the requested components even when they are up to date", usage)
+
     def _bin_dir_without_python(self, root):
         """A PATH directory with the usual system tools but no Python, conda, or pixi."""
         bin_dir = root / "system-bin"

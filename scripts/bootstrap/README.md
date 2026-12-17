@@ -18,6 +18,9 @@ be run directly.
 - `sandbox_env.sh` is the internal, non-persistent path initializer sourced
   by `sandbox_activate.sh` in the repository root.
 - `conda/` contains the environment definitions for the conda build.
+- `build_records.sh` records what each component was built from, in
+  `$SANDBOX_BUILD_DIR/.build_records/`, so builds skip components that are
+  up to date (`./bootstrap.sh --rebuild` builds them anyway).
 
 Users source `sandbox_activate.sh` from the repository root and keep their
 site settings in `sandbox_settings.sh`; the internal scripts never modify
