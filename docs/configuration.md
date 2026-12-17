@@ -341,7 +341,9 @@ full set of gages available to workflow steps.
 `sandbox` uses `input_dir` and `output_dir` exactly as written and changes
 folders while it runs, so `sandbox validate` reports a relative path, `~`, or
 `$HOME` there as an error. Sandbox Launcher configurations are the exception:
-the launcher resolves relative paths from its configuration file's folder.
+the launcher, and `sandbox` when it runs a launcher file, take relative paths
+from the file's folder (see
+[Formulations and Launcher configuration](#formulations-and-launcher-configuration)).
 
 `general.gages` is the authoritative project gage set. The `gages` fields under
 `subsetting`, `forcings`, and `simulation` only filter that set for an
@@ -390,7 +392,7 @@ and vegetation attributes.
 
 | Field | Meaning |
 |---|---|
-| `hydrofabric.version` | Source hydrofabric version. NextGenSandbox supports `"2.2"` only. |
+| `hydrofabric.version` | Source hydrofabric version. NextGenSandbox supports `"2.2"` only, the default. Leave the `hydrofabric` block out to subset from the NextGenSandbox hydrofabric. |
 | `hydrofabric.gpkg_path` | Source hydrofabric geopackage. Its version must match `hydrofabric.version`. Leave it out to use the [NextGenSandbox hydrofabric](https://zenodo.org/records/25265509), which `sandbox --subset` downloads to `$SANDBOX_DATA_DIR/hydrofabric` the first time. |
 | `hydrofabric.compute_divide_attributes` | Compute DEM-derived divide attributes during subsetting. Default `false`, for a geopackage that already contains them, such as the [NextGenSandbox hydrofabric](https://zenodo.org/records/25265509). Set `true` to subset from Lynker Spatial's hydrofabric; the attributes are then computed from `dem` (and `vegetation`, if enabled), which needs internet access. |
 | `dem.input_file` | Your own DEM file or VRT, used when `compute_divide_attributes` is `true`. When omitted, Sandbox uses Lynker Spatial's USGS 3DEP DEM, `s3://lynker-spatial/gridded/3DEP/USGS_seamless_DEM_13.vrt`. |
@@ -836,9 +838,20 @@ launcher:
 
 Each launcher formulation also includes a `selection` that assigns gages to
 that model setup. When a launcher configuration contains exactly one named
-formulation, it can also be passed directly to `sandbox`; Sandbox ignores
-`selection` and uses `general.gages` plus `simulation.gages`. A configuration
-with multiple formulations must use `sandbox-launcher`.
+formulation, it can also be passed directly to `sandbox`, for example to
+prepare resources or to debug one basin with the campaign file. Sandbox reads
+it the way the launcher does:
+
+- it ignores the `launcher` block and `selection`, and uses `general.gages`
+  plus `simulation.gages`;
+- it takes relative paths from the file's folder: `general.input_dir`,
+  `general.output_dir`, the gage list file, `forcings.forcing_dir`, and the
+  observation files.
+
+The workflow steps read these settings from `.<name>.sandbox.yaml`, which
+`sandbox` writes next to the launcher file `<name>.yaml` on each run; edit the
+launcher file, not that one. A configuration with multiple formulations must
+use `sandbox-launcher`.
 
 Both Sandbox and Sandbox Launcher write each simulation beneath its named
 formulation: `<output_dir>/<formulation>/<gage_id>`. An optional

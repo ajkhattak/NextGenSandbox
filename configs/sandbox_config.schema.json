@@ -299,7 +299,13 @@
       "type": "object",
       "properties": {
         "hydrofabric": {
-          "$ref": "#/definitions/Hydrofabric"
+          "title": "Hydrofabric",
+          "description": "Source hydrofabric; leave it out to subset from the NextGenSandbox hydrofabric 2.2.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Hydrofabric"
+            }
+          ]
         },
         "dem": {
           "$ref": "#/definitions/Dem"
@@ -330,9 +336,6 @@
           ]
         }
       },
-      "required": [
-        "hydrofabric"
-      ],
       "additionalProperties": false
     },
     "ForcingTime": {

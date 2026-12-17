@@ -337,12 +337,18 @@ class TestParkedBlocksAndLauncher(unittest.TestCase):
         self.assertEqual(report.format(include_notes=False).splitlines()[0].split(": ")[-1], "no problems found.")
 
     def test_retired_gpkg_pattern_and_launcher_only_keys(self):
+        # A launcher file with one formulation runs with sandbox, which ignores
+        # its launcher block and selection; selection alone is still reported.
         self.config["general"]["gages"]["gpkg"] = {"dir": "/data/*<gage_id>*.gpkg", "pattern": "gage_"}
         self.config["launcher"] = {"campaign_name": "x"}
         self.config["formulations"]["pet_cfe"]["selection"] = "all"
         _, found = issues(self.config)
         self.assertIn("general.gages.gpkg.dir", found[("error", "general.gages.gpkg.pattern")])
-        self.assertIn("sandbox-launcher", found[("error", "launcher")])
+        self.assertIn("sandbox-launcher uses them", found[("note", "launcher")])
+        self.assertNotIn(("error", "formulations.pet_cfe.selection"), found)
+
+        del self.config["launcher"]
+        _, found = issues(self.config)
         self.assertIn("sandbox-launcher", found[("error", "formulations.pet_cfe.selection")])
 
     def test_shipped_launcher_config_passes_the_launcher_check(self):

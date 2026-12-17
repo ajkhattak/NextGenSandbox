@@ -109,3 +109,6 @@ test/*
 !test/*.sh
 # The ngen-cal plugin tests
 !test/plugins/
+
+# Written by sandbox when it runs a Sandbox Launcher configuration
+.*.sandbox.yaml

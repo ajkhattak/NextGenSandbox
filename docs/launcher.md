@@ -27,7 +27,10 @@ cp "$SANDBOX_DIR/configs/launcher/launcher_config.yaml" launcher_dds.yaml
 Keep `general.input_dir`, `general.output_dir`, forcing settings, observations,
 calibration settings, and simulation time windows in this one file. There is
 no second Sandbox configuration to maintain. Relative paths are resolved from
-the launcher YAML's directory.
+the launcher YAML's directory. With one formulation, the same file also runs
+with `sandbox`, for example to prepare resources or to debug one basin, which
+reads it the same way (see
+[Formulations and Launcher configuration](configuration.md#formulations-and-launcher-configuration)).
 
 The launcher changes only these concepts:
 

@@ -82,6 +82,7 @@ HARD_FAILURE_STATES = {
 }
 from sandbox_workflow import helper
 from sandbox_workflow.config_schema import check_launcher_sandbox_config
+from sandbox_workflow.launcher_files import resolve_path  # also how sandbox reads a launcher file
 from sandbox_workflow.calibration_config import (
     absolutize_optimizer_settings_file,
     load_calibration_settings,
@@ -249,13 +250,6 @@ def load_yaml(path: Path) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ValueError(f"Expected YAML mapping in {path}")
     return data
-
-
-def resolve_path(base_dir: Path, value: str | Path) -> Path:
-    path = Path(value).expanduser()
-    if path.is_absolute():
-        return path
-    return base_dir / path
 
 
 def command_with_launcher_environment(

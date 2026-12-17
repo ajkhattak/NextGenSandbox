@@ -15,7 +15,7 @@ from pathlib import Path
 import platform
 
 
-from . import batch, datasets, forcing, driver, helper, network_check, runner, trained_models
+from . import batch, datasets, forcing, driver, helper, launcher_files, network_check, runner, trained_models
 from .calibration_config import absolutize_optimizer_settings_file
 from .config_schema import check_config, load_and_validate
 from .context import SandboxContext
@@ -603,6 +603,16 @@ def main():
 
     if len(sys.argv) >= 2:
         check_config_before_run(sandbox_config)
+        # A Sandbox Launcher file with one formulation: every step, including the
+        # R subsetting and parallel jobs, reads its Sandbox configuration.
+        launcher_file = Path(sandbox_config)
+        sandbox_config = launcher_files.sandbox_config_file(launcher_file)
+        if sandbox_config != launcher_file:
+            print(
+                f"Running {launcher_file.name} with sandbox: its launcher settings are "
+                f"ignored, and relative paths are taken from {launcher_file.resolve().parent}. "
+                f"Settings used: {sandbox_config}"
+            )
 
     # --subset and --forc download data; stop at once when it cannot be reached.
     for step in ("subset", "forc"):

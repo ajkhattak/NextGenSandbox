@@ -207,6 +207,14 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
+- `sandbox` runs a Sandbox Launcher configuration with one formulation, as the
+  documentation describes, so the campaign file can prepare resources or debug
+  one basin. It rejected the `launcher` block and each formulation's
+  `selection`; it now ignores them and takes relative paths from the file's
+  folder, as the launcher does, writing the resulting settings to
+  `.<name>.sandbox.yaml` next to the file for the workflow steps. Also,
+  `subsetting.hydrofabric` may be left out: it defaults to the NextGenSandbox
+  hydrofabric 2.2.
 - dHBV runs stopped when ngen started Python, with `undefined symbol:
   XML_SetAllocTrackerActivationThreshold`: ngen's UDUNITS library from the HPC
   modules had already loaded an older expat than the Sandbox Python needs.

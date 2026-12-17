@@ -24,6 +24,8 @@ from typing import Any, Dict, List, Optional, Union
 
 import yaml
 
+from sandbox_workflow import launcher_files
+
 try:  # pydantic 2 ships the 1.x API as pydantic.v1
     from pydantic.v1 import BaseModel, Extra, Field, StrictBool, StrictInt, StrictStr
     from pydantic.v1 import ValidationError, conint, root_validator
@@ -226,7 +228,10 @@ class Vegetation(Strict):
 
 
 class Subsetting(Strict):
-    hydrofabric: Hydrofabric
+    hydrofabric: Hydrofabric = Field(
+        default_factory=Hydrofabric,
+        description="Source hydrofabric; leave it out to subset from the NextGenSandbox hydrofabric 2.2.",
+    )
     dem: Optional[Dem] = None
     vegetation: Optional[Vegetation] = None
     gages: Optional[StepGages] = Field(None, description="all, one gage ID, or a list of gage IDs.")
@@ -748,10 +753,7 @@ def full_path(value: str, base=None) -> str:
 def _path_checks(raw: dict, add, config_dir: Optional[Path]) -> None:
     # The workflow uses general.input_dir and general.output_dir exactly as
     # written and changes folders while it runs, so both must be full paths.
-    # Sandbox Launcher configurations are exempt: the launcher resolves these
-    # paths against its configuration file's folder.
-    if "launcher" in raw:
-        return
+    # (A Sandbox Launcher file has had them resolved against its folder.)
     for loc in PROJECT_PATHS:
         value = _get(raw, loc)
         if not isinstance(value, str) or PLACEHOLDER.search(value):
@@ -923,6 +925,17 @@ def validate_config(
     if not isinstance(config, dict):
         add("error", (), "the file must contain a YAML mapping with sections such as general and simulation")
         return report
+
+    if launcher_files.is_launcher_config(config):
+        # A Sandbox Launcher file: sandbox reads it as the launcher does.
+        config_dir = Path(path).resolve().parent if path else Path.cwd()
+        config = launcher_files.as_sandbox_config(config, config_dir)
+        add(
+            "note",
+            ("launcher",),
+            "sandbox ignores this block and each formulation's selection, and takes "
+            f"relative paths from {config_dir}; sandbox-launcher uses them",
+        )
 
     raw = json.loads(json.dumps(config, default=str))  # plain copy, dates as text
     for loc, message in RETIRED_KEYS.items():

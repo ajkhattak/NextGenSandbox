@@ -14,7 +14,7 @@ import yaml
 import pandas as pd
 import glob
 
-from sandbox_workflow import helper
+from sandbox_workflow import helper, launcher_files
 from sandbox_workflow.calibration_config import load_calibration_settings
 from sandbox_workflow.forcing_files import (
     netcdf_forcing_time_bounds,
@@ -107,6 +107,11 @@ class SandboxContext:
 
         with open(self.sandbox_config_path, "r") as file:
             self.sandbox_config = yaml.safe_load(file)
+        # A Sandbox Launcher file with one formulation runs as the launcher reads it.
+        self.sandbox_config = launcher_files.as_sandbox_config(
+            self.sandbox_config,
+            Path(self.sandbox_config_path).resolve().parent,
+        )
 
         self.input_dir = self.sandbox_config["general"].get("input_dir")
 
