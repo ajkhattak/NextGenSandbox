@@ -23,6 +23,11 @@ from sandbox_workflow import helper
 from sandbox_workflow.context import ml_models_in
 from sandbox_workflow.resource_paths import find_gpkg_file, render_gage_path
 
+# Libraries of the Sandbox environment that ngen processes load first (see
+# Runner.subprocess_environment); sandbox_activate.sh preloads the same ones.
+PRELOADED_LIBRARIES = ("libstdc++.so.6", "libexpat.so.1")
+
+
 class Runner:
     def __init__(self, ctx):
         self.ctx = ctx
@@ -54,16 +59,24 @@ class Runner:
         if self.os_name == "Linux":
             sandbox_env = Path(os.environ.get("SANDBOX_ENV", sys.prefix))
             library_dir = sandbox_env / "lib"
-            cxx_runtime = library_dir / "libstdc++.so.6"
-            if cxx_runtime.is_file():
+            if library_dir.is_dir():
                 run_env["LD_LIBRARY_PATH"] = self._prepend_environment_path(
                     str(library_dir),
                     run_env.get("LD_LIBRARY_PATH"),
                 )
-                run_env["LD_PRELOAD"] = self._prepend_environment_path(
-                    str(cxx_runtime),
-                    run_env.get("LD_PRELOAD"),
-                )
+            # ngen starts Python in a process whose own libraries, such as
+            # UDUNITS from the HPC modules, may already have loaded an older
+            # C++ runtime or expat. A library loads once per process, so the
+            # environment's Python modules would get the old one and fail
+            # ("undefined symbol"). Preload the environment's copies, which
+            # keep every older interface.
+            for name in reversed(PRELOADED_LIBRARIES):
+                library = library_dir / name
+                if library.is_file():
+                    run_env["LD_PRELOAD"] = self._prepend_environment_path(
+                        str(library),
+                        run_env.get("LD_PRELOAD"),
+                    )
 
         if self.os_name == "Darwin":
             run_env["PYTHONEXECUTABLE"] = (

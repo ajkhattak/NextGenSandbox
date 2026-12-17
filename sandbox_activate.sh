@@ -234,7 +234,7 @@ sandbox_drop_envs() {
         item="${rest%%:*}"
         rest="${rest#*:}"
         case "$item" in
-            "" | */venv/sandbox/bin | */venv/sandbox/lib | */venv/sandbox/lib/libstdc++.so.6) ;;
+            "" | */venv/sandbox/bin | */venv/sandbox/lib | */venv/sandbox/lib/lib*.so*) ;;
             *) kept="${kept:+$kept:}$item" ;;
         esac
     done
@@ -259,25 +259,38 @@ sandbox_reset_list() {
 
 # Linux executables built against the Sandbox Python environment need its
 # shared libraries when launched directly or through mpirun. Retain the MPI,
-# NetCDF, and compiler library paths supplied by the loaded modules. Entries an
-# earlier activation added, from this or another checkout, are always removed,
-# even when this environment adds none (a pixi environment has no
-# libstdc++.so.6 to preload), so the checkout sourced last is the one used: with
-# two environments in the paths, ngen can load one environment's Python and the
+# NetCDF, and compiler library paths supplied by the loaded modules.
+#
+# ngen starts Python in a process whose own libraries, such as UDUNITS from the
+# HPC modules, may already have loaded an older C++ runtime or expat. A library
+# loads once per process, so the environment's Python modules would get the old
+# one and fail ("undefined symbol"). The environment's copies, which keep every
+# older interface, are preloaded instead. sandbox --run does the same for the
+# processes it starts (PRELOADED_LIBRARIES in src/sandbox_workflow/runner.py).
+#
+# Entries an earlier activation added, from this or another checkout, are always
+# removed first, so the checkout sourced last is the one used: with two
+# environments in the paths, ngen can load one environment's Python and the
 # other's libraries, and fail.
 if [ "$(uname -s)" = "Linux" ]; then
     SANDBOX_LIB=""
-    SANDBOX_STDCXX=""
+    SANDBOX_PRELOAD=""
     if [ -d "$SANDBOX_ENV/lib" ]; then
         SANDBOX_LIB="$SANDBOX_ENV/lib"
     fi
-    if [ -f "$SANDBOX_ENV/lib/libstdc++.so.6" ]; then
-        SANDBOX_STDCXX="$SANDBOX_ENV/lib/libstdc++.so.6"
-    fi
+    for SANDBOX_NAME in libstdc++.so.6 libexpat.so.1; do
+        if [ -f "$SANDBOX_ENV/lib/$SANDBOX_NAME" ]; then
+            SANDBOX_PRELOAD="${SANDBOX_PRELOAD:+$SANDBOX_PRELOAD:}$SANDBOX_ENV/lib/$SANDBOX_NAME"
+        fi
+    done
     sandbox_reset_list LD_LIBRARY_PATH "$SANDBOX_LIB"
-    sandbox_reset_list LIBRARY_PATH "${SANDBOX_STDCXX:+$SANDBOX_LIB}"
-    sandbox_reset_list LD_PRELOAD "$SANDBOX_STDCXX"
-    unset SANDBOX_LIB SANDBOX_STDCXX
+    if [ -f "$SANDBOX_ENV/lib/libstdc++.so.6" ]; then
+        sandbox_reset_list LIBRARY_PATH "$SANDBOX_LIB"
+    else
+        sandbox_reset_list LIBRARY_PATH ""
+    fi
+    sandbox_reset_list LD_PRELOAD "$SANDBOX_PRELOAD"
+    unset SANDBOX_LIB SANDBOX_PRELOAD SANDBOX_NAME
 fi
 
 sandbox_reset_list PATH "$SANDBOX_ENV/bin"

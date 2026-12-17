@@ -77,6 +77,32 @@ class TestRunnerDryRun(unittest.TestCase):
             )
             self.assertEqual(os.environ.get("LD_PRELOAD"), original_preload)
 
+    def test_linux_runtime_preloads_the_environments_expat(self):
+        # A pixi environment has no libstdc++.so.6, but its Python needs its own
+        # expat even when ngen's libraries have loaded an older one.
+        for files, expected in (
+            (["libexpat.so.1"], ["libexpat.so.1"]),
+            (["libstdc++.so.6", "libexpat.so.1"], ["libstdc++.so.6", "libexpat.so.1"]),
+        ):
+            with self.subTest(files=files), tempfile.TemporaryDirectory() as temp_dir:
+                library_dir = Path(temp_dir) / "sandbox" / "lib"
+                library_dir.mkdir(parents=True)
+                for name in files:
+                    (library_dir / name).touch()
+                runner = Runner(SimpleNamespace())
+                runner.os_name = "Linux"
+                with patch.dict(
+                    os.environ,
+                    {"SANDBOX_ENV": str(library_dir.parent), "LD_PRELOAD": "/site/libfoo.so"},
+                    clear=False,
+                ):
+                    run_env = runner.subprocess_environment()
+                self.assertEqual(
+                    run_env["LD_PRELOAD"].split(os.pathsep),
+                    [str(library_dir / name) for name in expected] + ["/site/libfoo.so"],
+                )
+                self.assertEqual(run_env["LD_LIBRARY_PATH"].split(os.pathsep)[0], str(library_dir))
+
     def test_calibration_run_rejects_mismatched_resource_counts(self):
         ctx = SimpleNamespace(
             formulation="CFE",

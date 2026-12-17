@@ -83,8 +83,9 @@ class TestBuildSandboxScript(unittest.TestCase):
         # The behavior is tested in
         # test_activation_replaces_another_checkouts_environment_in_the_paths.
         self.assertIn('sandbox_reset_list LD_LIBRARY_PATH "$SANDBOX_LIB"', self.profile)
-        self.assertIn('sandbox_reset_list LIBRARY_PATH "${SANDBOX_STDCXX:+$SANDBOX_LIB}"', self.profile)
-        self.assertIn('sandbox_reset_list LD_PRELOAD "$SANDBOX_STDCXX"', self.profile)
+        self.assertIn('sandbox_reset_list LIBRARY_PATH "$SANDBOX_LIB"', self.profile)
+        self.assertIn('sandbox_reset_list LD_PRELOAD "$SANDBOX_PRELOAD"', self.profile)
+        self.assertIn("for SANDBOX_NAME in libstdc++.so.6 libexpat.so.1; do", self.profile)
 
     def test_subset_uses_binary_rann_dependency(self):
         self.assertIn("  - r-rann", self.subset_environment)
@@ -394,7 +395,8 @@ class TestBuildSandboxScript(unittest.TestCase):
         # Two checkouts in one shell: the one sourced last must come first, or
         # ngen loads one environment's Python with the other's libraries. A
         # pixi environment has no libstdc++.so.6 of its own to preload, but the
-        # other checkout's must still go.
+        # other checkout's must still go. The environment's expat is preloaded
+        # in both cases.
         if not sys.platform.startswith("linux"):
             self.skipTest("library paths are set on Linux only")
         for has_stdcxx in (True, False):
@@ -408,6 +410,7 @@ class TestBuildSandboxScript(unittest.TestCase):
                 (env_dir / "conda-meta" / "pixi").write_text("")
                 if has_stdcxx:
                     (env_dir / "lib" / "libstdc++.so.6").write_text("")
+                (env_dir / "lib" / "libexpat.so.1").write_text("")
                 python = env_dir / "bin" / "python"
                 python.write_text("#!/bin/sh\nexit 0\n")
                 python.chmod(0o755)
@@ -415,7 +418,7 @@ class TestBuildSandboxScript(unittest.TestCase):
                 other = Path(tmp) / "NextGenSandbox" / "build" / "gcc" / "venv" / "sandbox"
                 env = self._clean_profile_env()
                 env["LD_LIBRARY_PATH"] = f"{other}/lib:/opt/netcdf/lib:{env_dir}/lib"
-                env["LD_PRELOAD"] = f"{other}/lib/libstdc++.so.6"
+                env["LD_PRELOAD"] = f"{other}/lib/libstdc++.so.6:{other}/lib/libexpat.so.1"
                 env["LIBRARY_PATH"] = f"{other}/lib"
                 env["PATH"] = f"{other}/bin:{env['PATH']}"
 
@@ -441,11 +444,12 @@ class TestBuildSandboxScript(unittest.TestCase):
                         )
                         ld_library_path, ld_preload, library_path, path = result.stdout.splitlines()
                         self.assertEqual(ld_library_path, f"{env_dir}/lib:/opt/netcdf/lib")
+                        expat = f"{env_dir}/lib/libexpat.so.1"
                         if has_stdcxx:
-                            self.assertEqual(ld_preload, f"{env_dir}/lib/libstdc++.so.6")
+                            self.assertEqual(ld_preload, f"{env_dir}/lib/libstdc++.so.6:{expat}")
                             self.assertEqual(library_path, f"{env_dir}/lib")
                         else:
-                            self.assertEqual(ld_preload, "unset")
+                            self.assertEqual(ld_preload, expat)
                             self.assertEqual(library_path, "unset")
                         self.assertTrue(path.startswith(f"{env_dir}/bin:"))
                         self.assertNotIn(str(other), path)

@@ -109,7 +109,7 @@ class TestOtherSandboxEnvironment(unittest.TestCase):
             link.symlink_to(own)
             other = Path(tmp) / "NextGenSandbox" / "build" / "gcc" / "venv" / "sandbox"
             environ = {
-                "LD_PRELOAD": f"{own}/lib/libstdc++.so.6:{other}/lib/libstdc++.so.6",
+                "LD_PRELOAD": f"{own}/lib/libexpat.so.1:{other}/lib/libstdc++.so.6",
                 "LD_LIBRARY_PATH": f"{link}/lib:{other}/lib:/opt/netcdf/lib",
             }
             self.assertEqual(

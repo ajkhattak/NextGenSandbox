@@ -417,7 +417,8 @@ This means compiled Conda libraries require a newer C++ runtime than the one
 selected from the HPC compiler modules. Current conda-forge Python and NumPy
 builds cannot be solved against the older GCC 11 runtime. On Linux,
 `sandbox_activate.sh` prepends `$SANDBOX_ENV/lib` to `LD_LIBRARY_PATH` and
-`LIBRARY_PATH`, and prepends the Sandbox `libstdc++.so.6` to `LD_PRELOAD`.
+`LIBRARY_PATH`, and prepends the Sandbox `libstdc++.so.6` and `libexpat.so.1`,
+when the environment has them, to `LD_PRELOAD`.
 This lets direct ngen and `mpirun` commands find the Sandbox Python and C++
 libraries while retaining the compiler, MPI, NetCDF, and UDUNITS paths
 supplied by the loaded modules.
@@ -447,7 +448,9 @@ current Sandbox shell and launcher jobs that source the same script.
 
 ### Testing ngen directly on Slurm
 
-Sandbox gives spawned ngen processes a scoped C++ runtime. It also launches an
+Sandbox gives spawned ngen processes a scoped C++ runtime and expat library
+(see [Python Model Fails With `undefined symbol`](#python-model-fails-with-undefined-symbol)).
+It also launches an
 MPI-enabled ngen through `mpirun` inside a Slurm allocation, including basins
 that use only one process. This avoids OpenMPI treating the process as a direct
 `srun` launch when the site OpenMPI module lacks Slurm PMI support.
@@ -463,9 +466,13 @@ mpirun -np 1 "$NGEN_DIR/cmake_build/ngen" <ngen-arguments>
 For a one-off test in a shell that has not sourced `sandbox_activate.sh`, use:
 
 ```bash
+preload=""
+for lib in libstdc++.so.6 libexpat.so.1; do
+  if [ -f "$SANDBOX_ENV/lib/$lib" ]; then preload="${preload:+$preload:}$SANDBOX_ENV/lib/$lib"; fi
+done
 env \
   LD_LIBRARY_PATH="$SANDBOX_ENV/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-  LD_PRELOAD="$SANDBOX_ENV/lib/libstdc++.so.6${LD_PRELOAD:+:$LD_PRELOAD}" \
+  LD_PRELOAD="$preload${LD_PRELOAD:+:$LD_PRELOAD}" \
   mpirun -np 1 "$NGEN_DIR/cmake_build/ngen" <ngen-arguments>
 ```
 
@@ -473,7 +480,7 @@ If a partition file is part of the generated Sandbox command, include it as
 the final ngen argument. Do not launch an MPI-enabled ngen executable directly
 from an interactive Slurm allocation.
 
-## Two Sandbox Environments In One Shell
+## Python Model Fails With `undefined symbol`
 
 When ngen starts a Python model, such as LSTM or dHBV, it may stop with an
 `undefined symbol` error from a Python library, for example:
@@ -482,10 +489,35 @@ When ngen starts a Python model, such as LSTM or dHBV, it may stop with an
 ImportError: .../lib/python3.11/lib-dynload/pyexpat.cpython-311-x86_64-linux-gnu.so: undefined symbol: XML_SetAllocTrackerActivationThreshold
 ```
 
-ngen then loaded Python from one Sandbox environment and shared libraries from
-another. This happens when one shell has sourced `sandbox_activate.sh` from
-two checkouts, or from two settings files with different build folders. Check
-for another `.../venv/sandbox/lib` in the library paths:
+ngen starts Python inside its own process, where a shared library is loaded
+only once. A Python module then gets the copy that was loaded first, which may
+be older than the one it was built for. There are two causes.
+
+### A library from the HPC modules
+
+ngen's own libraries can load an older copy first: UDUNITS, from the HPC
+modules, loads the site's expat, while the Sandbox Python needs a newer one.
+`sandbox --run` and `sandbox_activate.sh` therefore preload the Sandbox
+environment's `libstdc++.so.6` and `libexpat.so.1`, which keep every older
+interface, so ngen's libraries and Python both use them. Check that they are
+preloaded in your shell:
+
+```bash
+echo "$LD_PRELOAD" | tr ':' '\n'
+```
+
+For an ngen command you run yourself in a shell without them, preload them as
+in [Testing ngen directly on Slurm](#testing-ngen-directly-on-slurm). If the
+error names another library, add that library from `$SANDBOX_ENV/lib` to
+`LD_PRELOAD` the same way, and report it at
+<https://github.com/ajkhattak/NextGenSandbox/issues>.
+
+### Two Sandbox environments in one shell
+
+ngen can also load Python from one Sandbox environment and shared libraries
+from another. This happens when one shell has sourced `sandbox_activate.sh`
+from two checkouts, or from two settings files with different build folders.
+Check for another `.../venv/sandbox/lib` in the library paths:
 
 ```bash
 echo "$LD_PRELOAD" | tr ':' '\n'

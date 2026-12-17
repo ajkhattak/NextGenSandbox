@@ -130,7 +130,7 @@ def other_sandbox_libraries(sandbox_env, environ=None) -> list:
             if not entry:
                 continue
             path = Path(entry)
-            lib = path.parent if path.name == "libstdc++.so.6" else path
+            lib = path if path.name == "lib" else path.parent  # a library folder, or a preloaded file
             env = lib.parent
             if (lib.name, env.name, env.parent.name) == ("lib", "sandbox", "venv") and env.resolve() != own:
                 found.append(f"{name}: {entry}")

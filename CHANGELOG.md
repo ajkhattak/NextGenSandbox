@@ -198,6 +198,11 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
+- dHBV runs stopped when ngen started Python, with `undefined symbol:
+  XML_SetAllocTrackerActivationThreshold`: ngen's UDUNITS library from the HPC
+  modules had already loaded an older expat than the Sandbox Python needs.
+  `sandbox --run` and `sandbox_activate.sh` now preload the Sandbox
+  environment's `libexpat.so.1`, as they do its `libstdc++.so.6`.
 - `sandbox_activate.sh` removes other Sandbox environments from `PATH`,
   `LD_LIBRARY_PATH`, `LIBRARY_PATH`, and `LD_PRELOAD`, and puts its own first.
   After two checkouts were sourced in one shell, ngen could load Python from
