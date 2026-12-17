@@ -4,7 +4,8 @@ Each dataset is one download with a recorded MD5 checksum: a file kept as it
 is, or a zip archive from which one file or one folder is unpacked. A download
 is saved under a temporary name, checked, unpacked, and only then given its
 final name, so an interrupted download never looks complete. A lock file keeps
-two Sandbox processes from downloading the same dataset at once.
+two Sandbox processes from downloading the same dataset at once. It stays next
+to the dataset as an empty hidden file (.<name>.lock) and is never deleted.
 
 To publish a new version of a dataset, update its entry below: the archive
 name, URL, checksum, and size.
@@ -144,15 +145,24 @@ def ensure(dataset: Dataset, *, out=None) -> Path:
         return target
 
     target.parent.mkdir(parents=True, exist_ok=True)
+    # Keep the lock file. Deleting it would let a process that is already
+    # waiting lock the deleted file while a newcomer locks a new file at the
+    # same path, and both would download into the same temporary files.
     lock_path = target.parent / f".{target.name}.lock"
-    try:
-        with open(lock_path, "w") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            if not dataset.present():  # another process may have finished it meanwhile
-                _download_and_unpack(dataset, target, out)
-    finally:
-        lock_path.unlink(missing_ok=True)
+    with _open_lock(lock_path) as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not dataset.present():  # another process may have finished it meanwhile
+            _download_and_unpack(dataset, target, out)
     return target
+
+
+def _open_lock(lock_path: Path):
+    try:
+        return open(lock_path, "a")
+    except PermissionError:
+        # In a data folder shared by several users, the lock file may belong to
+        # someone else. Locking needs only read access to it.
+        return open(lock_path)
 
 
 def _download_and_unpack(dataset: Dataset, target: Path, out) -> None:

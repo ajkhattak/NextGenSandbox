@@ -151,7 +151,10 @@ class TestDhbv(TrainedModelTest):
         self.assertEqual(sorted(p.name for p in model_dir.iterdir()), sorted(MODEL_FILES))
         self.assertEqual((model_dir / "config.yaml").read_bytes(), MODEL_FILES["config.yaml"])
         self.assertEqual(attributes.read_bytes(), ATTRIBUTES)
-        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["dhbv_2.1_mts", "dhbv_attrs.parquet"])  # no leftovers
+        self.assertEqual(
+            sorted(p.name for p in folder.iterdir()),
+            [".dhbv_2.1_mts.lock", ".dhbv_attrs.parquet.lock", "dhbv_2.1_mts", "dhbv_attrs.parquet"],
+        )  # the datasets and their lock files, no leftovers
         self.dhbv_files(download=True)
         self.assertEqual(self.server.requests, 2)
 
@@ -294,7 +297,9 @@ class TestLstmDownload(TrainedModelTest):
         self.check()
         path = self.data / "lstm" / "conus_div_attributes_hfv2.2_for_lstm.parquet"
         self.assertEqual(path.read_bytes(), LSTM_ATTRIBUTES)
-        self.assertEqual(sorted(p.name for p in path.parent.iterdir()), [path.name])  # no leftovers
+        self.assertEqual(
+            sorted(p.name for p in path.parent.iterdir()), [f".{path.name}.lock", path.name]
+        )  # the file and its lock file, no leftovers
         self.check()
         self.assertEqual(self.server.requests, 1)
 

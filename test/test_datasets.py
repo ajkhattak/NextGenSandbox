@@ -12,6 +12,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -83,11 +84,14 @@ class TestDatasets(unittest.TestCase):
     def ensure(self, dataset):
         return datasets.ensure(dataset, out=io.StringIO())
 
-    def test_downloads_unpacks_and_keeps_only_the_file(self):
+    def test_downloads_unpacks_and_keeps_only_the_file_and_its_lock(self):
         path = self.ensure(self.dataset)
         self.assertEqual(path, self.data / "hydrofabric" / MEMBER)
         self.assertEqual(path.read_bytes(), CONTENT)
-        self.assertEqual(sorted(p.name for p in path.parent.iterdir()), [MEMBER])
+        self.assertEqual(
+            sorted(p.name for p in path.parent.iterdir()),
+            [f".{MEMBER}.lock", MEMBER],
+        )
 
     def test_second_call_does_not_download_again(self):
         self.ensure(self.dataset)
@@ -100,7 +104,63 @@ class TestDatasets(unittest.TestCase):
             self.ensure(bad)
         self.assertIn("does not match its checksum", str(caught.exception))
         folder = self.data / "hydrofabric"
-        self.assertEqual(list(folder.iterdir()), [])
+        self.assertEqual([p.name for p in folder.iterdir()], [f".{MEMBER}.lock"])
+
+    def test_retries_after_a_failed_download_never_overlap(self):
+        # A failed attempt must not delete the lock file: a process already
+        # waiting on it would lock the deleted file while a newcomer locks a
+        # new one at the same path, and both would write the same temporary
+        # files.
+        active = 0
+        overlaps = []
+        guard = threading.Lock()
+
+        def interrupted_download(dataset, target, out):
+            nonlocal active
+            with guard:
+                active += 1
+                overlaps.append(active)
+            time.sleep(0.3)
+            with guard:
+                active -= 1
+            raise datasets.DownloadError("interrupted")
+
+        def attempt():
+            with contextlib.suppress(datasets.DownloadError):
+                self.ensure(self.dataset)
+
+        threads = []
+        with mock.patch.object(
+            datasets, "_download_and_unpack", side_effect=interrupted_download
+        ):
+            # 1 downloads (0.0-0.3 s); 2 waits on the lock and downloads next
+            # (0.3-0.6 s); 3 arrives while 2 is downloading.
+            for gap in (0, 0.1, 0.35):
+                time.sleep(gap)
+                thread = threading.Thread(target=attempt)
+                thread.start()
+                threads.append(thread)
+            for thread in threads:
+                thread.join()
+
+        self.assertEqual(len(overlaps), 3)
+        self.assertEqual(max(overlaps), 1)
+        self.assertTrue((self.data / "hydrofabric" / f".{MEMBER}.lock").is_file())
+
+    def test_uses_a_lock_file_owned_by_another_user(self):
+        lock_path = self.data / "hydrofabric" / f".{MEMBER}.lock"
+        lock_path.parent.mkdir(parents=True)
+        lock_path.touch()
+        real_open = open
+
+        def open_as_other_user(path, mode="r", *args, **kwargs):
+            if Path(path) == lock_path and mode != "r":
+                raise PermissionError(13, "Permission denied", str(path))
+            return real_open(path, mode, *args, **kwargs)
+
+        with mock.patch.object(datasets, "open", open_as_other_user, create=True):
+            path = self.ensure(self.dataset)
+        self.assertEqual(path.read_bytes(), CONTENT)
 
     def test_stops_before_downloading_without_enough_space(self):
         usage = mock.Mock(free=10)

@@ -23,6 +23,8 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   `gpkg_path` is used as before, and a missing one now stops `--subset` at
   once. The smoke test no longer needs `--gpkg`. On HPC systems, set
   `SANDBOX_DATA_DIR` to project or scratch storage in `sandbox_settings.sh`.
+  Each downloaded dataset keeps an empty hidden `.<name>.lock` file next to
+  it, so jobs and users that share the folder download it only once.
 - **`subsetting.hydrofabric.compute_divide_attributes` now defaults to
   `false`.** The documented hydrofabric is now the NextGenSandbox CONUS
   hydrofabric on Zenodo (https://zenodo.org/records/25265509), which already

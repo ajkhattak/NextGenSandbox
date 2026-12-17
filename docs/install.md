@@ -195,7 +195,10 @@ items in **HPC: set these**:
   project or scratch filesystem with enough quota rather than a small home
   directory;
 - set `SANDBOX_DATA_DIR`, where downloaded data such as the hydrofabric is
-  kept, on the same kind of storage.
+  kept, on the same kind of storage. Several users and jobs can share this
+  folder: a lock makes sure each dataset is downloaded once. The lock is an
+  empty hidden file, `.<name>.lock`, kept next to each dataset; leave it in
+  place.
 
 Everything under **Optional** can stay commented out unless you need it:
 `NETCDF_ROOT` (found automatically from `nf-config` once the NetCDF module is
