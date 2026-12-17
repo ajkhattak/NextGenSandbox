@@ -351,14 +351,13 @@ class TestParkedBlocksAndLauncher(unittest.TestCase):
         _, found = issues(self.config)
         self.assertIn("sandbox-launcher", found[("error", "formulations.pet_cfe.selection")])
 
-    def test_shipped_launcher_configs_pass_the_launcher_check(self):
-        for name in ("launcher_config.yaml", "launcher_config_regime.yaml"):
-            with self.subTest(name=name):
-                text = (REPO / "configs" / "launcher" / name).read_text()
-                config = yaml.safe_load(text)
-                sandbox = {key: value for key, value in config.items() if key not in {"formulations", "launcher"}}
-                report = config_schema.check_launcher_sandbox_config(sandbox, config["formulations"], text=text)
-                self.assertEqual(report.errors, [], report.format())
+    def test_shipped_launcher_config_passes_the_launcher_check(self):
+        path = REPO / "configs" / "launcher" / "launcher_config.yaml"
+        text = path.read_text()
+        config = yaml.safe_load(text)
+        sandbox = {key: value for key, value in config.items() if key not in {"formulations", "launcher"}}
+        report = config_schema.check_launcher_sandbox_config(sandbox, config["formulations"], text=text)
+        self.assertEqual(report.errors, [], report.format())
 
     def test_launcher_stops_on_a_misspelled_key_before_any_job(self):
         from sandbox_workflow.launcher import cli as launcher

@@ -56,22 +56,31 @@ class TestLauncherSelection(unittest.TestCase):
             {"08070500": [None]},
         )
 
-    def test_regime_example_is_the_starter_plus_regime_calibration(self):
-        folder = REPO_ROOT / "configs" / "launcher"
-        starter = yaml.safe_load((folder / "launcher_config.yaml").read_text())
-        regime = yaml.safe_load((folder / "launcher_config_regime.yaml").read_text())
-
-        self.assertIn("regime_calibration", regime["launcher"])
-        del regime["launcher"]["regime_calibration"]
-        self.assertEqual(starter["launcher"].pop("campaign_name"), "launcher_dds")
-        self.assertEqual(regime["launcher"].pop("campaign_name"), "regime_dds")
-        self.assertEqual(regime, starter)
-
-    def test_regime_example_runs_once_each_gage_has_its_csv(self):
-        example = REPO_ROOT / "configs" / "launcher" / "launcher_config_regime.yaml"
+    def test_regime_calibration_runs_once_each_gage_has_its_csv(self):
+        starter = REPO_ROOT / "configs" / "launcher" / "launcher_config.yaml"
+        config = yaml.safe_load(starter.read_text())
+        config["launcher"]["regime_calibration"] = {
+            "execution": {"mode": "priority", "order": ["ref", "wet", "dry"]},
+            "reference": {
+                "start": "2013-10-01 00:00:00",
+                "end": "2023-09-30 23:00:00",
+                "spinup": "12 months",
+                "year_type": "water_year",
+            },
+            "source": {
+                "file": "./clusters/<gage_id>_annual_signatures_clusters.csv",
+                "year_column": "Water_Year",
+                "regime_column": "Regime",
+            },
+            "selection": {
+                "max_years": 5,
+                "order": "earliest",
+                "regimes": {"wet": "Wet", "dry": "Dry"},
+            },
+        }
         with tempfile.TemporaryDirectory() as tmp:
             config_file = Path(tmp) / "launcher_regime.yaml"
-            config_file.write_text(example.read_text())
+            config_file.write_text(yaml.safe_dump(config, sort_keys=False))
 
             with self.assertRaises(FileNotFoundError) as missing:
                 launcher.load_context(config_file)

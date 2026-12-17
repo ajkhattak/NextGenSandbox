@@ -220,10 +220,9 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   stopped at once with `Regime source file not found`: it switched on regime
   calibration, which needs per-gage year/regime CSVs that are not shipped. It
   now runs ordinary calibration and validation, under the campaign name
-  `launcher_dds`. Regime calibration has its own example,
-  `configs/launcher/launcher_config_regime.yaml`, and a missing regime CSV now
-  says what the file must contain. See "Regime Calibration" in
-  `docs/launcher.md`.
+  `launcher_dds`. For regime calibration, add a `regime_calibration` block to
+  the `launcher` block; a missing regime CSV now says what the file must
+  contain. See "Regime Calibration" in `docs/launcher.md`.
 - One experiment with an unusable calibration checkpoint no longer stops a
   launcher campaign. The coordinator used to stop with state `FAILED` and
   schedule nothing else. The launcher now marks that experiment `BLOCKED`,
