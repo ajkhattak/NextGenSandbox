@@ -96,10 +96,27 @@ DHBV_ATTRIBUTES = Dataset(
     size=164_413_133,
 )
 
+# The divide attributes the LSTM that comes with NextGenSandbox reads (mean elevation,
+# terrain slope, and area of every hydrofabric v2.2 divide), in $SANDBOX_DATA_DIR/lstm:
+# configs/basefiles/config_lstm.yaml names it.
+_LSTM_ATTRIBUTES_RECORD = "https://zenodo.org/records/25313803"
+_LSTM_ATTRIBUTES_FILE = "conus_div_attributes_hfv2.2_for_lstm.parquet"
+
+LSTM_ATTRIBUTES = Dataset(
+    name="LSTM attributes",
+    description="LSTM divide attributes for hydrofabric v2.2",
+    folder="lstm",
+    archive=_LSTM_ATTRIBUTES_FILE,
+    url=f"{_LSTM_ATTRIBUTES_RECORD}/files/{_LSTM_ATTRIBUTES_FILE}?download=1",
+    md5="13048a8da9cbf263ca8db51e6598a0d5",
+    size=37_095_550,
+)
+
 # sandbox download <name> downloads these ahead of time.
 DOWNLOADS = {
     "hydrofabric": (HYDROFABRIC,),
     "dhbv": (DHBV_MODEL, DHBV_ATTRIBUTES),
+    "lstm": (LSTM_ATTRIBUTES,),
 }
 
 
@@ -119,8 +136,9 @@ class DownloadError(RuntimeError):
     pass
 
 
-def ensure(dataset: Dataset, *, out=sys.stdout) -> Path:
+def ensure(dataset: Dataset, *, out=None) -> Path:
     """Return the dataset's file or folder, downloading it first if it is missing."""
+    out = out or sys.stdout
     target = dataset.path()
     if dataset.present():
         return target

@@ -5,7 +5,7 @@ dHBV its trained weights and a table of divide attributes, LSTM a training run
 and a table of divide attributes. The model basefiles say where they are
 (configs/basefiles/config_dhbv.yaml and config_lstm.yaml).
 
-Before --conf generates any file, ``prepare`` finds them, downloads dHBV's
+Before --conf generates any file, ``prepare`` finds them, downloads the
 default files into $SANDBOX_DATA_DIR the first time, and otherwise stops with
 one message that names the missing file, the folders searched, and how to get
 it. The model generators find the files the same way.
@@ -191,8 +191,12 @@ def _as_list(value) -> list:
     return value if isinstance(value, list) else [value]
 
 
-def check_lstm(basefile_path: Path, sandbox_dir) -> None:
-    """Stop with advice when a training config or attributes file is missing."""
+def check_lstm(basefile_path: Path, sandbox_dir, *, download: bool = False, out=sys.stdout) -> None:
+    """Stop with advice when a training config or attributes file is missing.
+
+    With ``download``, the default attributes file is downloaded into
+    $SANDBOX_DATA_DIR/lstm when it is missing.
+    """
     data = _load(basefile_path)
     where = _describe(sandbox_dir, basefile_path)
     for value in _as_list(data.get("train_cfg_file")):
@@ -207,14 +211,19 @@ def check_lstm(basefile_path: Path, sandbox_dir) -> None:
                     f'  See "Running LSTM" in {DOCS}.',
                 )
             )
+    default = datasets.LSTM_ATTRIBUTES
     for value in _as_list(data.get("attributes_file")):
         lookup = Lookup(f"attributes_file in {where}", str(value), _relative_candidates(value, lstm_folders(sandbox_dir)))
+        if download and _same(lookup.path, default) and not default.present():
+            _download(default, "sandbox download lstm", out)
         if not lookup.found(lookup.path):
             raise TrainedModelError(
                 lookup.missing_message(
                     "LSTM attributes file",
-                    f"Put the file in {datasets.data_dir() / 'lstm'}, or set attributes_file to its full path.\n"
-                    f'  See "Running LSTM" in {DOCS}.',
+                    f"Run `sandbox download lstm` to download {default.archive} into "
+                    f"{default.path().parent},\n"
+                    f"  and set attributes_file: ./{default.archive}, or set attributes_file to the full path "
+                    f'of your file. See "Running LSTM" in {DOCS}.',
                 )
             )
 
@@ -231,4 +240,4 @@ def prepare(model_registry: dict, sandbox_dir, *, out=sys.stdout) -> None:
     for instance in model_registry.get("DHBV", []):
         dhbv_files(basefile_path(sandbox_dir, instance.basefile), sandbox_dir, download=True, out=out)
     for instance in model_registry.get("LSTM", []):
-        check_lstm(basefile_path(sandbox_dir, instance.basefile), sandbox_dir)
+        check_lstm(basefile_path(sandbox_dir, instance.basefile), sandbox_dir, download=True, out=out)

@@ -124,7 +124,27 @@ LSTM reads a trained NeuralHydrology model and a table of divide attributes.
   `./trained_neuralhydrology_models/nh_AORC_hourly_slope_elev_precip_temp_seq999_seed101_2801_191806/config.yml`.
 - `attributes_file`: `conus_div_attributes_hfv2.2_for_lstm.parquet`, with the
   mean elevation (m), terrain slope, and area (km²) of every hydrofabric v2.2
-  divide. Put it in `$SANDBOX_DATA_DIR/lstm/`.
+  divide, published with the
+  [NextGenSandbox hydrofabric](https://zenodo.org/records/25313803).
+  `sandbox --conf` downloads it into `$SANDBOX_DATA_DIR/lstm/` the first time
+  (37 MB). On HPC systems, compute nodes usually have no internet access, so
+  download it on a login node first:
+
+    ```bash
+    sandbox download lstm
+    ```
+
+    To download it yourself, use either `curl` or `wget`:
+
+    ```bash
+    mkdir -p "$SANDBOX_DATA_DIR/lstm"
+    curl -L -o "$SANDBOX_DATA_DIR/lstm/conus_div_attributes_hfv2.2_for_lstm.parquet" "https://zenodo.org/records/25313803/files/conus_div_attributes_hfv2.2_for_lstm.parquet?download=1"
+    ```
+
+    ```bash
+    mkdir -p "$SANDBOX_DATA_DIR/lstm"
+    wget -O "$SANDBOX_DATA_DIR/lstm/conus_div_attributes_hfv2.2_for_lstm.parquet" "https://zenodo.org/records/25313803/files/conus_div_attributes_hfv2.2_for_lstm.parquet?download=1"
+    ```
 
 Sandbox looks for a relative `train_cfg_file` or `attributes_file` in
 `$SANDBOX_DATA_DIR/lstm/`, then in `extern/lstm/`, then in the repository

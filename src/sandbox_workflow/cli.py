@@ -466,7 +466,8 @@ def run_download(argv) -> int:
         choices=sorted(datasets.DOWNLOADS),
         help=(
             f"hydrofabric: the {datasets.HYDROFABRIC.description}; "
-            "dhbv: the dHBV trained model and divide attributes"
+            "dhbv: the dHBV trained model and divide attributes; "
+            "lstm: the LSTM divide attributes"
         ),
     )
     args = parser.parse_args(argv)

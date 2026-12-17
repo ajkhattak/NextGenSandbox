@@ -29,6 +29,7 @@ MODEL_FILES = {
     "dhbv_2_mts_ep30.pt": b"weights 30",
 }
 ATTRIBUTES = b"PAR1 attributes PAR1"
+LSTM_ATTRIBUTES = b"PAR1 lstm attributes PAR1"
 
 
 def model_zip() -> bytes:
@@ -83,7 +84,9 @@ class TrainedModelTest(unittest.TestCase):
         self.addCleanup(env.stop)
 
         body = model_zip()
-        self.server = Server({"/dhbv_2.1_mts.zip": body, "/dhbv_attrs.parquet": ATTRIBUTES})
+        self.server = Server(
+            {"/dhbv_2.1_mts.zip": body, "/dhbv_attrs.parquet": ATTRIBUTES, "/lstm_attrs.parquet": LSTM_ATTRIBUTES}
+        )
         self.addCleanup(self.server.close)
         for name, value in (
             (
@@ -105,11 +108,23 @@ class TrainedModelTest(unittest.TestCase):
                     size=len(ATTRIBUTES),
                 ),
             ),
+            (
+                "LSTM_ATTRIBUTES",
+                dataclasses.replace(
+                    datasets.LSTM_ATTRIBUTES,
+                    url=f"{self.server.base}/lstm_attrs.parquet",
+                    md5=hashlib.md5(LSTM_ATTRIBUTES).hexdigest(),
+                    size=len(LSTM_ATTRIBUTES),
+                ),
+            ),
         ):
             patcher = mock.patch.object(datasets, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
-        downloads = mock.patch.dict(datasets.DOWNLOADS, {"dhbv": (datasets.DHBV_MODEL, datasets.DHBV_ATTRIBUTES)})
+        downloads = mock.patch.dict(
+            datasets.DOWNLOADS,
+            {"dhbv": (datasets.DHBV_MODEL, datasets.DHBV_ATTRIBUTES), "lstm": (datasets.LSTM_ATTRIBUTES,)},
+        )
         downloads.start()
         self.addCleanup(downloads.stop)
 
@@ -258,6 +273,44 @@ class TestLstm(TrainedModelTest):
         message = str(caught.exception)
         self.assertIn("LSTM training configuration not found", message)
         self.assertIn("git submodule update --init extern/lstm", message)
+
+
+class TestLstmDownload(TrainedModelTest):
+    """The default LSTM basefile: the trained model in extern/lstm, the attributes from Zenodo."""
+
+    def setUp(self):
+        super().setUp()
+        import yaml
+
+        value = yaml.safe_load(self.basefile("config_lstm.yaml").read_text())["train_cfg_file"]
+        config = self.sandbox / "extern" / "lstm" / value
+        config.parent.mkdir(parents=True)
+        config.write_text("{}")
+
+    def check(self):
+        trained_models.check_lstm(self.basefile("config_lstm.yaml"), self.sandbox, download=True, out=io.StringIO())
+
+    def test_conf_downloads_the_default_attributes_once(self):
+        self.check()
+        path = self.data / "lstm" / "conus_div_attributes_hfv2.2_for_lstm.parquet"
+        self.assertEqual(path.read_bytes(), LSTM_ATTRIBUTES)
+        self.assertEqual(sorted(p.name for p in path.parent.iterdir()), [path.name])  # no leftovers
+        self.check()
+        self.assertEqual(self.server.requests, 1)
+
+    def test_offline_computer_is_told_to_download_on_a_login_node(self):
+        with mock.patch.object(trained_models.network_check, "unreachable_reason", return_value="timed out"):
+            with self.assertRaises(trained_models.TrainedModelError) as caught:
+                self.check()
+        self.assertIn("sandbox download lstm", str(caught.exception))
+        self.assertIn("login node", str(caught.exception))
+        self.assertEqual(self.server.requests, 0)
+
+    def test_download_command_gets_the_attributes(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.run_download(["lstm"]), 0)
+        trained_models.check_lstm(self.basefile("config_lstm.yaml"), self.sandbox)  # in place, no download needed
+        self.assertEqual(self.server.requests, 1)
 
 
 class TestRepository(unittest.TestCase):

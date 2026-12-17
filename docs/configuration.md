@@ -168,11 +168,14 @@ under `output_dir` that holds the results; you can rename it.
     read a trained model and a table of divide attributes:
 
     - **dHBV:** `sandbox --conf` downloads both into
-      `$SANDBOX_DATA_DIR/dhbv2` the first time (165 MB). Where `--conf` runs
-      without internet access, as on most HPC compute nodes, first run
-      `sandbox download dhbv` on a login node.
-    - **LSTM:** its trained model comes with NextGenSandbox; put its
-      attributes file in `$SANDBOX_DATA_DIR/lstm`.
+      `$SANDBOX_DATA_DIR/dhbv2` the first time (165 MB).
+    - **LSTM:** its trained model comes with NextGenSandbox, and
+      `sandbox --conf` downloads its attributes into `$SANDBOX_DATA_DIR/lstm`
+      the first time (37 MB).
+
+    Where `--conf` runs without internet access, as on most HPC compute
+    nodes, first run `sandbox download dhbv` or `sandbox download lstm` on a
+    login node.
 
     They are not calibrated: they run as control runs, so also set
     `simulation.time.control` (see [Time periods](#time-periods)). See
@@ -577,8 +580,8 @@ formulations:
 LSTM and dHBV, the machine-learning models, also read a trained model and a
 table of divide attributes, set in `configs/basefiles/config_lstm.yaml` and
 `config_dhbv.yaml`. Before it generates any file, `sandbox --conf` checks that
-these files exist, downloads dHBV's the first time, and otherwise stops with a
-message that names the missing file and where it looked. These formulations
+these files exist, downloads the default ones the first time, and otherwise
+stops with a message that names the missing file and where it looked. These formulations
 run as control runs, even when `simulation.tasks` asks for calibration.
 
 See [model_configuration.md](./model_configuration.md) for instance fields,

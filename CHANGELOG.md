@@ -121,11 +121,13 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 - `sandbox --conf` downloads dHBV's trained model (MHPI's dHBV 2.1 MTS,
   `dhbv_2.1_mts.zip`) and divide attributes (`dhbv_attrs.parquet`, 164 MB) into
-  `$SANDBOX_DATA_DIR/dhbv2` the first time a dHBV formulation needs them.
-  `sandbox download dhbv` downloads them ahead of time, for example on a login
-  node. Before it generates any file, `--conf` also checks the LSTM and dHBV
-  files and stops with a message that names a missing file, where it looked,
-  and how to get it, instead of a traceback. See "Running LSTM" and
+  `$SANDBOX_DATA_DIR/dhbv2` the first time a dHBV formulation needs them, and
+  the LSTM divide attributes (`conus_div_attributes_hfv2.2_for_lstm.parquet`,
+  37 MB, from Zenodo) into `$SANDBOX_DATA_DIR/lstm`. `sandbox download dhbv`
+  and `sandbox download lstm` download them ahead of time, for example on a
+  login node. Before it generates any file, `--conf` also checks the LSTM and
+  dHBV files and stops with a message that names a missing file, where it
+  looked, and how to get it, instead of a traceback. See "Running LSTM" and
   "Running dHBV" in `docs/model_configuration.md`.
 - `sandbox validate`, which checks a configuration file and lists every
   problem with its line number.
