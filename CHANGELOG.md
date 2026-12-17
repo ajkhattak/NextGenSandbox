@@ -6,6 +6,18 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Upgrade notes
 
+- **`launcher.regime_calibration` is replaced by
+  `launcher.calibration_scenarios`.** The new block calibrates each gage on
+  selected years for any labels, not only wet and dry, from one CSV for all
+  gages (`source.gage_column`) instead of one CSV per gage. Scenarios are
+  listed under `labels` (scenario name: label, or a list of labels); labels
+  that are not listed are ignored, so `exclude_labels` is gone. The `ref`
+  scenario is now optional, as `full_period: true`, and writes to
+  `<formulation>/full_period/` instead of `<formulation>/ref/`. New:
+  `min_years`, below which a gage skips a scenario and `sandbox-launcher check`
+  says why, and `year_selection: first | last | middle`. `execution` is
+  optional. A launcher file with `regime_calibration` stops with the renames;
+  see "Calibration Scenarios" in `docs/launcher.md`.
 - **`./bootstrap.sh` skips components that are already up to date.** ngen,
   each model, t-route, and conda environments are rebuilt only when what they
   are built from changed (a pinned commit, the compilers, the Sandbox Python
@@ -220,9 +232,8 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   stopped at once with `Regime source file not found`: it switched on regime
   calibration, which needs per-gage year/regime CSVs that are not shipped. It
   now runs ordinary calibration and validation, under the campaign name
-  `launcher_dds`. For regime calibration, add a `regime_calibration` block to
-  the `launcher` block; a missing regime CSV now says what the file must
-  contain. See "Regime Calibration" in `docs/launcher.md`.
+  `launcher_dds`. To calibrate on selected years, add a
+  `calibration_scenarios` block (see the upgrade note above).
 - One experiment with an unusable calibration checkpoint no longer stops a
   launcher campaign. The coordinator used to stop with state `FAILED` and
   schedule nothing else. The launcher now marks that experiment `BLOCKED`,

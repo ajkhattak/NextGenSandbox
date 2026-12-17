@@ -856,7 +856,7 @@ use `sandbox-launcher`.
 Both Sandbox and Sandbox Launcher write each simulation beneath its named
 formulation: `<output_dir>/<formulation>/<gage_id>`. An optional
 `simulation.label` changes the final directory to `<gage_id>_<label>`.
-Launcher regime scenarios add one level between the formulation and gage:
+Launcher calibration scenarios add one level between the formulation and gage:
 `<output_dir>/<formulation>/<scenario>/<gage_id>`.
 
 `simulation.tasks` accepts `[control]`, `[calibration]`,
@@ -867,7 +867,7 @@ formulation and task into a per-gage Sandbox configuration it executes.
 Start from
 [configs/launcher/launcher_config.yaml](https://github.com/ajkhattak/NextGenSandbox/blob/main/configs/launcher/launcher_config.yaml)
 and see the [Sandbox Launcher guide](launcher.md) for selection rules, Slurm
-settings, regime calibration, and campaign status.
+settings, calibration scenarios, and campaign status.
 
 ### Generated ngen-cal configuration
 

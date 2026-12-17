@@ -1140,7 +1140,7 @@
         },
         "scenario": {
           "title": "Scenario",
-          "description": "Written by Sandbox Launcher for regime scenarios.",
+          "description": "Written by Sandbox Launcher for calibration scenarios.",
           "type": "string"
         },
         "time": {

@@ -452,8 +452,9 @@ also records a gage-specific error file under the configured resource root.
 
 After one project configuration succeeds normally, use Sandbox Launcher to
 apply configuration templates across many gages and formulations or to manage
-long calibration jobs. It can also expand a reference period and per-gage
-year/regime CSV into independent reference, wet, and dry calibration scenarios.
+long calibration jobs. With a table of labeled years, it can also calibrate
+each gage on selected years, such as high-runoff and low-runoff years,
+alongside the whole period.
 
 Launcher uses one self-contained YAML configuration with any user-selected
 filename, such as `launcher_dds.yaml` or `launcher_pso.yaml`. It keeps normal

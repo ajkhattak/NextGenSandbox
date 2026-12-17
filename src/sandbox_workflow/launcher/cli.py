@@ -145,6 +145,7 @@ class LauncherContext:
     scenario_order: tuple[str, ...]
     calibration_workers: int
     slurm: dict[str, Any]
+    skipped_scenarios: tuple["SkippedScenario", ...] = ()
 
     @property
     def log_dir(self) -> Path:
@@ -588,23 +589,174 @@ def enable_launcher_metadata(sandbox_cfg: dict[str, Any]) -> None:
     metadata.setdefault("file", "simulation_metadata.yml")
 
 
-def _complete_evaluation_years(
-    reference: dict[str, Any],
-    year_type: str,
-) -> list[int]:
-    resolved = resolve_time_period(
-        reference,
-        "regime_calibration.reference",
+SCENARIOS_KEY = "launcher.calibration_scenarios"
+FULL_PERIOD_SCENARIO = "full_period"
+YEAR_SELECTION_METHODS = ("first", "last", "middle")
+CALIBRATION_SCENARIO_FIELDS = (
+    "period",
+    "full_period",
+    "source",
+    "labels",
+    "min_years",
+    "max_years",
+    "year_selection",
+    "execution",
+)
+RETIRED_REGIME_CALIBRATION = (
+    "launcher.regime_calibration is replaced by launcher.calibration_scenarios. "
+    "Rename the block, then: reference -> period; selection.regimes -> labels "
+    "(scenario name: label); the per-gage CSVs (<gage_id> in source.file) -> "
+    "one CSV for all gages, with source.gage_column; source.regime_column -> "
+    "source.label_column; selection.max_years -> max_years; selection.order: "
+    "earliest -> year_selection: first; remove selection.exclude_labels "
+    "(labels that are not listed are ignored); the ref scenario -> "
+    'full_period: true. See "Calibration Scenarios" in docs/launcher.md.'
+)
+
+
+@dataclass(frozen=True)
+class SkippedScenario:
+    """A calibration scenario that one gage does not run, and why."""
+
+    gage_id: str
+    scenario: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class ScenarioSettings:
+    """launcher.calibration_scenarios, checked."""
+
+    period: dict[str, Any]
+    year_type: str
+    full_period: bool
+    source_file: Path | None
+    gage_column: str
+    year_column: str
+    label_column: str
+    labels: dict[str, tuple[str, ...]]
+    min_years: int
+    max_years: int | None
+    year_selection: str
+    execution: Any
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        return ((FULL_PERIOD_SCENARIO,) if self.full_period else ()) + tuple(self.labels)
+
+
+def _mapping(value: Any, name: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise TypeError(f"{name} must be a YAML dictionary/object")
+    return value
+
+
+def _check_fields(value: dict[str, Any], allowed: tuple[str, ...], name: str) -> None:
+    unknown = sorted(set(value) - set(allowed))
+    if unknown:
+        raise ValueError(
+            f"{name} contains unsupported field(s): {', '.join(unknown)} "
+            f"(supported: {', '.join(allowed)})"
+        )
+
+
+def _count(value: Any, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{name} must be a positive whole number")
+    return value
+
+
+def parse_calibration_scenarios(config: Any, launcher_dir: Path) -> ScenarioSettings:
+    """Check launcher.calibration_scenarios without reading its CSV."""
+    key = SCENARIOS_KEY
+    _check_fields(_mapping(config, key), CALIBRATION_SCENARIO_FIELDS, key)
+
+    period = _mapping(config.get("period"), f"{key}.period")
+    _check_fields(period, ("start", "end", "spinup", "year_type"), f"{key}.period")
+    for field in ("start", "end", "spinup"):
+        if field not in period:
+            raise ValueError(f"{key}.period.{field} is required")
+    year_type = str(period.get("year_type", "water_year")).strip().lower()
+    if year_type not in {"water_year", "calendar_year"}:
+        raise ValueError(f"{key}.period.year_type must be water_year or calendar_year")
+
+    full_period = config.get("full_period", False)
+    if not isinstance(full_period, bool):
+        raise TypeError(f"{key}.full_period must be true or false")
+
+    labels: dict[str, tuple[str, ...]] = {}
+    for raw_name, raw_labels in _mapping(config.get("labels") or {}, f"{key}.labels").items():
+        name = model_name_to_dir(str(raw_name))
+        if not name or name != str(raw_name).strip().lower():
+            raise ValueError(
+                f"{key}.labels: scenario name {raw_name!r} must use letters, "
+                "numbers, periods, underscores, or hyphens"
+            )
+        if name == FULL_PERIOD_SCENARIO:
+            raise ValueError(
+                f"{key}.labels: {FULL_PERIOD_SCENARIO!r} is reserved for the "
+                "whole period; set full_period: true instead"
+            )
+        if name in labels:
+            raise ValueError(f"{key}.labels: scenario {name!r} is listed twice")
+        values = raw_labels if isinstance(raw_labels, list) else [raw_labels]
+        if not values or any(not isinstance(value, str) or not value.strip() for value in values):
+            raise ValueError(
+                f"{key}.labels.{name} must be a label from the label column, "
+                "or a list of labels"
+            )
+        labels[name] = tuple(dict.fromkeys(value.strip() for value in values))
+    if not labels and not full_period:
+        raise ValueError(f"{key} needs labels, full_period: true, or both")
+
+    source_file = None
+    columns = {"gage_column": "", "year_column": "", "label_column": ""}
+    source = config.get("source")
+    if labels or source is not None:
+        source = _mapping(source, f"{key}.source")
+        _check_fields(source, ("file", *columns), f"{key}.source")
+        for field in ("file", *columns):
+            if not isinstance(source.get(field), str) or not source[field].strip():
+                raise ValueError(f"{key}.source.{field} is required")
+        if "<gage_id>" in source["file"]:
+            raise ValueError(
+                f"{key}.source.file is one CSV for all gages; name the gage "
+                "column with source.gage_column instead of <gage_id> in the path"
+            )
+        source_file = resolve_path(launcher_dir, source["file"].strip())
+        columns = {field: source[field].strip() for field in columns}
+
+    min_years = _count(config.get("min_years", 1), f"{key}.min_years")
+    max_years = config.get("max_years")
+    if max_years is not None:
+        max_years = _count(max_years, f"{key}.max_years")
+        if min_years > max_years:
+            raise ValueError(f"{key}.min_years cannot be larger than max_years")
+    year_selection = str(config.get("year_selection", "first")).strip().lower()
+    if year_selection not in YEAR_SELECTION_METHODS:
+        raise ValueError(
+            f"{key}.year_selection must be one of: {', '.join(YEAR_SELECTION_METHODS)}"
+        )
+
+    return ScenarioSettings(
+        period=period,
+        year_type=year_type,
+        full_period=full_period,
+        source_file=source_file,
+        labels=labels,
+        min_years=min_years,
+        max_years=max_years,
+        year_selection=year_selection,
+        execution=config.get("execution"),
+        **columns,
     )
+
+
+def _complete_evaluation_years(period: dict[str, Any], year_type: str) -> list[int]:
+    resolved = resolve_time_period(period, f"{SCENARIOS_KEY}.period")
     evaluation = resolved["evaluation_time"]
-    eval_start = parse_timestamp(
-        evaluation["start_time"],
-        "regime_calibration.reference evaluation start",
-    )
-    eval_end = parse_timestamp(
-        evaluation["end_time"],
-        "regime_calibration.reference evaluation end",
-    )
+    eval_start = parse_timestamp(evaluation["start_time"], f"{SCENARIOS_KEY}.period start")
+    eval_end = parse_timestamp(evaluation["end_time"], f"{SCENARIOS_KEY}.period end")
 
     years = []
     for year in range(eval_start.year - 1, eval_end.year + 2):
@@ -615,293 +767,79 @@ def _complete_evaluation_years(
 
     if not years:
         raise ValueError(
-            "regime_calibration.reference has no complete post-spinup "
-            f"{year_type.replace('_', ' ')}s available for calibration"
+            f"{SCENARIOS_KEY}.period has no complete post-spinup "
+            f"{year_type.replace('_', ' ')}s"
         )
     return years
 
 
-def _load_regime_years(
-    source_file: Path,
-    year_column: str,
-    regime_column: str,
-) -> dict[int, str]:
-    if not source_file.is_file():
+def _load_year_labels(settings: ScenarioSettings) -> tuple[dict[str, dict[int, str]], dict[str, str]]:
+    """Read the scenario table: the label of each gage's years, and every label found.
+
+    Labels are compared without regard to case. A row without a label is a
+    year that no scenario selects.
+    """
+    source_file = settings.source_file
+    columns = (settings.gage_column, settings.year_column, settings.label_column)
+    if source_file is None or not source_file.is_file():
         raise FileNotFoundError(
-            f"Regime source file not found: {source_file}\n"
-            "launcher.regime_calibration needs one CSV per gage, with a year "
-            f"column ({year_column}) and a regime column ({regime_column}), at "
-            "launcher.regime_calibration.source.file. Create these files, or "
-            "remove the regime_calibration block to calibrate without regimes "
-            '(see "Regime Calibration" in docs/launcher.md).'
+            f"{SCENARIOS_KEY}.source.file not found: {source_file}\n"
+            "It is one CSV for all gages, with one row per gage and year and "
+            f"the columns {', '.join(columns)}. Create it, or remove labels to "
+            'run only the full period (see "Calibration Scenarios" in '
+            "docs/launcher.md)."
         )
 
-    rows: dict[int, str] = {}
+    years_by_gage: dict[str, dict[int, str]] = {}
+    found: dict[str, str] = {}
     with source_file.open(newline="", encoding="utf-8-sig") as file:
         reader = csv.DictReader(file)
         fields = reader.fieldnames or []
-        missing = [
-            column
-            for column in (year_column, regime_column)
-            if column not in fields
-        ]
+        missing = [column for column in columns if column not in fields]
         if missing:
             raise ValueError(
-                f"Regime source file {source_file} is missing column(s): "
-                f"{', '.join(missing)}"
+                f"{source_file} has no column(s) {', '.join(missing)}; its "
+                f"columns are: {', '.join(fields) or 'none'}"
             )
-
         for line_number, row in enumerate(reader, start=2):
-            year_text = str(row.get(year_column, "")).strip()
-            regime = str(row.get(regime_column, "")).strip()
-            if not year_text and not regime:
+            gage_id, year_text, label = (str(row.get(column) or "").strip() for column in columns)
+            if not (gage_id or year_text or label):
                 continue
+            if not gage_id:
+                raise ValueError(f"Missing gage ID in {source_file} line {line_number}")
             try:
                 year = int(year_text)
-            except ValueError as exc:
+            except ValueError as error:
                 raise ValueError(
-                    f"Invalid year {year_text!r} in {source_file} line "
-                    f"{line_number}"
-                ) from exc
-            if not regime:
+                    f"Invalid year {year_text!r} in {source_file} line {line_number}"
+                ) from error
+            if not label:
+                continue
+            years = years_by_gage.setdefault(gage_id, {})
+            if year in years:
                 raise ValueError(
-                    f"Missing regime in {source_file} line {line_number}"
+                    f"{source_file} line {line_number}: gage {gage_id} has year "
+                    f"{year} more than once"
                 )
-            if year in rows:
-                raise ValueError(
-                    f"Duplicate year {year} in regime source file {source_file}"
-                )
-            rows[year] = regime
-    return rows
+            years[year] = label.casefold()
+            found.setdefault(label.casefold(), label)
+    return years_by_gage, found
 
 
-def resolve_regime_scenarios(
-    regime_config: dict[str, Any],
-    gage_id: str,
-    launcher_dir: Path,
-    *,
-    require_gage_placeholder: bool = False,
-    names_only: bool = False,
-) -> tuple[CalibrationScenario, ...]:
-    if not isinstance(regime_config, dict):
-        raise TypeError("regime_calibration must be a YAML dictionary/object")
+def select_years(years: list[int], max_years: int | None, method: str) -> list[int]:
+    """Choose up to max_years of a gage's matching years.
 
-    reference = regime_config.get("reference")
-    source = regime_config.get("source")
-    selection = regime_config.get("selection")
-    if not isinstance(reference, dict):
-        raise TypeError(
-            "regime_calibration.reference must be a YAML dictionary/object"
-        )
-    if not isinstance(source, dict):
-        raise TypeError(
-            "regime_calibration.source must be a YAML dictionary/object"
-        )
-    if not isinstance(selection, dict):
-        raise TypeError(
-            "regime_calibration.selection must be a YAML dictionary/object"
-        )
-
-    unknown_reference = sorted(
-        set(reference) - {"start", "end", "spinup", "year_type"}
-    )
-    if unknown_reference:
-        raise ValueError(
-            "regime_calibration.reference contains unsupported field(s): "
-            f"{', '.join(unknown_reference)}"
-        )
-    for field in ("start", "end", "spinup"):
-        if field not in reference:
-            raise ValueError(f"regime_calibration.reference.{field} is required")
-
-    year_type = str(reference.get("year_type", "water_year")).strip().lower()
-    if year_type not in {"water_year", "calendar_year"}:
-        raise ValueError(
-            "regime_calibration.reference.year_type must be one of: "
-            "water_year, calendar_year"
-        )
-
-    source_pattern = source.get("file")
-    if not isinstance(source_pattern, str) or not source_pattern.strip():
-        raise ValueError("regime_calibration.source.file must be a non-empty path")
-    if require_gage_placeholder and "<gage_id>" not in source_pattern:
-        raise ValueError(
-            "regime_calibration.source.file must contain <gage_id> when the "
-            "launcher includes multiple gages"
-        )
-    source_file = resolve_path(
-        launcher_dir,
-        source_pattern.replace("<gage_id>", gage_id),
-    )
-    year_column = str(source.get("year_column", "Water_Year")).strip()
-    regime_column = str(source.get("regime_column", "Regime")).strip()
-
-    order = str(selection.get("order", "earliest")).strip().lower()
-    if order != "earliest":
-        raise ValueError(
-            "regime_calibration.selection.order currently supports only: earliest"
-        )
-    max_years = selection.get("max_years", 5)
-    if isinstance(max_years, bool) or not isinstance(max_years, int) or max_years < 1:
-        raise ValueError(
-            "regime_calibration.selection.max_years must be a positive integer"
-        )
-    regimes = selection.get("regimes")
-    if not isinstance(regimes, dict) or not regimes:
-        raise ValueError(
-            "regime_calibration.selection.regimes must be a non-empty mapping"
-        )
-    if "ref" in regimes:
-        raise ValueError(
-            "'ref' is reserved for the reference calibration scenario"
-        )
-
-    normalized_regimes: dict[str, str] = {}
-    source_labels: dict[str, str] = {}
-    for scenario_name, source_label in regimes.items():
-        safe_name = model_name_to_dir(str(scenario_name))
-        if not safe_name or safe_name != str(scenario_name).strip().lower():
-            raise ValueError(
-                "regime_calibration.selection.regimes keys must use lowercase "
-                "letters, numbers, periods, underscores, or hyphens"
-            )
-        if safe_name == "ref":
-            raise ValueError(
-                "'ref' is reserved for the reference calibration scenario"
-            )
-        if safe_name in normalized_regimes:
-            raise ValueError(f"Duplicate regime scenario name: {safe_name}")
-        label = str(source_label).strip()
-        if not label:
-            raise ValueError(
-                f"Regime scenario '{safe_name}' must map to a non-empty CSV label"
-            )
-        folded_label = label.casefold()
-        if folded_label in source_labels:
-            raise ValueError(
-                f"Regime CSV label {label!r} is assigned to more than one scenario"
-            )
-        normalized_regimes[safe_name] = folded_label
-        source_labels[folded_label] = safe_name
-
-    exclude_labels = selection.get("exclude_labels", [])
-    if (
-        not isinstance(exclude_labels, list)
-        or any(
-            not isinstance(label, str) or not label.strip()
-            for label in exclude_labels
-        )
-    ):
-        raise TypeError(
-            "regime_calibration.selection.exclude_labels must be a list of "
-            "non-empty CSV labels"
-        )
-    normalized_exclude_labels = {
-        label.strip().casefold() for label in exclude_labels
-    }
-    overlapping_labels = sorted(normalized_exclude_labels & set(source_labels))
-    if overlapping_labels:
-        raise ValueError(
-            "regime_calibration.selection.exclude_labels cannot also be assigned "
-            "to a regime scenario: " + ", ".join(overlapping_labels)
-        )
-
-    reference_period = {
-        "start": reference["start"],
-        "end": reference["end"],
-        "spinup": reference["spinup"],
-    }
-    if names_only:
-        return tuple(
-            CalibrationScenario(name=name, calibration={})
-            for name in ("ref", *normalized_regimes)
-        )
-    eligible_years = _complete_evaluation_years(reference_period, year_type)
-    rows = _load_regime_years(source_file, year_column, regime_column)
-    missing_years = [year for year in eligible_years if year not in rows]
-    if missing_years:
-        raise ValueError(
-            f"Regime source file {source_file} is missing eligible year(s): "
-            f"{', '.join(str(year) for year in missing_years)}"
-        )
-    configured_labels = set(source_labels) | normalized_exclude_labels
-    unknown_labels = sorted(
-        {
-            rows[year]
-            for year in eligible_years
-            if rows[year].casefold() not in configured_labels
-        }
-    )
-    if unknown_labels:
-        raise ValueError(
-            f"Regime source file {source_file} contains unconfigured label(s) "
-            f"within the reference period: {', '.join(unknown_labels)}"
-        )
-    spinup = parse_duration(
-        reference["spinup"],
-        "regime_calibration.reference.spinup",
-    )
-
-    reference_start = parse_timestamp(
-        reference["start"],
-        "regime_calibration.reference.start",
-    )
-    reference_end = parse_timestamp(
-        reference["end"],
-        "regime_calibration.reference.end",
-    )
-    scenarios = [
-        CalibrationScenario(
-            name="ref",
-            calibration={
-                "start": format_timestamp(reference_start),
-                "end": format_timestamp(reference_end),
-                "spinup": reference["spinup"],
-            },
-        )
-    ]
-
-    for scenario_name, label in normalized_regimes.items():
-        selected = [
-            year
-            for year in eligible_years
-            if rows[year].casefold() == label
-        ][:max_years]
-        if not selected:
-            raise ValueError(
-                f"Regime scenario '{scenario_name}' has no matching complete "
-                f"{year_type.replace('_', ' ')}s for gage {gage_id} in "
-                f"{source_file}"
-            )
-
-        first_year_start = start_for_year(selected[0], year_type)
-        simulation_start = first_year_start - spinup
-        simulation_end = (
-            start_for_year(selected[-1] + 1, year_type) - NGEN_TIMESTEP
-        )
-        calibration = {
-            "start": format_timestamp(simulation_start),
-            "end": format_timestamp(simulation_end),
-            "spinup": reference["spinup"],
-            "evaluation": {
-                "years": selected,
-                "year_type": year_type,
-            },
-        }
-        resolve_time_period(
-            calibration,
-            f"regime_calibration.{scenario_name}",
-            allow_selected_years=True,
-        )
-        scenarios.append(
-            CalibrationScenario(
-                name=str(scenario_name),
-                calibration=calibration,
-                selected_years=tuple(selected),
-            )
-        )
-
-    return tuple(scenarios)
+    first and last take them from either end; middle takes them around the
+    middle of the matching years, leaning earlier when the count is uneven.
+    """
+    if max_years is None or len(years) <= max_years:
+        return list(years)
+    if method == "first":
+        return years[:max_years]
+    if method == "last":
+        return years[-max_years:]
+    start = (len(years) - max_years) // 2
+    return years[start:start + max_years]
 
 
 def resolve_calibration_scenarios(
@@ -909,81 +847,138 @@ def resolve_calibration_scenarios(
     map_cfg: dict[str, Any],
     sandbox_cfg: dict[str, Any],
     launcher_dir: Path,
-    *,
-    names_only: bool = False,
-) -> dict[str, tuple[CalibrationScenario, ...]]:
+) -> tuple[dict[str, tuple[CalibrationScenario, ...]], tuple[SkippedScenario, ...], tuple[str, ...]]:
+    """Each gage's calibration scenarios, the ones skipped, and every scenario name."""
     gage_ids = list(map_cfg["mapping"])
-    regime_config = launcher_settings.get("regime_calibration")
-    if regime_config is None:
+    config = launcher_settings.get("calibration_scenarios")
+    if config is None:
         calibration = (
             sandbox_cfg.get("simulation", {})
             .get("time", {})
             .get("calibration")
         )
         if not isinstance(calibration, dict):
-            raise ValueError(
-                "simulation.time must define calibration"
-            )
-        scenario = CalibrationScenario(
-            name=None,
-            calibration=copy.deepcopy(calibration),
-        )
-        return {gage_id: (scenario,) for gage_id in gage_ids}
+            raise ValueError("simulation.time must define calibration")
+        scenario = CalibrationScenario(name=None, calibration=copy.deepcopy(calibration))
+        return {gage_id: (scenario,) for gage_id in gage_ids}, (), ("default",)
 
-    return {
-        gage_id: resolve_regime_scenarios(
-            regime_config,
-            gage_id,
-            launcher_dir,
-            require_gage_placeholder=len(gage_ids) > 1,
-            names_only=names_only,
+    settings = parse_calibration_scenarios(config, launcher_dir)
+    period = settings.period
+    eligible_years = _complete_evaluation_years(period, settings.year_type)
+    years_by_gage: dict[str, dict[int, str]] = {}
+    if settings.labels:
+        years_by_gage, found = _load_year_labels(settings)
+        unknown = [
+            label
+            for labels in settings.labels.values()
+            for label in labels
+            if label.casefold() not in found
+        ]
+        if unknown:
+            shown = sorted(found.values(), key=str.casefold)
+            raise ValueError(
+                f"{SCENARIOS_KEY}.labels: no gage in {settings.source_file} has "
+                f"the label(s) {', '.join(dict.fromkeys(unknown))}. Labels in "
+                f"{settings.label_column}: {', '.join(shown[:20]) or 'none'}"
+                + (", ..." if len(shown) > 20 else "")
+            )
+    spinup = parse_duration(period["spinup"], f"{SCENARIOS_KEY}.period.spinup")
+    year_kind = settings.year_type.replace("_", " ")
+
+    full_period = None
+    if settings.full_period:
+        full_period = CalibrationScenario(
+            name=FULL_PERIOD_SCENARIO,
+            calibration={
+                "start": format_timestamp(parse_timestamp(period["start"], f"{SCENARIOS_KEY}.period.start")),
+                "end": format_timestamp(parse_timestamp(period["end"], f"{SCENARIOS_KEY}.period.end")),
+                "spinup": period["spinup"],
+            },
         )
-        for gage_id in gage_ids
-    }
+
+    without_zeros = {gage_id.lstrip("0"): gage_id for gage_id in years_by_gage}
+    by_gage: dict[str, tuple[CalibrationScenario, ...]] = {}
+    skipped: list[SkippedScenario] = []
+    for gage_id in gage_ids:
+        scenarios = [full_period] if full_period else []
+        gage_years = years_by_gage.get(gage_id)
+        for name, labels in settings.labels.items():
+            if gage_years is None:
+                reason = f"gage {gage_id} is not in {settings.source_file.name}"
+                written = without_zeros.get(gage_id.lstrip("0"))
+                if written is not None:
+                    reason += (
+                        f"; it has {written}, so keep the leading zeros in "
+                        f"{settings.gage_column}"
+                    )
+                skipped.append(SkippedScenario(gage_id, name, reason))
+                continue
+            wanted = {label.casefold() for label in labels}
+            matching = [year for year in eligible_years if gage_years.get(year) in wanted]
+            if len(matching) < settings.min_years:
+                skipped.append(
+                    SkippedScenario(
+                        gage_id,
+                        name,
+                        f"{len(matching)} matching {year_kind}(s) in the period, "
+                        f"fewer than min_years ({settings.min_years})",
+                    )
+                )
+                continue
+            selected = select_years(matching, settings.max_years, settings.year_selection)
+            simulation_start = start_for_year(selected[0], settings.year_type) - spinup
+            simulation_end = start_for_year(selected[-1] + 1, settings.year_type) - NGEN_TIMESTEP
+            calibration = {
+                "start": format_timestamp(simulation_start),
+                "end": format_timestamp(simulation_end),
+                "spinup": period["spinup"],
+                "evaluation": {"years": selected, "year_type": settings.year_type},
+            }
+            resolve_time_period(
+                calibration,
+                f"{SCENARIOS_KEY}.labels.{name} for gage {gage_id}",
+                allow_selected_years=True,
+            )
+            scenarios.append(
+                CalibrationScenario(
+                    name=name,
+                    calibration=calibration,
+                    selected_years=tuple(selected),
+                )
+            )
+        by_gage[gage_id] = tuple(scenarios)
+    return by_gage, tuple(skipped), settings.names
 
 
 def resolve_scenario_execution(
     launcher_settings: dict[str, Any],
-    calibration_scenarios: dict[str, tuple[CalibrationScenario, ...]],
+    scenario_names: tuple[str, ...],
 ) -> tuple[str, tuple[str, ...]]:
-    regime_config = launcher_settings.get("regime_calibration")
-    if regime_config is None:
+    """The execution mode and the order of the scenarios.
+
+    Without an execution block, scenarios run by priority in the order they
+    are configured: full_period first, then the labels as written.
+    """
+    config = launcher_settings.get("calibration_scenarios")
+    if config is None:
         return "parallel", ("default",)
 
-    execution = regime_config.get("execution") or {}
-    if not isinstance(execution, dict):
-        raise TypeError(
-            "regime_calibration.execution must be a YAML dictionary/object"
-        )
-    unknown = sorted(set(execution) - {"mode", "order"})
-    if unknown:
-        raise ValueError(
-            "regime_calibration.execution contains unsupported field(s): "
-            f"{', '.join(unknown)}"
-        )
+    key = f"{SCENARIOS_KEY}.execution"
+    execution = config.get("execution") or {}
+    _check_fields(_mapping(execution, key), ("mode", "order"), key)
 
     mode = str(execution.get("mode", "priority")).strip().lower()
     if mode not in {"priority", "parallel"}:
-        raise ValueError(
-            "regime_calibration.execution.mode must be one of: "
-            "priority, parallel"
-        )
+        raise ValueError(f"{key}.mode must be one of: priority, parallel")
 
-    first_scenarios = next(iter(calibration_scenarios.values()))
-    available = tuple(scenario.display_name for scenario in first_scenarios)
-    configured_order = execution.get("order", list(available))
+    configured_order = execution.get("order", list(scenario_names))
     if not isinstance(configured_order, list) or not configured_order:
-        raise TypeError(
-            "regime_calibration.execution.order must be a non-empty YAML list"
-        )
+        raise TypeError(f"{key}.order must be a non-empty YAML list")
     order = tuple(str(name).strip().lower() for name in configured_order)
     if any(not name for name in order) or len(order) != len(set(order)):
-        raise ValueError(
-            "regime_calibration.execution.order must contain unique, "
-            "non-empty scenario names"
-        )
-    missing = sorted(set(available) - set(order))
-    unknown_names = sorted(set(order) - set(available))
+        raise ValueError(f"{key}.order must contain unique, non-empty scenario names")
+    missing = sorted(set(scenario_names) - set(order))
+    unknown_names = sorted(set(order) - set(scenario_names))
     if missing or unknown_names:
         details = []
         if missing:
@@ -991,8 +986,8 @@ def resolve_scenario_execution(
         if unknown_names:
             details.append(f"unknown: {', '.join(unknown_names)}")
         raise ValueError(
-            "regime_calibration.execution.order must list every configured "
-            f"scenario exactly once ({'; '.join(details)})"
+            f"{key}.order must list every configured scenario exactly once "
+            f"({'; '.join(details)})"
         )
     return mode, order
 
@@ -1108,9 +1103,11 @@ def load_context(config_file: Path, *, status_only: bool = False) -> LauncherCon
             "environment_script",
             "local",
             "slurm",
-            "regime_calibration",
+            "calibration_scenarios",
         }
     )
+    if "regime_calibration" in launcher_settings:
+        raise ValueError(RETIRED_REGIME_CALIBRATION)
     if unknown_launcher:
         raise ValueError(
             "launcher contains unsupported field(s): "
@@ -1201,16 +1198,15 @@ def load_context(config_file: Path, *, status_only: bool = False) -> LauncherCon
         .get("metadata", {})
     )
     metadata_index_dir_name = metadata.get("index_dir", "metadata")
-    calibration_scenarios = resolve_calibration_scenarios(
+    calibration_scenarios, skipped_scenarios, scenario_names = resolve_calibration_scenarios(
         launcher_settings,
         map_cfg,
         sandbox_cfg,
         launcher_dir,
-        names_only=status_only,
     )
     scenario_execution_mode, scenario_order = resolve_scenario_execution(
         launcher_settings,
-        calibration_scenarios,
+        scenario_names,
     )
     slurm_value = launcher_settings.get("slurm")
     if slurm_value is None:
@@ -1252,6 +1248,7 @@ def load_context(config_file: Path, *, status_only: bool = False) -> LauncherCon
         scenario_order=scenario_order,
         calibration_workers=calibration_workers,
         slurm=slurm,
+        skipped_scenarios=skipped_scenarios,
     )
 
 
@@ -4121,6 +4118,7 @@ def check_status(
     if counts["UNKNOWN"]:
         print(f"{'UNKNOWN':<18} | {counts['UNKNOWN']}")
     print("========================")
+    print_skipped_scenarios(ctx)
     if counts["BLOCKED"]:
         print(
             f"{counts['BLOCKED']} experiment(s) need attention before they "
@@ -4799,6 +4797,27 @@ def runner(
     )
 
 
+def print_skipped_scenarios(ctx: LauncherContext, *, full: bool = False) -> None:
+    """List the calibration scenarios that gages skip, with why, or count them."""
+    skipped = getattr(ctx, "skipped_scenarios", ())
+    if not skipped:
+        return
+    if full:
+        print("\nSkipped calibration scenarios")
+        print("-----------------------------")
+        for item in skipped:
+            print(f"{item.gage_id} | {item.scenario} | {item.reason}")
+        return
+    names = ", ".join(f"{item.gage_id}/{item.scenario}" for item in skipped[:10])
+    if len(skipped) > 10:
+        names += ", ..."
+    print(
+        f"[INFO] {len(skipped)} calibration scenario(s) skipped: {names}. "
+        "To see why: sandbox-launcher check --config "
+        f"{getattr(ctx, 'launcher_config_file', '<file>')}"
+    )
+
+
 def print_check_report(ctx: LauncherContext) -> None:
     validate_context(ctx)
     print("Launcher Check")
@@ -4917,6 +4936,7 @@ def print_check_report(ctx: LauncherContext) -> None:
                 f"years: {years} | MPI tasks: {tasks} | "
                 f"formulations: {len(formulations)}"
             )
+    print_skipped_scenarios(ctx, full=True)
     validate_launcher_resources(ctx, verbose=True)
     print("Launcher configuration and required resources look valid.")
 
@@ -5009,6 +5029,7 @@ def main() -> None:
         )
         return
     validate_launcher_resources(ctx)
+    print_skipped_scenarios(ctx)
     if args.mode == "submit":
         if reset_requested:
             reset_launcher_history(ctx)

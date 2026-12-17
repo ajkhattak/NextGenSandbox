@@ -56,51 +56,96 @@ class TestLauncherSelection(unittest.TestCase):
             {"08070500": [None]},
         )
 
-    def test_regime_calibration_runs_once_each_gage_has_its_csv(self):
+    def test_calibration_scenarios_run_once_the_year_table_exists(self):
         starter = REPO_ROOT / "configs" / "launcher" / "launcher_config.yaml"
         config = yaml.safe_load(starter.read_text())
-        config["launcher"]["regime_calibration"] = {
-            "execution": {"mode": "priority", "order": ["ref", "wet", "dry"]},
-            "reference": {
+        config["general"]["gages"]["ids"] = ["08070500", "01109403"]
+        config["launcher"]["calibration_scenarios"] = {
+            "period": {
                 "start": "2013-10-01 00:00:00",
                 "end": "2023-09-30 23:00:00",
                 "spinup": "12 months",
                 "year_type": "water_year",
             },
+            "full_period": True,
             "source": {
-                "file": "./clusters/<gage_id>_annual_signatures_clusters.csv",
+                "file": "./year_classes.csv",
+                "gage_column": "GID",
                 "year_column": "Water_Year",
-                "regime_column": "Regime",
+                "label_column": "Regime",
             },
-            "selection": {
-                "max_years": 5,
-                "order": "earliest",
-                "regimes": {"wet": "Wet", "dry": "Dry"},
+            "labels": {
+                "high_runoff": "High_Runoff_Response",
+                "low_runoff": "Low_Runoff_Response",
             },
+            "min_years": 2,
+            "max_years": 5,
+            "year_selection": "middle",
         }
         with tempfile.TemporaryDirectory() as tmp:
-            config_file = Path(tmp) / "launcher_regime.yaml"
+            config_file = Path(tmp) / "launcher_scenarios.yaml"
             config_file.write_text(yaml.safe_dump(config, sort_keys=False))
 
             with self.assertRaises(FileNotFoundError) as missing:
                 launcher.load_context(config_file)
-            self.assertIn("one CSV per gage", str(missing.exception))
-            self.assertIn("remove the regime_calibration block", str(missing.exception))
+            self.assertIn("one CSV for all gages", str(missing.exception))
+            self.assertIn("GID, Water_Year, Regime", str(missing.exception))
 
-            source = Path(tmp) / "clusters" / "08070500_annual_signatures_clusters.csv"
-            source.parent.mkdir()
-            source.write_text(
-                "Water_Year,Regime\n"
+            (Path(tmp) / "year_classes.csv").write_text(
+                "GID,Water_Year,Regime\n"
                 + "".join(
-                    f"{year},{'Wet' if year % 2 else 'Dry'}\n" for year in range(2014, 2024)
+                    f"08070500,{year},{'High' if year % 2 else 'Low'}_Runoff_Response\n"
+                    for year in range(2014, 2024)
                 )
+                + "01109403,2015,High_Runoff_Response\n"
             )
             context = launcher.load_context(config_file)
+            (Path(tmp) / "inputs").mkdir()
+
+            report = StringIO()
+            with redirect_stdout(report), patch.object(launcher, "validate_launcher_resources"):
+                launcher.print_check_report(context)
 
         self.assertEqual(
             [scenario.name for scenario in context.calibration_scenarios["08070500"]],
-            ["ref", "wet", "dry"],
+            ["full_period", "high_runoff", "low_runoff"],
         )
+        high = context.calibration_scenarios["08070500"][1]
+        # High runoff years 2015-2023 (odd); five around the middle of them.
+        self.assertEqual(high.selected_years, (2015, 2017, 2019, 2021, 2023))
+        self.assertEqual(
+            [scenario.name for scenario in context.calibration_scenarios["01109403"]],
+            ["full_period"],
+        )
+        self.assertEqual(context.scenario_execution_mode, "priority")
+        self.assertEqual(context.scenario_order, ("full_period", "high_runoff", "low_runoff"))
+        self.assertIn("Skipped calibration scenarios", report.getvalue())
+        self.assertIn(
+            "01109403 | high_runoff | 1 matching water year(s) in the period, fewer than min_years (2)",
+            report.getvalue(),
+        )
+        self.assertIn("01109403 | low_runoff | 0 matching water year(s)", report.getvalue())
+
+        summary = StringIO()
+        with redirect_stdout(summary):
+            launcher.print_skipped_scenarios(context)
+        self.assertIn("2 calibration scenario(s) skipped: 01109403/high_runoff, 01109403/low_runoff", summary.getvalue())
+        self.assertIn("sandbox-launcher check --config", summary.getvalue())
+
+    def test_regime_calibration_block_names_its_replacement(self):
+        starter = REPO_ROOT / "configs" / "launcher" / "launcher_config.yaml"
+        config = yaml.safe_load(starter.read_text())
+        config["launcher"]["regime_calibration"] = {"reference": {}}
+        with tempfile.TemporaryDirectory() as tmp:
+            config_file = Path(tmp) / "launcher.yaml"
+            config_file.write_text(yaml.safe_dump(config, sort_keys=False))
+            with self.assertRaises(ValueError) as raised:
+                launcher.load_context(config_file)
+
+        message = str(raised.exception)
+        self.assertIn("replaced by launcher.calibration_scenarios", message)
+        self.assertIn("reference -> period", message)
+        self.assertIn("full_period: true", message)
 
     @staticmethod
     def _write_launcher_metadata(
@@ -881,7 +926,7 @@ class TestLauncherSelection(unittest.TestCase):
             self.assertTrue(checkpoint.is_file())
             self.assertFalse(launcher.generated_configs_need_refresh(paths))
 
-    def test_regime_configs_use_scenario_output_and_calibration_window(self):
+    def test_scenario_configs_use_scenario_output_and_calibration_window(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             ctx = SimpleNamespace(
@@ -2733,244 +2778,208 @@ class TestLauncherSelection(unittest.TestCase):
             [0, 5, 0, 5, 0, 5],
         )
 
-    def test_regime_scenarios_select_earliest_five_complete_water_years(self):
+    @staticmethod
+    def scenario_block(**changes):
+        block = {
+            "period": {
+                "start": "2013-10-01 00:00:00",
+                "end": "2023-09-30 23:00:00",
+                "spinup": "12 months",
+                "year_type": "water_year",
+            },
+            "full_period": True,
+            "source": {
+                "file": "year_classes.csv",
+                "gage_column": "GID",
+                "year_column": "Water_Year",
+                "label_column": "Regime",
+            },
+            "labels": {
+                "high_runoff": "High_Runoff_Response",
+                "low_runoff": ["Low_Runoff_Response", "Very_Low_Runoff"],
+            },
+            "max_years": 3,
+        }
+        block.update(changes)
+        return block
+
+    @staticmethod
+    def year_table(rows):
+        """GID,Water_Year,Regime rows: {gage: {year: label}}."""
+        return "GID,Water_Year,Regime\n" + "".join(
+            f"{gage},{year},{label}\n"
+            for gage, years in rows.items()
+            for year, label in years.items()
+        )
+
+    def resolve_scenarios(self, block, table, gages=("01109403",)):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            source = root / "08070500_regimes.csv"
-            source.write_text(
-                "Water_Year,Regime\n"
-                "2015,Wet\n"
-                "2016,Wet\n"
-                "2017,Wet\n"
-                "2018,Dry\n"
-                "2019,Wet\n"
-                "2020,Dry\n"
-                "2021,Dry\n"
-                "2022,Dry\n"
-                "2023,Dry\n"
-                "2024,Wet\n"
+            (Path(tmp) / "year_classes.csv").write_text(table)
+            return launcher.resolve_calibration_scenarios(
+                {"calibration_scenarios": block},
+                {"mapping": {gage: ["nom_cfe_s"] for gage in gages}},
+                {},
+                Path(tmp),
             )
-            config = {
-                "reference": {
-                    "start": "2013-10-01 00:00:00",
-                    "end": "2024-09-30 23:00:00",
-                    "spinup": "12 months",
-                    "year_type": "water_year",
-                },
-                "source": {
-                    "file": "<gage_id>_regimes.csv",
-                    "year_column": "Water_Year",
-                    "regime_column": "Regime",
-                },
-                "selection": {
-                    "max_years": 5,
-                    "order": "earliest",
-                    "regimes": {"wet": "Wet", "dry": "Dry"},
-                },
+
+    def test_scenarios_select_years_from_one_table_for_all_gages(self):
+        labels = ["High_Runoff_Response", "Low_Runoff_Response", "Very_Low_Runoff", "Unclassified"]
+        table = self.year_table(
+            {
+                "01109403": {year: labels[year % 4] for year in range(2014, 2024)},
+                "02299950": {year: "High_Runoff_Response" for year in range(2014, 2024)},
             }
+        )
 
-            scenarios = launcher.resolve_regime_scenarios(
-                config,
-                "08070500",
-                root,
-            )
-            by_name = {scenario.name: scenario for scenario in scenarios}
+        by_gage, skipped, names = self.resolve_scenarios(
+            self.scenario_block(), table, gages=("01109403", "02299950")
+        )
 
-            with patch.object(
-                launcher, "_load_regime_years",
-                side_effect=AssertionError("Status must not read regime CSVs"),
-            ):
-                names = launcher.resolve_regime_scenarios(
-                    config, "08070500", root, names_only=True,
-                )
-            self.assertEqual(
-                [scenario.name for scenario in names],
-                [scenario.name for scenario in scenarios],
-            )
+        self.assertEqual(names, ("full_period", "high_runoff", "low_runoff"))
+        # 02299950 has only high-runoff years.
+        self.assertEqual(
+            skipped,
+            (
+                launcher.SkippedScenario(
+                    "02299950",
+                    "low_runoff",
+                    "0 matching water year(s) in the period, fewer than min_years (1)",
+                ),
+            ),
+        )
+        scenarios = {scenario.name: scenario for scenario in by_gage["01109403"]}
+        self.assertEqual(list(scenarios), ["full_period", "high_runoff", "low_runoff"])
+        self.assertEqual(
+            scenarios["full_period"].calibration,
+            {"start": "2013-10-01 00:00:00", "end": "2023-09-30 23:00:00", "spinup": "12 months"},
+        )
+        # 2014 is spinup; high runoff is year % 4 == 0, low is 1 or 2 (two labels)
+        self.assertEqual(scenarios["high_runoff"].selected_years, (2016, 2020))
+        self.assertEqual(scenarios["low_runoff"].selected_years, (2017, 2018, 2021))
+        self.assertEqual(
+            scenarios["low_runoff"].calibration,
+            {
+                "start": "2015-10-01 00:00:00",
+                "end": "2021-09-30 23:00:00",
+                "spinup": "12 months",
+                "evaluation": {"years": [2017, 2018, 2021], "year_type": "water_year"},
+            },
+        )
+        other = {scenario.name: scenario for scenario in by_gage["02299950"]}
+        self.assertEqual(other["high_runoff"].selected_years, (2015, 2016, 2017))
+        self.assertNotIn("low_runoff", other)
 
-            self.assertEqual(set(by_name), {"ref", "wet", "dry"})
-            self.assertNotIn("evaluation", by_name["ref"].calibration)
-            self.assertEqual(
-                by_name["wet"].selected_years,
-                (2015, 2016, 2017, 2019, 2024),
-            )
-            self.assertEqual(
-                by_name["dry"].selected_years,
-                (2018, 2020, 2021, 2022, 2023),
-            )
-            self.assertEqual(
-                by_name["dry"].calibration["start"],
-                "2016-10-01 00:00:00",
-            )
-            self.assertEqual(
-                by_name["dry"].calibration["end"],
-                "2023-09-30 23:00:00",
-            )
+    def test_year_selection_takes_the_first_last_or_middle_matching_years(self):
+        years = [2001, 2004, 2005, 2009, 2012, 2015, 2018]
+        self.assertEqual(launcher.select_years(years, 5, "first"), [2001, 2004, 2005, 2009, 2012])
+        self.assertEqual(launcher.select_years(years, 5, "last"), [2005, 2009, 2012, 2015, 2018])
+        self.assertEqual(launcher.select_years(years, 5, "middle"), [2004, 2005, 2009, 2012, 2015])
+        # One year too many: middle leans earlier.
+        self.assertEqual(launcher.select_years(years[:6], 5, "middle"), years[:5])
+        self.assertEqual(launcher.select_years(years, None, "middle"), years)
+        self.assertEqual(launcher.select_years(years[:2], 5, "last"), years[:2])
 
-    def test_regime_priority_orders_all_reference_runs_first(self):
+    def test_a_gage_skips_scenarios_it_has_too_few_years_for(self):
+        table = self.year_table(
+            {
+                "01109403": {2015: "High_Runoff_Response", 2016: "High_Runoff_Response"},
+                "2299950": {2015: "High_Runoff_Response"},
+            }
+        )
+        by_gage, skipped, _ = self.resolve_scenarios(
+            self.scenario_block(min_years=2, labels={"high_runoff": "High_Runoff_Response"}),
+            table,
+            gages=("01109403", "02299950", "03010655"),
+        )
+
+        self.assertEqual(
+            {gage: [scenario.name for scenario in scenarios] for gage, scenarios in by_gage.items()},
+            {
+                "01109403": ["full_period", "high_runoff"],
+                "02299950": ["full_period"],
+                "03010655": ["full_period"],
+            },
+        )
+        reasons = {item.gage_id: item.reason for item in skipped}
+        self.assertEqual(set(reasons), {"02299950", "03010655"})
+        self.assertIn("keep the leading zeros in GID", reasons["02299950"])
+        self.assertIn("it has 2299950", reasons["02299950"])
+        self.assertEqual(reasons["03010655"], "gage 03010655 is not in year_classes.csv")
+
+        _, skipped, _ = self.resolve_scenarios(
+            self.scenario_block(min_years=3, labels={"high_runoff": "High_Runoff_Response"}),
+            table,
+        )
+        self.assertEqual(
+            skipped[0].reason,
+            "2 matching water year(s) in the period, fewer than min_years (3)",
+        )
+
+    def test_unlisted_labels_are_ignored_but_a_label_no_gage_has_stops(self):
+        table = self.year_table({"01109403": {2015: "Wet", 2016: "Unclassified_Missing_Signature"}})
+        by_gage, _, _ = self.resolve_scenarios(
+            self.scenario_block(labels={"wet": "wet"}, full_period=False), table
+        )
+        self.assertEqual(by_gage["01109403"][0].selected_years, (2015,))
+
+        with self.assertRaisesRegex(
+            ValueError, r"no gage .* has the label\(s\) Dry\. Labels in Regime: Unclassified_Missing_Signature, Wet"
+        ):
+            self.resolve_scenarios(self.scenario_block(labels={"wet": "Wet", "dry": "Dry"}), table)
+
+    def test_scenario_settings_are_checked(self):
+        cases = {
+            "reserved for the whole period": self.scenario_block(labels={"full_period": "Wet"}),
+            "instead of <gage_id>": self.scenario_block(
+                source={**self.scenario_block()["source"], "file": "<gage_id>.csv"}
+            ),
+            "min_years cannot be larger": self.scenario_block(min_years=4),
+            "year_selection must be one of": self.scenario_block(year_selection="earliest"),
+            "needs labels, full_period: true, or both": self.scenario_block(labels={}, full_period=False),
+            "unsupported field": self.scenario_block(exclude_labels=["Wet"]),
+            "full_period must be true or false": self.scenario_block(full_period="yes"),
+            "source.gage_column is required": self.scenario_block(
+                source={"file": "x.csv", "year_column": "Water_Year", "label_column": "Regime"}
+            ),
+            "listed twice": self.scenario_block(labels={"wet": "Wet", "WET": "Wet"}),
+        }
+        for message, block in cases.items():
+            with self.subTest(message=message), self.assertRaisesRegex((ValueError, TypeError), message):
+                launcher.parse_calibration_scenarios(block, Path("/tmp"))
+
+    def test_scenario_execution_defaults_to_the_configured_order(self):
+        settings = {"calibration_scenarios": self.scenario_block()}
+        names = ("full_period", "high_runoff", "low_runoff")
+        self.assertEqual(launcher.resolve_scenario_execution(settings, names), ("priority", names))
+
+        settings["calibration_scenarios"]["execution"] = {"order": ["full_period", "high_runoff"]}
+        with self.assertRaisesRegex(ValueError, "missing: low_runoff"):
+            launcher.resolve_scenario_execution(settings, names)
+        self.assertEqual(launcher.resolve_scenario_execution({}, ("default",)), ("parallel", ("default",)))
+
+    def test_scenario_priority_runs_each_scenario_for_every_gage_in_turn(self):
         gages = ("01109403", "02299950")
         scenarios = tuple(
             launcher.CalibrationScenario(name=name, calibration={})
-            for name in ("ref", "wet", "dry")
+            for name in ("full_period", "high_runoff", "low_runoff")
         )
         context = SimpleNamespace(
             map_cfg={
                 "mapping": {gage_id: ["nom_cfe_s"] for gage_id in gages},
-                "formulations": {
-                    "nom_cfe_s": {"models": "NOM,CFE,T-route"}
-                },
+                "formulations": {"nom_cfe_s": {"models": "NOM,CFE,T-route"}},
                 "groups": {},
             },
             calibration_scenarios={gage_id: scenarios for gage_id in gages},
             scenario_execution_mode="priority",
-            scenario_order=("ref", "wet", "dry"),
+            scenario_order=("full_period", "high_runoff", "low_runoff"),
         )
 
         units = launcher.launcher_run_units(context)
 
         self.assertEqual(
             [unit.scenario.display_name for unit in units],
-            ["ref", "ref", "wet", "wet", "dry", "dry"],
+            ["full_period", "full_period", "high_runoff", "high_runoff", "low_runoff", "low_runoff"],
         )
-
-    def test_regime_execution_order_must_include_every_scenario(self):
-        scenarios = {
-            "01109403": tuple(
-                launcher.CalibrationScenario(name=name, calibration={})
-                for name in ("ref", "wet", "dry")
-            )
-        }
-        config = {
-            "regime_calibration": {
-                "execution": {
-                    "mode": "priority",
-                    "order": ["ref", "wet"],
-                }
-            }
-        }
-
-        with self.assertRaisesRegex(ValueError, "missing: dry"):
-            launcher.resolve_scenario_execution(config, scenarios)
-
-    def test_regime_scenario_uses_fewer_years_when_five_are_unavailable(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "regimes.csv").write_text(
-                "year,regime\n2019,Wet\n2020,Dry\n2021,Wet\n"
-            )
-            config = {
-                "reference": {
-                    "start": "2017-10-01",
-                    "end": "2021-09-30 23:00:00",
-                    "spinup": "12 months",
-                    "year_type": "water_year",
-                },
-                "source": {
-                    "file": "regimes.csv",
-                    "year_column": "year",
-                    "regime_column": "regime",
-                },
-                "selection": {
-                    "max_years": 5,
-                    "regimes": {"wet": "Wet", "dry": "Dry"},
-                },
-            }
-
-            scenarios = launcher.resolve_regime_scenarios(
-                config,
-                "01109403",
-                root,
-            )
-            by_name = {scenario.name: scenario for scenario in scenarios}
-            self.assertEqual(by_name["wet"].selected_years, (2019, 2021))
-            self.assertEqual(by_name["dry"].selected_years, (2020,))
-
-    def test_regime_scenarios_can_exclude_known_unclassified_labels(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "regimes.csv").write_text(
-                "year,regime\n"
-                "2019,Wet\n"
-                "2020,Unclassified_Missing_Signature\n"
-                "2021,Dry\n"
-            )
-            config = {
-                "reference": {
-                    "start": "2017-10-01",
-                    "end": "2021-09-30 23:00:00",
-                    "spinup": "12 months",
-                    "year_type": "water_year",
-                },
-                "source": {
-                    "file": "regimes.csv",
-                    "year_column": "year",
-                    "regime_column": "regime",
-                },
-                "selection": {
-                    "max_years": 5,
-                    "regimes": {"wet": "Wet", "dry": "Dry"},
-                    "exclude_labels": ["Unclassified_Missing_Signature"],
-                },
-            }
-
-            scenarios = launcher.resolve_regime_scenarios(
-                config,
-                "01109403",
-                root,
-            )
-            by_name = {scenario.name: scenario for scenario in scenarios}
-
-            self.assertEqual(by_name["wet"].selected_years, (2019,))
-            self.assertEqual(by_name["dry"].selected_years, (2021,))
-
-    def test_regime_excluded_label_cannot_also_define_a_scenario(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "regimes.csv").write_text(
-                "year,regime\n2019,Wet\n2020,Dry\n2021,Wet\n"
-            )
-            config = {
-                "reference": {
-                    "start": "2017-10-01",
-                    "end": "2021-09-30 23:00:00",
-                    "spinup": "12 months",
-                    "year_type": "water_year",
-                },
-                "source": {
-                    "file": "regimes.csv",
-                    "year_column": "year",
-                    "regime_column": "regime",
-                },
-                "selection": {
-                    "regimes": {"wet": "Wet", "dry": "Dry"},
-                    "exclude_labels": ["Wet"],
-                },
-            }
-
-            with self.assertRaisesRegex(ValueError, "cannot also be assigned"):
-                launcher.resolve_regime_scenarios(
-                    config,
-                    "01109403",
-                    root,
-                )
-
-    def test_regime_config_requires_per_gage_path_for_multiple_gages(self):
-        config = {
-            "reference": {
-                "start": "2013-10-01",
-                "end": "2024-09-30 23:00:00",
-                "spinup": "12 months",
-            },
-            "source": {"file": "regimes.csv"},
-            "selection": {"regimes": {"wet": "Wet", "dry": "Dry"}},
-        }
-        with self.assertRaisesRegex(ValueError, "must contain <gage_id>"):
-            launcher.resolve_regime_scenarios(
-                config,
-                "01109403",
-                Path("/tmp"),
-                require_gage_placeholder=True,
-            )
 
     def test_unconfigured_experiment_has_no_iteration(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,8 +1,9 @@
 # Sandbox Launcher configuration: calibration and validation of every
 # assigned gage and formulation.
 # See https://ajkhattak.github.io/NextGenSandbox/launcher/ for all options.
-# For reference, wet, and dry regime calibration, add a regime_calibration
-# block to the launcher block; see "Regime Calibration" in the launcher guide.
+# To calibrate on selected years as well, such as high-runoff or dry years,
+# add a calibration_scenarios block to the launcher block; see "Calibration
+# Scenarios" in the launcher guide.
 
 general:
   input_dir: "./inputs"

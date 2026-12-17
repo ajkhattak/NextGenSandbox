@@ -400,7 +400,7 @@ class Simulation(Strict):
     )
     gages: Optional[StepGages] = None
     label: Optional[StrictStr] = None
-    scenario: Optional[StrictStr] = Field(None, description="Written by Sandbox Launcher for regime scenarios.")
+    scenario: Optional[StrictStr] = Field(None, description="Written by Sandbox Launcher for calibration scenarios.")
     time: Optional[SimulationTime] = None
     restart_dir: Optional[StrictStr] = None
     outputs: Optional[Outputs] = None

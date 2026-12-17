@@ -24,9 +24,10 @@ example:
 cp "$SANDBOX_DIR/configs/launcher/launcher_config.yaml" launcher_dds.yaml
 ```
 
-The example calibrates and validates every assigned gage and formulation. For
-reference, wet, and dry calibration scenarios, add a `regime_calibration`
-block (see [Regime Calibration](#regime-calibration)).
+The example calibrates and validates every assigned gage and formulation. To
+calibrate on selected years as well, such as high-runoff or dry years, add a
+`calibration_scenarios` block (see
+[Calibration Scenarios](#calibration-scenarios)).
 
 Keep `general.input_dir`, `general.output_dir`, forcing settings, observations,
 calibration settings, and simulation time windows in this one file. There is
@@ -243,66 +244,125 @@ compiler/MPI stack and build directory. Do not also configure
 submitted worker pending because of cluster priority, available nodes, memory,
 or account limits.
 
-## Regime Calibration
+## Calibration Scenarios
 
-An optional `launcher.regime_calibration` block expands each assigned
-formulation/gage into reference, wet, and dry calibration scenarios. Reference
-uses every post-spinup year; wet and dry select regime years from the supplied
-CSV and create the smallest simulation window that includes those years and
-spinup.
-
-Add the block to the `launcher` block of your launcher file. It needs one CSV
-per gage, which you provide from your own regime
-classification, at `source.file`. The path is relative to the launcher file,
-and `<gage_id>` stands for each gage ID. Each CSV has a year column and a
-regime column, named by `year_column` and `regime_column`:
-
-```text
-Water_Year,Regime
-2015,Wet
-2016,Dry
-2017,Wet
-```
-
-Without these files, the launcher stops with `Regime source file not found`
-and the path it expected. The block looks like this:
+An optional `launcher.calibration_scenarios` block calibrates each assigned
+gage and formulation more than once: on selected years that share a label,
+such as high-runoff or dry years, and optionally on the whole period. Each
+scenario is a separate calibration with its own output folder,
+`<output_dir>/<formulation>/<scenario>/<gage_id>`.
 
 ```yaml
 launcher:
-  regime_calibration:
-    execution:
-      mode: priority
-      order: [ref, wet, dry]
-    reference:
+  calibration_scenarios:
+    period:                         # years that may be selected
       start: "2013-10-01 00:00:00"
       end: "2023-09-30 23:00:00"
       spinup: "12 months"
-      year_type: water_year
+      year_type: water_year         # or calendar_year
+    full_period: true               # also calibrate on every year of the period
+
     source:
-      file: "./clusters/<gage_id>_annual_signatures_clusters.csv"
+      file: "./year_classes.csv"    # one table for all gages
+      gage_column: GID
       year_column: Water_Year
-      regime_column: Regime
-    selection:
-      max_years: 5
-      order: earliest
-      regimes:
-        wet: Wet
-        dry: Dry
-      exclude_labels:
-        - Unclassified_Missing_Signature
+      label_column: Regime
+
+    labels:                         # scenario name: label(s) in label_column
+      high_runoff: High_Runoff_Response
+      low_runoff: [Low_Runoff_Response, Very_Low_Runoff]
+
+    min_years: 3                    # fewer matching years: the gage skips the scenario
+    max_years: 5
+    year_selection: first           # first, last, or middle
+
+    execution:                      # optional
+      mode: priority
+      order: [full_period, high_runoff, low_runoff]
 ```
 
-`exclude_labels` explicitly permits known unusable source labels without
-assigning those years to a calibration regime. For example, a year labeled
-`Unclassified_Missing_Signature` lacks the signatures needed for classification
-and should not be forced into wet/dry or low/high. The reference scenario still
-spans its configured period; excluded years are omitted only from the selected
-regime evaluation years. Labels that are neither configured under `regimes` nor
-listed under `exclude_labels` remain errors, which catches misspellings and
-unexpected classifier output.
+### The year table
 
-`priority` admits scenarios in the listed order while still using remaining
-campaign capacity when an earlier scenario cannot fit the configured limits.
+`source.file` is one CSV for all gages, with one row per gage and year; you
+provide it from your own classification. The path is relative to the launcher
+file. The three columns are named by `gage_column`, `year_column`, and
+`label_column`:
+
+```text
+GID,Water_Year,Regime
+08070500,2015,High_Runoff_Response
+08070500,2016,Low_Runoff_Response
+01109403,2015,Unclassified_Missing_Signature
+```
+
+- Keep the leading zeros of gage IDs. Spreadsheets often drop them
+  (`8070500`); the launcher then reports that the gage is not in the table.
+- Labels are compared without regard to case. Labels that no scenario lists,
+  rows without a label, and gages that are not in the campaign are ignored.
+- A label under `labels` that no gage has in the table stops the launcher,
+  listing the labels found, which catches misspellings.
+- Years outside the period, and the spinup years at its start, are never
+  selected.
+
+### Scenarios
+
+- `full_period: true` adds the `full_period` scenario, which calibrates on
+  every year of the period, as a run without scenarios would. It needs no
+  table.
+- Each entry under `labels` adds a scenario that calibrates on the gage's
+  years with that label, or with any of several labels given as a list.
+  Scenario names use lowercase letters, numbers, periods, underscores, or
+  hyphens; `full_period` is reserved.
+
+For each label scenario, the launcher takes the gage's matching years in the
+period and keeps up to `max_years` of them (all of them when `max_years` is not
+set):
+
+| `year_selection` | Keeps |
+| --- | --- |
+| `first` (default) | the earliest matching years |
+| `last` | the latest matching years |
+| `middle` | the matching years around the middle of the gage's matching years, one more before the middle when the count is uneven |
+
+For example, with matching years 2001, 2004, 2005, 2009, 2012, 2015, and 2018
+and `max_years: 5`, `first` keeps 2001 to 2012, `last` keeps 2005 to 2018, and
+`middle` keeps 2004 to 2015.
+
+The calibration simulates from the first kept year, minus spinup, to the end
+of the last kept year, and scores only the kept years. Years between them are
+simulated but not scored; later years are not simulated at all.
+
+A gage with fewer matching years than `min_years` (default 1), or a gage that
+is not in the table, skips that scenario; its other scenarios still run.
+`sandbox-launcher check` lists every skipped scenario and why; `run`,
+`dryrun`, `submit`, and `status` say how many were skipped.
+
+### Execution order
+
+Without an `execution` block, scenarios run with `mode: priority` in the
+order they are configured: `full_period` first, then the labels as written.
+`priority` admits scenarios in that order while still using remaining campaign
+capacity when an earlier scenario cannot fit the configured limits; `parallel`
+admits them in any order. An `order` must list every scenario once.
+
+### Upgrading from regime_calibration
+
+`launcher.regime_calibration` is replaced by `launcher.calibration_scenarios`,
+and a launcher file that still has it stops with this list:
+
+| `regime_calibration` | `calibration_scenarios` |
+| --- | --- |
+| `reference` | `period` |
+| the `ref` scenario, always added | `full_period: true` |
+| one CSV per gage, `<gage_id>` in `source.file` | one CSV for all gages, with `source.gage_column` |
+| `source.regime_column` | `source.label_column` |
+| `selection.regimes` | `labels` |
+| `selection.max_years` | `max_years` |
+| `selection.order: earliest` | `year_selection: first` |
+| `selection.exclude_labels` | not needed: unlisted labels are ignored |
+
+The `ref` scenario's outputs were in `<formulation>/ref/`; the
+`full_period` scenario writes to `<formulation>/full_period/`.
 
 ## Run a Campaign
 
@@ -352,9 +412,8 @@ workers so it cannot refill the released capacity.
 
 ## Status and Output
 
-Status resolves regime scenario names from the campaign configuration without
-reloading per-basin regime-year CSVs. Full regime-year selection and validation
-still run for submission and execution. Scientific libraries are imported only
+With calibration scenarios, status reads the year table once to know which
+scenarios each gage runs. Scientific libraries are imported only
 when data-processing functions need them, not at launcher startup. Launcher
 YAML reads use PyYAML's compiled safe loader when available, with the Python
 safe loader as a fallback; status continues to read current files, not a cache.
@@ -460,8 +519,9 @@ Launcher artifacts are written below `general.output_dir`:
     <gage_id>/
 ```
 
-Regime campaigns add `ref`, `wet`, and `dry` below each formulation before
-their generated configurations, metadata, and model outputs. The launcher does
+Campaigns with calibration scenarios add one folder per scenario, such as
+`full_period` or `high_runoff`, below each formulation before their generated
+configurations, metadata, and model outputs. The launcher does
 not automatically append the formulation name to each gage directory. When an
 explicit `simulation.label` is provided, it is appended instead; for example,
 `label: dds` produces `<gage_id>_dds`. An omitted or empty label produces only
