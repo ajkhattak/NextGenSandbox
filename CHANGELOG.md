@@ -205,3 +205,8 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   observed CSV is still written after every run.
 - `download_nwm_streamflow.py` no longer imports `dataretrieval.nwis`, which
   `dataretrieval` 1.5 removed.
+- Python could crash with `Segmentation fault` (exit code 139) when it exited
+  after reading or writing parquet files, for example at the end of an
+  ngen-cal run, even though the work had finished. pyarrow 11, pinned in the
+  Sandbox environment, never shut down its S3 client; the Sandbox packages now
+  shut it down before Python exits.
