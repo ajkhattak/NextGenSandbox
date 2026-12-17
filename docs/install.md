@@ -582,14 +582,16 @@ when that changes:
 
 | Component | Rebuilt when |
 |---|---|
-| ngen | its pinned commit, the compilers (`CC`, `CXX`, `FC`), `NETCDF_ROOT`, or `BOOST_ROOT` changed |
+| ngen | its pinned commit, the compilers (`CC`, `CXX`, `FC`), `NETCDF_ROOT`, `BOOST_ROOT`, or the Sandbox Python environment changed |
 | each model | its pinned commit or the compilers changed |
-| t-route | its submodule commit, local edits to its source, the compilers, or `NETCDF_ROOT` changed |
+| t-route | its submodule commit, local edits to its source, the compilers, `NETCDF_ROOT`, or the Sandbox Python environment changed |
 | conda environments | their environment files, `pyproject.toml`, or the ngen-cal commit changed |
 | pixi environments | `pixi.lock` changed (pixi checks this itself) |
 
 The compilers are compared by path and version, so loading a different
-compiler module also triggers a rebuild. To build anyway, add `--rebuild`:
+compiler module also triggers a rebuild. ngen embeds the Sandbox's Python and
+t-route installs into it, so both are rebuilt when that environment moves or
+its Python minor version or NumPy major version changes. To build anyway, add `--rebuild`:
 
 ```bash
 ./bootstrap.sh --ngen --rebuild
@@ -600,10 +602,11 @@ rebuild only one of several, run it on its own. `--clean` deletes the build
 folders first and always rebuilds.
 
 `./bootstrap.sh --check` reports each component as up to date, out of date
-(with what changed), or not built yet. Builds made before build records
-existed are kept: ngen and the models are recorded on their next build when
-they are at their pinned commit and were built with the current compilers;
-t-route is rebuilt once.
+(with what changed), or not built yet. Model builds made before build records
+existed are kept and recorded on their next build when they are at their
+pinned commit and were built with the current compilers. ngen and t-route
+builds from before are rebuilt once, because a build cannot show which Python
+environment it used.
 
 #### Pinned source versions
 

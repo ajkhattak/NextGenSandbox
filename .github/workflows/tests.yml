@@ -79,6 +79,7 @@ jobs:
           bash -n scripts/bootstrap/pixi_envs.sh
           bash -n scripts/bootstrap/build_venv_subset.sh
           bash -n scripts/bootstrap/build_models.sh
+          bash -n scripts/bootstrap/build_records.sh
           bash -n src/sandbox_workflow/launcher/submit_launcher.sh
           bash -n test/fetch_model_tables.sh
 

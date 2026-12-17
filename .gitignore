@@ -90,6 +90,8 @@ basin_workflow/ngen_cal_plugins/build
 
 # Sandbox runtime subdirs
 build/
+# Other top-level build folders, such as build_old/ or build_intel/
+/build*/
 data/
 *.sif
 /sandbox_settings*.sh

@@ -35,6 +35,20 @@ compiler_fingerprint() {
     done
 }
 
+# The Sandbox Python environment that ngen embeds and t-route installs into: its
+# location, its Python major.minor version, and its NumPy major version (the
+# parts whose change breaks compiled code; patch releases do not).
+python_fingerprint() {
+    local env_dir="${SANDBOX_ENV:-}" python resolved="" py="" np=""
+    python="$env_dir/bin/python"
+    if [ -x "$python" ]; then
+        resolved="$(cd "$env_dir" 2>/dev/null && pwd -P)"
+        py="$("$python" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)"
+        np="$("$python" -c 'import numpy; print(numpy.__version__.split(".")[0])' 2>/dev/null)"
+    fi
+    printf "python_env=%s\npython=%s\nnumpy=%s\n" "$resolved" "$py" "$np"
+}
+
 write_build_record() {
     local file
     file="$(build_record_file "$1")"
@@ -119,7 +133,8 @@ cmake_build_uses_current_compilers() {
 }
 
 # Adopt a build made before build records existed: record it when its
-# checkout is at the pinned commit and CMake used the current compilers.
+# checkout is at the pinned commit and CMake used the current compilers. Used
+# for the models only; ngen and t-route are rebuilt once instead.
 adopt_existing_build() {
     local name="$1" label="$2" expected="$3" checkout="$4" commit="$5" cmake_dir="$6"
 

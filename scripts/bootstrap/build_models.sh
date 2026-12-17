@@ -105,9 +105,11 @@ pinned_model_commit() {
 # exists. Bump a component's "recipe" when its build options change, so
 # existing builds are rebuilt.
 
+# ngen embeds the Sandbox's Python, so its record includes that environment.
 ngen_expected_record() {
-    printf "recipe=1\ncommit=%s\nnetcdf_root=%s\nboost_root=%s\n%s" \
-        "$NGEN_COMMIT" "${NETCDF_ROOT:-}" "${BOOST_ROOT:-}" "$(compiler_fingerprint)"
+    printf "recipe=1\ncommit=%s\nnetcdf_root=%s\nboost_root=%s\n%s\n%s" \
+        "$NGEN_COMMIT" "${NETCDF_ROOT:-}" "${BOOST_ROOT:-}" \
+        "$(compiler_fingerprint)" "$(python_fingerprint)"
 }
 
 ngen_is_built() {
@@ -127,11 +129,12 @@ model_is_built() {
     [ -d "$build" ] && [ -n "$(find "$build" -maxdepth 3 \( -name 'lib*.so*' -o -name 'lib*.dylib' \) -print -quit 2>/dev/null)" ]
 }
 
+# t-route's compiled extensions are installed into the Sandbox environment.
 troute_expected_record() {
-    printf "recipe=1\ncommit=%s\nlocal_edits=%s\nnetcdf_root=%s\n%s" \
+    printf "recipe=1\ncommit=%s\nlocal_edits=%s\nnetcdf_root=%s\n%s\n%s" \
         "$(git -C "$TROUTE_SUBMODULE" rev-parse HEAD 2>/dev/null)" \
         "$(git -C "$TROUTE_SUBMODULE" diff HEAD 2>/dev/null | sha256_stdin)" \
-        "${NETCDF_ROOT:-}" "$(compiler_fingerprint)"
+        "${NETCDF_ROOT:-}" "$(compiler_fingerprint)" "$(python_fingerprint)"
 }
 
 troute_is_built() {
@@ -148,8 +151,10 @@ report_component() {
     changes="$(build_record_changes "$name" "$expected")"
     if [ -z "$changes" ]; then
         printf "OK\t%s: up to date\n" "$label"
-    elif [ "$changes" = "no record of an earlier build" ]; then
+    elif [ "$changes" = "no record of an earlier build" ] && [ "$step" = --models ]; then
         printf "OK\t%s: built (recorded at the next ./bootstrap.sh %s)\n" "$label" "$step"
+    elif [ "$changes" = "no record of an earlier build" ]; then
+        printf "OK\t%s: built; the next ./bootstrap.sh %s rebuilds it once to record it\n" "$label" "$step"
     else
         printf "WARN\t%s: out of date, %s changed (./bootstrap.sh %s)\n" "$label" "$changes" "$step"
     fi
@@ -301,10 +306,9 @@ build_ngen()
 {
     local expected
     expected="$(ngen_expected_record)"
-    if ngen_is_built && adopt_existing_build ngen ngen "$expected" \
-        "$SANDBOX_BUILD_DIR/ngen" "$NGEN_COMMIT" "$SANDBOX_BUILD_DIR/ngen/cmake_build"; then
-        return 0
-    fi
+    # No adoption of builds without a record: ngen embeds the Sandbox Python,
+    # and its CMake cache cannot show whether that environment was replaced
+    # behind the same path, so such a build is rebuilt once.
     component_needs_build ngen ngen "$expected" "$(yes_if ngen_is_built)" || return 0
     remove_build_record ngen
 

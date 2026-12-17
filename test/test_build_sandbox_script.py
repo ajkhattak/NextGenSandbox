@@ -802,6 +802,14 @@ class TestBuildSandboxScript(unittest.TestCase):
             )
             self.assertIn("status=1", adopt(head, cc).stdout)              # a record exists now
 
+    def test_ngen_without_a_record_is_rebuilt_once(self):
+        # ngen embeds the Sandbox Python, so an existing build without a
+        # record is not adopted like the models are.
+        script = (self.repo_root / "scripts" / "bootstrap" / "build_models.sh").read_text()
+        build_ngen = script[script.index("build_ngen()"):script.index("build_troute()")]
+        self.assertNotIn("adopt_existing_build", build_ngen)
+        self.assertIn("adopt_existing_build", script[script.index("build_models() {"):])
+
     def _fake_ngen_build(self, root):
         """A build folder with an ngen executable, and an activated fake Sandbox env."""
         build = root / "build"
@@ -811,10 +819,32 @@ class TestBuildSandboxScript(unittest.TestCase):
         (ngen / "ngen").chmod(0o755)
         env_dir = build / "venv" / "sandbox"
         (env_dir / "bin").mkdir(parents=True)
-        python = env_dir / "bin" / "python"
-        python.write_text("#!/bin/sh\nexit 1\n")  # t-route is not importable
-        python.chmod(0o755)
+        self._fake_env_python(env_dir)
         return build, env_dir
+
+    def _fake_env_python(self, env_dir):
+        """A Sandbox env python that reports FAKE_PYTHON and FAKE_NUMPY versions;
+        t-route is not importable."""
+        (env_dir / "bin").mkdir(parents=True, exist_ok=True)
+        python = env_dir / "bin" / "python"
+        python.write_text(
+            "#!/bin/sh\n"
+            'case "$2" in\n'
+            "  *nwm_routing*) exit 1 ;;\n"
+            '  *numpy*) echo "${FAKE_NUMPY:-1}" ;;\n'
+            '  *version_info*) echo "${FAKE_PYTHON:-3.11}" ;;\n'
+            "esac\n"
+        )
+        python.chmod(0o755)
+
+    def _ngen_record(self, script, build, env_dir):
+        """The ngen record that build_models.sh expects for this fake build."""
+        ngen_commit = re.search(r'NGEN_COMMIT="([0-9a-f]+)"', script.read_text()).group(1)
+        compilers = self._records("compiler_fingerprint", build).stdout.rstrip("\n")
+        python = self._records("python_fingerprint", build, SANDBOX_ENV=str(env_dir)).stdout.rstrip("\n")
+        return ngen_commit, (
+            f"recipe=1\ncommit={ngen_commit}\nnetcdf_root=\nboost_root=\n{compilers}\n{python}\n"
+        )
 
     def test_build_status_reports_each_component(self):
         script = self.repo_root / "scripts" / "bootstrap" / "build_models.sh"
@@ -826,7 +856,7 @@ class TestBuildSandboxScript(unittest.TestCase):
                 "NGEN_DIR": str(build / "ngen"), "SANDBOX_ENV": str(env_dir),
             }
             output = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True).stdout
-            self.assertIn("OK\tngen: built (recorded at the next ./bootstrap.sh --ngen)", output)
+            self.assertIn("OK\tngen: built; the next ./bootstrap.sh --ngen rebuilds it once to record it", output)
             self.assertIn("WARN\tmodels: not built yet (./bootstrap.sh --models)", output)
             self.assertNotIn("cfe", output)
             self.assertIn("WARN\tt-route: not built yet (./bootstrap.sh --troute)", output)
@@ -834,13 +864,20 @@ class TestBuildSandboxScript(unittest.TestCase):
             # A record that matches: up to date. A different pinned commit: out of date.
             record = build / ".build_records" / "ngen"
             record.parent.mkdir()
-            ngen_commit = re.search(r'NGEN_COMMIT="([0-9a-f]+)"', script.read_text()).group(1)
-            fingerprint = self._records("compiler_fingerprint", build).stdout.rstrip("\n")
-            record.write_text(
-                f"recipe=1\ncommit={ngen_commit}\nnetcdf_root=\nboost_root=\n{fingerprint}\n"
-            )
+            ngen_commit, text = self._ngen_record(script, build, env_dir)
+            record.write_text(text)
             output = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True).stdout
             self.assertIn("OK\tngen: up to date", output)
+
+            # ngen embeds the Sandbox Python: a new Python or NumPy version makes it out of date.
+            output = subprocess.run(
+                ["bash", str(script)], env={**env, "FAKE_PYTHON": "3.12"}, capture_output=True, text=True
+            ).stdout
+            self.assertIn("WARN\tngen: out of date, python changed (./bootstrap.sh --ngen)", output)
+            output = subprocess.run(
+                ["bash", str(script)], env={**env, "FAKE_NUMPY": "2"}, capture_output=True, text=True
+            ).stdout
+            self.assertIn("WARN\tngen: out of date, numpy changed (./bootstrap.sh --ngen)", output)
 
             record.write_text(record.read_text().replace(ngen_commit, "0" * 40))
             output = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True).stdout
@@ -850,13 +887,9 @@ class TestBuildSandboxScript(unittest.TestCase):
         script = self.repo_root / "scripts" / "bootstrap" / "build_models.sh"
         with tempfile.TemporaryDirectory() as tmp:
             build, env_dir = self._fake_ngen_build(Path(tmp))
-            ngen_commit = re.search(r'NGEN_COMMIT="([0-9a-f]+)"', script.read_text()).group(1)
-            fingerprint = self._records("compiler_fingerprint", build).stdout.rstrip("\n")
             record = build / ".build_records" / "ngen"
             record.parent.mkdir()
-            record.write_text(
-                f"recipe=1\ncommit={ngen_commit}\nnetcdf_root=\nboost_root=\n{fingerprint}\n"
-            )
+            record.write_text(self._ngen_record(script, build, env_dir)[1])
             env = {
                 "PATH": os.environ["PATH"], "HOME": tmp,
                 "SANDBOX_DIR": str(self.repo_root), "SANDBOX_BUILD_DIR": str(build),

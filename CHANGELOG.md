@@ -8,11 +8,12 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 - **`./bootstrap.sh` skips components that are already up to date.** ngen,
   each model, t-route, and conda environments are rebuilt only when what they
-  are built from changed (a pinned commit, the compilers, local t-route edits,
-  environment files). Add `--rebuild` to build them anyway. Existing ngen and
-  model builds are kept when they match their pinned commit and the current
-  compilers; t-route is rebuilt once. `./bootstrap.sh --check` has a new
-  **Build Status** section. See "Rebuilding" in `docs/install.md`.
+  are built from changed (a pinned commit, the compilers, the Sandbox Python
+  environment for ngen and t-route, local t-route edits, environment files).
+  Add `--rebuild` to build them anyway. Existing model builds are kept when
+  they match their pinned commit and the current compilers; ngen and t-route
+  are rebuilt once. `./bootstrap.sh --check` has a new **Build Status**
+  section. See "Rebuilding" in `docs/install.md`.
 - **`sandbox --subset` downloads the hydrofabric when `gpkg_path` is not
   set.** `subsetting.hydrofabric.gpkg_path` is now optional. Without it,
   `--subset` uses the NextGenSandbox CONUS hydrofabric
@@ -22,13 +23,6 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   `gpkg_path` is used as before, and a missing one now stops `--subset` at
   once. The smoke test no longer needs `--gpkg`. On HPC systems, set
   `SANDBOX_DATA_DIR` to project or scratch storage in `sandbox_settings.sh`.
-- **pixi is installed automatically.** When `./bootstrap.sh --sandbox` or
-  `--subset` finds no pixi, it downloads pixi 0.87.0 into
-  `$SANDBOX_BUILD_DIR/pixi`, checks its published checksum, and uses it;
-  `sandbox_activate.sh` adds it to `PATH`. An existing pixi is still used
-  first. With `SANDBOX_ENV_TOOL` unset (`auto`), a missing pixi no longer makes
-  the build fall back to conda; conda is used only with
-  `SANDBOX_ENV_TOOL=conda` or on computers that `pixi.lock` does not cover.
 - **`subsetting.hydrofabric.compute_divide_attributes` now defaults to
   `false`.** The documented hydrofabric is now the NextGenSandbox CONUS
   hydrofabric on Zenodo (https://zenodo.org/records/25265509), which already
@@ -57,10 +51,6 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   `source ./sandbox_activate.sh` (it creates `sandbox_settings.sh`), paste only
   those listed lines into `sandbox_settings.sh`, and delete the old copy. See
   "Switching From An Old sandbox_profile.sh" in `docs/diagnostics.md`.
-- **Environments are now built with pixi.** Install pixi once
-  (`docs/install.md`), then rebuild: `./bootstrap.sh --sandbox`, and on Linux
-  `./bootstrap.sh --subset`. Afterwards rebuild the compiled components that
-  depend on the Python environment: `./bootstrap.sh --ngen --models --troute`.
 - **Python package renamed: `src.python` is now `sandbox_workflow`.** The
   Python code moved from `src/python/` to `src/sandbox_workflow/`, and the R
   subsetting scripts from `src/R/` to `src/sandbox_subset/`. After pulling, run
@@ -73,16 +63,25 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   imports keep working for this release with a warning when the repository
   folder is on the import path. R paths such as
   `src/R/install_load_libs.R` become `src/sandbox_subset/install_load_libs.R`.
-- **Environments are built with pixi or conda; the Python `venv` build was
-  removed.** `SANDBOX_ENV_TOOL` now takes `auto` (the default: pixi when it is
-  found, otherwise conda), `pixi`, or `conda`; `SANDBOX_ENV_TOOL=legacy` stops
-  with a message, so replace it with `SANDBOX_ENV_TOOL=conda`. The conda build
-  no longer needs a system Python 3.11, and it replaces a link left by a pixi
-  build instead of installing into the pixi environment. An environment built
-  earlier with Python `venv` keeps working until you rebuild it with
+- **Environments are built with pixi; conda is the alternative, and the
+  Python `venv` build was removed.** `./bootstrap.sh --sandbox` (and, on
+  Linux, `--subset`) installs the locked environments from `pixi.lock`. When
+  it finds no pixi, it downloads pixi 0.87.0 into `$SANDBOX_BUILD_DIR/pixi`,
+  checks its published checksum, and uses it; an existing pixi is used first.
+  After pulling, run `./bootstrap.sh --sandbox`, on Linux
+  `./bootstrap.sh --subset`, and then `./bootstrap.sh --ngen --models --troute`:
+  ngen and t-route are rebuilt because they depend on the Python environment,
+  and model builds that are still up to date are skipped. `SANDBOX_ENV_TOOL`
+  takes `auto` (the default: pixi, or conda on computers that `pixi.lock` does
+  not cover), `pixi`, or `conda`; a missing pixi no longer makes the build fall
+  back to conda. `SANDBOX_ENV_TOOL=legacy` stops with a message, so replace it
+  with `SANDBOX_ENV_TOOL=conda`. The conda build no longer needs a system
+  Python 3.11, and it replaces a link left by a pixi build instead of
+  installing into the pixi environment. An environment built earlier with
+  Python `venv` keeps working until you rebuild it with
   `./bootstrap.sh --sandbox`, which moves it aside; `./bootstrap.sh --check`
-  reports it. The conda environment files moved from `scripts/bootstrap/venv/`
-  to `scripts/bootstrap/conda/`.
+  reports it. The conda environment files moved from
+  `scripts/bootstrap/venv/` to `scripts/bootstrap/conda/`.
 - **Parallel subsetting and forcing moved into the `sandbox` command.**
   `tools/batch/run_sandbox_resources_parallel.sh` was removed; add `--jobs`
   to the step instead. For example,

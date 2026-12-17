@@ -1,9 +1,8 @@
 # Guidance on how to contribute
 
-> All contributions to this project will be released to the public domain.
-> By submitting a pull request or filing a bug, issue, or
-> feature request, you are agreeing to comply with this waiver of copyright interest.
-> Details can be found in our [TERMS](TERMS.md) and [LICENSE](LICENSE).
+> NextGenSandbox is released under the Apache License 2.0 (see
+> [LICENSE](LICENSE)). By submitting a pull request, you agree that your
+> contribution is licensed under the same terms.
 
 
 There are two primary ways to help:
