@@ -29,6 +29,13 @@ Exactly one gage source is required:
 
 By default, instantaneous observations are averaged to hourly values. Add
 ``--no-aggregate`` to retain only observations recorded exactly on the hour.
+
+A gage can report discharge in more than one time series. Measurements from
+different series are never averaged together: the series USGS marks as primary
+(reviewed and approved) is used, and series that follow one another are joined.
+If series overlap and none can be chosen by these rules, the gage fails with a
+list of its series; choose one with ``--time-series-id`` and run again with
+``--skip-existing``.
 Each output is named ``gage_<gage_id>_hourly_streamflow.csv`` and contains
 ``value_time`` and ``value`` columns, with streamflow in m3/s.
 
@@ -55,6 +62,7 @@ import pandas as pd
 # The USGS Water Data API client is shared with the ngen-cal observation plugin.
 from sandbox_workflow.usgs_waterdata import (
     API_KEY_SETUP,
+    SeriesSelectionError,
     USGSWaterDataService,
     access_guidance,
 )
@@ -155,6 +163,13 @@ def parse_args() -> argparse.Namespace:
     --gpkg-pattern "/path/to/inputs/*/hydrofabric/*.gpkg" \\
     --start "2015-10-01 00:00:00" --end "2022-09-30 23:00:00" \\
     --output-dir observations/streamflow
+
+  # Choose the series for a gage whose discharge series overlap; the failed
+  # download lists the IDs, and --skip-existing keeps the gages already saved
+  python utils/python/download_usgs_streamflow.py \\
+    --gages-file gages.csv --id-column gage_id --time-series-id <ID> \\
+    --start "2015-10-01 00:00:00" --end "2022-09-30 23:00:00" \\
+    --output-dir observations/streamflow --skip-existing
 """,
     )
     source = parser.add_mutually_exclusive_group(required=True)
@@ -191,6 +206,18 @@ def parse_args() -> argparse.Namespace:
         action="store_false",
         dest="aggregate",
         help="Keep top-of-hour values instead of hourly averages.",
+    )
+    parser.add_argument(
+        "--time-series-id",
+        dest="time_series_ids",
+        nargs="+",
+        action="extend",
+        default=[],
+        metavar="ID",
+        help=(
+            "USGS time series to use for a gage whose discharge series overlap; "
+            "the download lists the IDs. Gages without an ambiguity ignore it."
+        ),
     )
     parser.add_argument(
         "--audit-existing",
@@ -380,6 +407,8 @@ def fetch_and_save_hourly_usgs_data(service,
                                     output_dir=".",
                                     aggregate=True,
                                     access_problems=None,
+                                    time_series_ids=(),
+                                    ambiguous_gages=None,
                                     ) -> bool:
     """
     Fetches 15-min USGS streamflow data for a given gage ID, filters to hourly values,
@@ -394,13 +423,16 @@ def fetch_and_save_hourly_usgs_data(service,
         output_dir:       str, directory to save the CSV file in
         access_problems:  list collecting USGS API key or request-limit guidance;
                           when omitted, the guidance is printed here
+        time_series_ids:  USGS time series chosen for gages whose series overlap
+        ambiguous_gages:  list collecting gages whose series overlap
     """
     try:
         # Fetch data
         observations_data = service.get(
             sites=gage_id,
             startDT=start,
-            endDT=end
+            endDT=end,
+            time_series_ids=time_series_ids,
         )
 
         if observations_data.empty:
@@ -489,6 +521,15 @@ def fetch_and_save_hourly_usgs_data(service,
         print(f"[INFO] Saved hourly data for gage {gage_id} to {output_path}")
         return True
 
+    except SeriesSelectionError as e:
+        print(
+            f"[ERROR] {e}\n[ERROR] Choose one for gage {gage_id} with "
+            "--time-series-id <ID> and run again with --skip-existing."
+        )
+        if ambiguous_gages is not None:
+            ambiguous_gages.append(gage_id)
+        return False
+
     except Exception as e:
         print(f"[ERROR] Failed to fetch/process data for gage {gage_id}: {e}")
         guidance = access_guidance(e)
@@ -519,6 +560,7 @@ def get_usgs_data_driver(
     max_gap_hours: int = 720,
     qc_summary: str | Path | None = None,
     workers: int = 2,
+    time_series_ids: list[str] | tuple[str, ...] = (),
 ):
     """
     Download hourly streamflow data for each supplied USGS gage ID.
@@ -533,6 +575,8 @@ def get_usgs_data_driver(
         Date range for download.
     aggregate : bool, optional
         If True, resample to hourly mean. If False, keep top-of-hour values.
+    time_series_ids : list[str], optional
+        USGS time series to use for gages whose discharge series overlap.
     """
     Path(output_dir).mkdir(parents=True, exist_ok=True)
     if not gage_ids:
@@ -567,6 +611,7 @@ def get_usgs_data_driver(
     access_problems: list[str] = []
     access_lock = threading.Lock()
     reported = []
+    ambiguous_gages: list[str] = []
 
     def process_gage(gage_id: str) -> tuple[str, bool, dict[str, object]]:
         success = True
@@ -587,6 +632,8 @@ def get_usgs_data_driver(
                     output_dir=output_dir,
                     aggregate=aggregate,
                     access_problems=access_problems,
+                    time_series_ids=time_series_ids,
+                    ambiguous_gages=ambiguous_gages,
                 )
             with access_lock:
                 if access_problems and not reported:
@@ -608,9 +655,12 @@ def get_usgs_data_driver(
         )
         if not success:
             qc["passes_hourly_qc"] = False
-            qc["exclusion_reasons"] = (
-                "download_failed" if attempted else "download_not_attempted"
-            )
+            if gage_id in ambiguous_gages:
+                qc["exclusion_reasons"] = "overlapping_time_series"
+            else:
+                qc["exclusion_reasons"] = (
+                    "download_failed" if attempted else "download_not_attempted"
+                )
         return gage_id, success, qc
 
     def record_result(result: tuple[str, bool, dict[str, object]]) -> None:
@@ -661,6 +711,13 @@ def get_usgs_data_driver(
                 + ", ".join(not_attempted)
             )
         print(f"[ERROR] {RESUME_HINT}")
+    if ambiguous_gages:
+        print(
+            "[ERROR] Overlapping discharge series, listed above with their IDs: "
+            + ", ".join(sorted(ambiguous_gages))
+            + ". Choose one series for each with --time-series-id and run again "
+            "with --skip-existing."
+        )
     if failed_gages or not_attempted:
         message = "USGS streamflow download failed for gage(s): " + ", ".join(
             failed_gages + not_attempted
@@ -696,6 +753,7 @@ if __name__ == "__main__":
             max_gap_hours=args.max_gap_hours,
             qc_summary=args.qc_summary,
             workers=args.workers,
+            time_series_ids=args.time_series_ids,
         )
     except RuntimeError as error:
         # The details and how to fix them were printed above.

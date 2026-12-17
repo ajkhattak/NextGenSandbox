@@ -107,6 +107,62 @@ class TestUsgsWaterDataObservations(unittest.TestCase):
         self.assertIn("API_USGS_PAT", message)
         self.assertIn("download_usgs_streamflow.py", message)
 
+    def test_overlapping_series_resample_using_the_primary_one(self):
+        # USGS returned two series at the same times; resampling them together
+        # failed with "cannot reindex on an axis with duplicate labels".
+        from sandbox_workflow.usgs_waterdata import USGSWaterDataService
+
+        times = pd.date_range("2020-01-01 00:00", "2020-01-01 02:45", freq="15min", tz="UTC")
+        frame = pd.DataFrame(
+            {
+                "time_series_id": ["ts-a"] * len(times) + ["ts-b"] * len(times),
+                "time": list(times) * 2,
+                "value": [10.0] * len(times) + [99.0] * len(times),
+                "unit_of_measure": ["ft^3/s"] * (2 * len(times)),
+            }
+        )
+        metadata = pd.DataFrame({"time_series_id": ["ts-a", "ts-b"], "primary": ["Primary", None]})
+        service = USGSWaterDataService(
+            fetch=lambda **_query: frame, fetch_metadata=lambda **_query: metadata
+        )
+        plugin = UsgsWaterDataObservations(service_factory=lambda: service)
+
+        series = plugin.ngen_cal_model_observations(
+            nexus_for(), datetime(2020, 1, 1, 0), datetime(2020, 1, 1, 2), pd.Timedelta(hours=1)
+        )
+
+        self.assertEqual(series.tolist(), [10.0 * plugin.CFS_TO_CMS] * 3)
+
+    def test_unresolved_overlapping_series_explain_how_to_choose_one(self):
+        from sandbox_workflow.usgs_waterdata import SeriesSelectionError
+
+        error = SeriesSelectionError(
+            "01491000",
+            "USGS marks more than one of them as primary (reviewed and approved)",
+            [
+                {
+                    "id": "ts-a",
+                    "primary": True,
+                    "description": "",
+                    "sublocation": "",
+                    "first": pd.Timestamp("2020-01-01", tz="UTC"),
+                    "last": pd.Timestamp("2020-01-02", tz="UTC"),
+                }
+            ],
+        )
+        plugin = UsgsWaterDataObservations(service_factory=lambda: FakeService(error=error))
+
+        with self.assertRaises(RuntimeError) as raised:
+            plugin.ngen_cal_model_observations(
+                nexus_for(), datetime(2020, 1, 1), datetime(2020, 1, 2), pd.Timedelta(hours=1)
+            )
+
+        message = str(raised.exception)
+        self.assertIn("ts-a: primary", message)
+        self.assertIn("--gages 01491000 --time-series-id <ID>", message)
+        self.assertIn('--start "2020-01-01 00:00:00"', message)
+        self.assertIn("Gages With Several Discharge Series", message)
+
     def test_empty_response_is_an_error(self):
         empty = pd.DataFrame(columns=["value_time", "value"])
         plugin = UsgsWaterDataObservations(service_factory=lambda: FakeService(empty))

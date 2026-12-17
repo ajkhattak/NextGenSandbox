@@ -101,7 +101,9 @@ python utils/python/download_usgs_streamflow.py \
 ```
 
 By default, the utility averages instantaneous values into hourly values and
-keeps missing hours as `NaN`. Add `--no-aggregate` to retain only observations
+keeps missing hours as `NaN`. It never averages values from different USGS time
+series of one gage; see
+[Gages With Several Discharge Series](#gages-with-several-discharge-series). Add `--no-aggregate` to retain only observations
 recorded exactly on the hour.
 Downloads use two concurrent gage workers by default. Use `--workers 1` for
 serial downloads or `--workers 3` for a third worker. Transient USGS errors are
@@ -165,6 +167,9 @@ decommissions on February 22, 2027. Two parts of the Sandbox use it:
   It returns the same series as ngen-cal's built-in provider, which still uses
   WaterServices: the observation nearest each simulation step, in m3/s.
 
+Both choose one series for gages with several discharge series; see
+[Gages With Several Discharge Series](#gages-with-several-discharge-series).
+
 ### API key
 
 Each user needs their own free API key. Register at
@@ -219,6 +224,54 @@ by one, and it ends with the fix and the gages not downloaded:
 
 After setting the key or waiting, rerun the same command with
 `--skip-existing`.
+
+### Gages With Several Discharge Series
+
+USGS stores each gage's measurements as time series, and a gage can have more
+than one discharge series: for example a provisional series next to the
+reviewed one, a second sensor, or another measuring point at the site. The
+download utility and the calibration plugin never average or mix
+measurements from different series. When a gage returns more than one series,
+they:
+
+1. use the series USGS marks as **primary** (reviewed and approved), and leave
+   out the others;
+2. join series that follow one another without overlapping, for example after
+   a sensor was replaced;
+3. otherwise stop and list the series that overlap, with their IDs.
+
+For a gage that returns one series, nothing changes. Choosing between series
+takes one more USGS request, made only for gages that return more than one.
+
+When a gage stops, the message lists each series with its ID, whether it is
+primary, its description, where at the site it is measured, and the period of
+its values:
+
+```text
+USGS gage 01491000 has 2 discharge time series with values for the same period, and USGS marks more than one of them as primary (reviewed and approved), so Sandbox cannot tell which one to use. Sandbox never averages or mixes measurements from different series:
+  <series-ID-1>: primary; no description; values from 2015-10-01 00:00 to 2022-09-30 23:45 UTC
+  <series-ID-2>: primary; From index velocity; measured at LEFT BANK; values from 2019-06-01 00:00 to 2022-09-30 23:45 UTC
+```
+
+Choose one with `--time-series-id` and run the download utility again. With
+`--skip-existing`, the gages already downloaded are kept:
+
+```bash
+python utils/python/download_usgs_streamflow.py \
+  --gages-file /path/to/gages.csv --id-column gage_id \
+  --start "2015-10-01 00:00:00" --end "2022-09-30 23:00:00" \
+  --output-dir /path/to/observations/streamflow \
+  --time-series-id <series-ID-1> --skip-existing
+```
+
+`--time-series-id` takes several IDs, and each gage uses only its own, so one
+command can settle several gages. The QC files list such gages with the reason
+`overlapping_time_series` until a series is chosen.
+
+A calibration run that downloads observations itself stops with the same list.
+To choose a series for it, download that gage's observations with the utility
+and `--time-series-id`, then configure the file in the `observations` block
+(see [Download Local USGS Streamflow](#download-local-usgs-streamflow)).
 
 ## Layouts
 

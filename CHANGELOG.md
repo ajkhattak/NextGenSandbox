@@ -169,6 +169,13 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Changed
 
+- `download_usgs_streamflow.py` no longer averages discharge from different
+  USGS time series of one gage into the hourly values. When a gage reports
+  several series, the utility, like the calibration plugin, uses the series
+  USGS marks as primary (reviewed and approved) and joins series that follow
+  one another. If series overlap otherwise, the gage fails with a list of its
+  series, and the new `--time-series-id` option chooses one. See "Gages With
+  Several Discharge Series" in `docs/observations.md`.
 - dHBV (`extern/dhbv2`) moves from 0.5.3 to 0.6.3 and runs MHPI's dHBV 2.1 MTS
   trained model, which replaces 2.0, so dHBV results change. dHBV 0.5.3 could
   not load its model with the current dmg and hydrodl2 packages (`'Hbv_2_mts'

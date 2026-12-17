@@ -8,6 +8,12 @@ provider (the observation nearest each simulation step, converted from ft^3/s
 to m^3/s), so calibration results do not change, but downloads it from the
 modernized USGS Water Data API.
 
+When a gage reports discharge in more than one time series, the shared client
+uses the series USGS marks as primary and never mixes measurements from
+different series; if it cannot choose, the run stops with the list of series
+and how to choose one (see "Gages With Several Discharge Series" in
+docs/observations.md).
+
 The API limits requests per IP address per hour. Set ``API_USGS_PAT`` to a free
 key from https://api.waterdata.usgs.gov/signup/ for a higher limit. For many
 gages, download observations once with
@@ -63,7 +69,20 @@ class UsgsWaterDataObservations:
                 sites=str(station_id), startDT=start_time, endDT=end_time
             )
         except Exception as error:
-            from sandbox_workflow.usgs_waterdata import access_guidance
+            from sandbox_workflow.usgs_waterdata import (
+                SeriesSelectionError,
+                access_guidance,
+            )
+
+            if isinstance(error, SeriesSelectionError):
+                raise RuntimeError(
+                    f"{error}\nTo choose one, download this gage's observations once, "
+                    "naming the series, and configure the file in the observations block:\n"
+                    "  python utils/python/download_usgs_streamflow.py "
+                    f"--gages {station_id} --time-series-id <ID> \\\n"
+                    f'    --start "{start_time}" --end "{end_time}" --output-dir <folder>\n'
+                    'See "Gages With Several Discharge Series" in docs/observations.md.'
+                ) from error
 
             message = (
                 "failed to retrieve observations from the USGS Water Data API "
