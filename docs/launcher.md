@@ -357,8 +357,8 @@ sandbox-launcher status --out-of-memory --config launcher_dds.yaml
 ```
 
 The summary distinguishes `COMPLETED`, `RUNNING`, `QUEUED`,
-`WILL_BE_REQUEUED`, `NOT_SUBMITTED`, `TIMEOUT`, `OUT_OF_MEMORY`, `FAILED`, and
-`CANCELLED`. The detailed view also reports calibration iteration progress and
+`WILL_BE_REQUEUED`, `NOT_SUBMITTED`, `TIMEOUT`, `OUT_OF_MEMORY`, `FAILED`,
+`CANCELLED`, and `BLOCKED` (see [Blocked Experiments](#blocked-experiments)). The detailed view also reports calibration iteration progress and
 estimated remaining calibration time when enough progress is available.
 `--running` shows the same detailed columns for running experiments only,
 along with their Slurm job IDs, using the detailed view's sorting order.
@@ -386,8 +386,29 @@ and resource limits. This does not change the coordinator job's own requeue
 policy or the policy of workers already submitted.
 
 For DDS, the coordinator uses the existing restart path to pass the selected
-checkpoint's worker directory to ngen-cal. An unusable checkpoint still
-requires manual recovery.
+checkpoint's worker directory to ngen-cal.
+
+### Blocked Experiments
+
+An experiment is `BLOCKED` when the launcher cannot use its saved state: its
+calibration checkpoint is unreadable or missing, or validation was requested
+before its calibration finished. The launcher skips that experiment, prints
+why and how to fix it, and keeps running the rest of the campaign. It never
+restarts a blocked experiment from iteration 0 on its own.
+
+List blocked experiments with the fix for each:
+
+```bash
+sandbox-launcher status --blocked --config launcher_dds.yaml
+```
+
+To continue a blocked calibration, restore a valid
+`*_parameter_df_state.parquet` checkpoint in the worker directory that status
+names. To start that experiment over from iteration 0, move its worker
+directory aside. A running coordinator picks up the fixed experiment at its
+next poll. When only blocked or retry-limited experiments remain, the
+coordinator stops with state `BLOCKED`; submit the campaign again after fixing
+them.
 
 To forget previous Slurm failures, cancellations, and retry counts before
 submitting incomplete work again, reset the campaign history:

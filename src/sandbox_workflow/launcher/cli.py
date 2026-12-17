@@ -35,6 +35,7 @@ CAMPAIGN_STATUS_ORDER = (
     "OUT_OF_MEMORY",
     "FAILED",
     "CANCELLED",
+    "BLOCKED",
 )
 STATUS_FILTERS = {
     "completed": "COMPLETED",
@@ -46,6 +47,7 @@ STATUS_FILTERS = {
     "out_of_memory": "OUT_OF_MEMORY",
     "failed": "FAILED",
     "cancelled": "CANCELLED",
+    "blocked": "BLOCKED",
 }
 DETAILED_STATUS_ORDER = {
     state: index
@@ -60,6 +62,7 @@ DETAILED_STATUS_ORDER = {
             "TIMEOUT",
             "OUT_OF_MEMORY",
             "CANCELLED",
+            "BLOCKED",
             "UNKNOWN",
         )
     )
@@ -157,6 +160,7 @@ class ExperimentProgress:
     checkpoint_file: Path | None = None
     checkpoint_error: str | None = None
     algorithm: str | None = None
+    worker_dir: Path | None = None
 
     @property
     def started(self) -> bool:
@@ -219,6 +223,7 @@ class ExperimentRun:
 class LauncherCycleResult:
     incomplete: bool
     retry_limited_jobs: tuple[str, ...] = ()
+    blocked_jobs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -234,6 +239,7 @@ class CampaignStatus:
     average_iteration_seconds: float | None
     estimated_remaining_seconds: float | None
     slurm_job_id: str | None = None
+    note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -2232,6 +2238,7 @@ def get_experiment_progress(
         checkpoint_file=checkpoint_file,
         checkpoint_error=checkpoint_error,
         algorithm=algorithm,
+        worker_dir=best_params.parent,
     )
 
 
@@ -2875,19 +2882,28 @@ def run_persistent_coordinator(ctx: LauncherContext) -> None:
                 )
                 raise
 
-            if cycle_result.retry_limited_jobs and not cycle_result.incomplete:
-                blocked_jobs = ", ".join(cycle_result.retry_limited_jobs)
+            attention = []
+            if cycle_result.retry_limited_jobs:
+                attention.append(
+                    "Automatic retry limits reached: "
+                    + ", ".join(cycle_result.retry_limited_jobs)
+                )
+            if cycle_result.blocked_jobs:
+                attention.append(
+                    "Blocked until their saved state is fixed (see "
+                    "sandbox-launcher status --blocked --config "
+                    f"{getattr(ctx, 'launcher_config_file', '<file>')}): "
+                    + ", ".join(cycle_result.blocked_jobs)
+                )
+            if attention and not cycle_result.incomplete:
                 write_coordinator_state(
                     ctx,
                     state="BLOCKED",
                     cycle=cycle,
                     started_at=started_at,
-                    message=f"Automatic retry limits reached: {blocked_jobs}",
+                    message="; ".join(attention),
                 )
-                print(
-                    "[WARNING] Coordinator stopped at the automatic retry "
-                    f"limit for: {blocked_jobs}"
-                )
+                print("[WARNING] Coordinator stopped. " + "; ".join(attention))
                 return
 
             if not cycle_result.incomplete:
@@ -2933,10 +2949,92 @@ def run_persistent_coordinator(ctx: LauncherContext) -> None:
                 cycle=cycle,
                 started_at=started_at,
                 next_poll_at=next_poll,
-                message="Waiting for the next campaign reconciliation",
+                message="; ".join(
+                    ["Waiting for the next campaign reconciliation", *attention]
+                ),
             )
             print(f"[INFO] Next coordinator poll: {next_poll}")
             time.sleep(poll_seconds)
+
+
+class ExperimentBlocked(RuntimeError):
+    """An experiment whose saved state the launcher cannot use safely.
+
+    The launcher skips such an experiment, keeps running the rest of the
+    campaign, and reports the recovery step. It never restarts the experiment
+    from iteration 0 on its own.
+    """
+
+
+def experiment_blocking_problem(
+    progress: ExperimentProgress,
+    max_iter: int,
+    stages: tuple[str, ...],
+) -> str | None:
+    """Explain why an experiment cannot run until someone fixes it, or None."""
+    calibration_requested = "calibration" in stages
+    if not progress.started:
+        if not calibration_requested:
+            return (
+                "Validation was requested, but calibration has not started. "
+                "Run the launcher with simulation.tasks: [calibration] or "
+                "simulation.tasks: [calibration, validation] first."
+            )
+        return None
+
+    worker = (
+        str(progress.worker_dir)
+        if progress.worker_dir is not None
+        else "the experiment's worker directory"
+    )
+    recovery = (
+        f"To continue, restore a valid *_parameter_df_state.parquet "
+        f"checkpoint in {worker}; to restart this experiment from iteration "
+        "0, move that directory aside."
+    )
+    if not progress.checkpoint_available:
+        if progress.checkpoint_error:
+            return (
+                "Calibration progress was found, but its checkpoint is "
+                f"unusable: {progress.checkpoint_error}. {recovery}"
+            )
+        return (
+            "Calibration progress was found, but there is no "
+            f"*_parameter_df_state.parquet checkpoint, so the launcher "
+            f"cannot restart or validate this experiment safely. {recovery}"
+        )
+
+    completed_iterations = (
+        progress.completed_iterations
+        if progress.completed_iterations is not None
+        else progress.current_iteration
+    )
+    if completed_iterations < max_iter and not calibration_requested:
+        return (
+            "Validation was requested, but calibration is incomplete "
+            f"({completed_iterations}/{max_iter} iterations). Run or "
+            "resume calibration first."
+        )
+    return None
+
+
+def experiment_max_iter(
+    exp_config_dir: Path,
+    gage_id: str,
+    progress: ExperimentProgress,
+) -> int:
+    """The iteration count run_experiment uses for this experiment."""
+    max_iter = get_max_iter(exp_config_dir, gage_id)
+    if max_iter == 0 and not progress.configured:
+        max_iter = 1
+    return max_iter
+
+
+def report_blocked_experiment(gage_id: str, job_name: str, problem: str) -> None:
+    print(
+        f"[{gage_id}] BLOCKED '{job_name}': {problem} The launcher skips this "
+        "experiment and continues with the rest of the campaign."
+    )
 
 
 def select_experiment_config(
@@ -2947,31 +3045,14 @@ def select_experiment_config(
     *,
     validation_exists: bool = False,
 ) -> Path | None:
-    calibration_requested = "calibration" in stages
     validation_requested = "validation" in stages
 
-    if not progress.started:
-        if not calibration_requested:
-            raise RuntimeError(
-                "Validation was requested, but calibration has not started. "
-                "Run the launcher with simulation.tasks: [calibration] or "
-                "simulation.tasks: [calibration, validation] first."
-            )
-        return paths["sandbox_main"]
+    problem = experiment_blocking_problem(progress, max_iter, stages)
+    if problem is not None:
+        raise ExperimentBlocked(problem)
 
-    if not progress.checkpoint_available:
-        if progress.checkpoint_error:
-            raise RuntimeError(
-                "Calibration progress was found, but its checkpoint is "
-                f"unusable: {progress.checkpoint_error}. Restore a valid "
-                "checkpoint or move the interrupted worker directory aside "
-                "to restart this experiment from iteration 0."
-            )
-        raise RuntimeError(
-            "Calibration progress was found, but its worker directory has no "
-            "*_parameter_df_state.parquet checkpoint. The launcher cannot "
-            "restart or validate this experiment safely."
-        )
+    if not progress.started:
+        return paths["sandbox_main"]
 
     completed_iterations = (
         progress.completed_iterations
@@ -2979,12 +3060,6 @@ def select_experiment_config(
         else progress.current_iteration
     )
     if completed_iterations < max_iter:
-        if not calibration_requested:
-            raise RuntimeError(
-                "Validation was requested, but calibration is incomplete "
-                f"({completed_iterations}/{max_iter} iterations). Run or "
-                "resume calibration first."
-            )
         if progress.algorithm == "pso":
             return prepare_pso_warm_start_config(
                 paths,
@@ -3013,9 +3088,7 @@ def run_experiment(
     max_total_allocated_cpus: int | None = None,
 ) -> ExperimentRun:
     paths = generated_config_paths(exp_config_dir, gage_id)
-    max_iter = get_max_iter(exp_config_dir, gage_id)
-    if max_iter == 0 and not progress.configured:
-        max_iter = 1
+    max_iter = experiment_max_iter(exp_config_dir, gage_id, progress)
     validation_exists = (
         "validation" in ctx.stages
         and check_validation_exists(metadata_index_dir, gage_id)
@@ -3924,12 +3997,21 @@ def collect_campaign_status(
                     finished = calibration_complete
 
                 history = history_by_name.get(job_name)
+                note = None
                 if finished:
                     state = "COMPLETED"
                 elif active_job is not None and active_job.state == "PENDING":
                     state = "QUEUED"
                 elif active_job is not None:
                     state = "RUNNING"
+                elif (
+                    note := experiment_blocking_problem(
+                        progress,
+                        max_iter,
+                        ctx.stages,
+                    )
+                ) is not None:
+                    state = "BLOCKED"
                 elif scheduler_error is not None:
                     state = "UNKNOWN"
                 else:
@@ -3960,6 +4042,7 @@ def collect_campaign_status(
                             if active_job is not None
                             else history.job_id if history is not None else None
                         ),
+                        note=note,
                     )
                 )
     return statuses, scheduler_error
@@ -3992,6 +4075,15 @@ def print_status_filter(
             f"{status.gage_id:<14} {status.formulation:<24} "
             f"{status.scenario:<14}"
         )
+        if status.note:
+            print(f"    {status.note}")
+    if state == "BLOCKED":
+        print(
+            "\nThe launcher skips blocked experiments and runs the rest of "
+            "the campaign. A running coordinator picks up a fixed experiment "
+            "at its next poll; if the coordinator has stopped, submit the "
+            "campaign again."
+        )
 
 
 def check_status(
@@ -4022,6 +4114,13 @@ def check_status(
     if counts["UNKNOWN"]:
         print(f"{'UNKNOWN':<18} | {counts['UNKNOWN']}")
     print("========================")
+    if counts["BLOCKED"]:
+        print(
+            f"{counts['BLOCKED']} experiment(s) need attention before they "
+            "can continue. To see why and how to fix each one: "
+            "sandbox-launcher status --blocked --config "
+            f"{getattr(ctx, 'launcher_config_file', '<file>')}"
+        )
     if scheduler_error is not None:
         print(f"Scheduler status    : unavailable ({scheduler_error})")
     elif getattr(ctx, "slurm", {}):
@@ -4105,7 +4204,7 @@ def print_detailed_status(
         average_time = format_estimated_minutes(
             status.average_iteration_seconds
         )
-        if status.state in {"FAILED", "OUT_OF_MEMORY", "CANCELLED"}:
+        if status.state in {"FAILED", "OUT_OF_MEMORY", "CANCELLED", "BLOCKED"}:
             remaining_time = "-"
         elif (
             status.current_iteration is not None
@@ -4305,6 +4404,7 @@ def runner(
 ) -> LauncherCycleResult:
     incomplete_exists = False
     retry_limited_jobs: list[str] = []
+    blocked_jobs: list[str] = []
     local_jobs: list[tuple[Any, ...]] = []
     active_job_names: set[str] = set()
     dependency_job_ids: set[str] = set()
@@ -4438,11 +4538,14 @@ def runner(
         )
         if not progress.configured or refresh_generated_configs:
             if not progress.configured and "calibration" not in ctx.stages:
-                raise RuntimeError(
-                    f"Validation was requested for gage {gage_id}, "
-                    f"experiment '{job_name}', but no configured "
-                    "calibration run was found. Run calibration first."
+                report_blocked_experiment(
+                    gage_id,
+                    job_name,
+                    "Validation was requested, but no configured calibration "
+                    "run was found. Run calibration first.",
                 )
+                blocked_jobs.append(job_name)
+                continue
             action = (
                 "refreshing generated configuration files"
                 if progress.configured
@@ -4472,6 +4575,18 @@ def runner(
                     metadata_index_dir,
                     gage_id,
                 )
+
+        # One experiment whose saved state cannot be used must not stop the
+        # campaign: skip it, explain the fix, and never restart it from zero.
+        problem = experiment_blocking_problem(
+            progress,
+            experiment_max_iter(exp_config_dir, gage_id, progress),
+            ctx.stages,
+        )
+        if problem is not None:
+            report_blocked_experiment(gage_id, job_name, problem)
+            blocked_jobs.append(job_name)
+            continue
 
         incomplete_exists = True
 
@@ -4597,12 +4712,32 @@ def runner(
         max_workers = min(ctx.local["max_workers"], multiprocessing.cpu_count())
         print(f"\n[INFO] Running locally with up to {max_workers} parallel workers\n")
         with ProcessPoolExecutor(max_workers=max_workers) as executor:
-            futures = [executor.submit(local_worker, job) for job in local_jobs]
+            futures = {
+                executor.submit(local_worker, job): job for job in local_jobs
+            }
             for future in as_completed(futures):
-                future.result()
+                try:
+                    future.result()
+                except ExperimentBlocked as error:
+                    # A run can leave a checkpoint that the next stage cannot
+                    # use; report it and let the other workers finish.
+                    _, _, gage_id, job_name, *_ = futures[future]
+                    report_blocked_experiment(gage_id, job_name, str(error))
+                    blocked_jobs.append(job_name)
 
     if not quiet:
         print("\n=== Launcher Finished ===\n")
+
+    if blocked_jobs:
+        config_file = getattr(ctx, "launcher_config_file", None)
+        status_command = "sandbox-launcher status --blocked --config " + (
+            str(config_file) if config_file else "<file>"
+        )
+        print(
+            "[WARNING] Skipped until their saved state is fixed: "
+            + ", ".join(sorted(blocked_jobs))
+            + f". To see why and how to fix each one: {status_command}"
+        )
 
     if use_slurm and not dryrun and schedule_followup:
         if incomplete_exists:
@@ -4627,6 +4762,12 @@ def runner(
                 "launcher.slurm.max_failed_attempts and submitting the "
                 "campaign again."
             )
+        elif blocked_jobs:
+            print(
+                "[WARNING] Launcher follow-up stopped: the remaining "
+                "experiments are blocked (see above). Submit the campaign "
+                "again after fixing them."
+            )
         else:
             print("[INFO] All launcher work is complete.")
     elif use_slurm and not dryrun and not incomplete_exists:
@@ -4636,12 +4777,18 @@ def runner(
                 "retry limits were reached for: "
                 + ", ".join(sorted(retry_limited_jobs))
             )
+        elif blocked_jobs:
+            print(
+                "[WARNING] Persistent coordinator stopped: the remaining "
+                "experiments are blocked (see above)."
+            )
         else:
             print("[INFO] All launcher work is complete.")
 
     return LauncherCycleResult(
         incomplete=incomplete_exists,
         retry_limited_jobs=tuple(sorted(retry_limited_jobs)),
+        blocked_jobs=tuple(sorted(blocked_jobs)),
     )
 
 

@@ -207,6 +207,14 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
+- One experiment with an unusable calibration checkpoint no longer stops a
+  launcher campaign. The coordinator used to stop with state `FAILED` and
+  schedule nothing else. The launcher now marks that experiment `BLOCKED`,
+  prints how to recover it, and runs the rest of the campaign; it never
+  restarts it from iteration 0 on its own. `sandbox-launcher status --blocked`
+  lists blocked experiments with the fix for each. Validation requested before
+  calibration finished is reported the same way. See "Blocked Experiments" in
+  `docs/launcher.md`.
 - `sandbox` runs a Sandbox Launcher configuration with one formulation, as the
   documentation describes, so the campaign file can prepare resources or debug
   one basin. It rejected the `launcher` block and each formulation's

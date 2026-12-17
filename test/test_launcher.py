@@ -3045,7 +3045,10 @@ class TestLauncherSelection(unittest.TestCase):
             checkpoint_file=Path("/tmp/state.parquet"),
         )
 
-        with self.assertRaisesRegex(RuntimeError, "calibration is incomplete"):
+        with self.assertRaisesRegex(
+            launcher.ExperimentBlocked,
+            "calibration is incomplete",
+        ):
             launcher.select_experiment_config(
                 paths,
                 progress,
@@ -3065,13 +3068,252 @@ class TestLauncherSelection(unittest.TestCase):
             objective_value=0.75,
         )
 
-        with self.assertRaisesRegex(RuntimeError, "has no.*checkpoint"):
+        with self.assertRaisesRegex(
+            launcher.ExperimentBlocked,
+            "there is no .*checkpoint",
+        ):
             launcher.select_experiment_config(
                 paths,
                 progress,
                 max_iter=100,
                 stages=("calibration",),
             )
+
+    def test_unusable_checkpoint_blocks_experiment_without_restart(self):
+        paths = {
+            "sandbox_main": Path("/tmp/main.yaml"),
+            "sandbox_restart": Path("/tmp/restart.yaml"),
+            "sandbox_validation": Path("/tmp/validation.yaml"),
+        }
+        progress = launcher.ExperimentProgress(
+            configured=True,
+            current_iteration=12,
+            objective_value=0.75,
+            checkpoint_error="the Parquet footer is missing",
+            worker_dir=Path("/tmp/outputs/run_worker"),
+        )
+
+        with self.assertRaises(launcher.ExperimentBlocked) as caught:
+            launcher.select_experiment_config(
+                paths,
+                progress,
+                max_iter=100,
+                stages=("calibration",),
+            )
+
+        message = str(caught.exception)
+        self.assertIn("the Parquet footer is missing", message)
+        self.assertIn("/tmp/outputs/run_worker", message)
+        self.assertIn("restart this experiment from iteration 0", message)
+
+    def blocked_campaign_context(self, gages, **overrides):
+        values = dict(
+            campaign_name="regime",
+            output_dir=Path("/tmp/outputs"),
+            log_dir=Path("/tmp/outputs/logs"),
+            launcher_config_file=Path("/tmp/launcher.yaml"),
+            sandbox_cfg={"simulation": {}},
+            metadata_index_dir_name="metadata",
+            stages=("calibration",),
+            local={"max_workers": 2, "startup_delay_seconds": 0},
+            slurm={
+                "max_active_jobs": 4,
+                "max_total_mpi_tasks": 16,
+                "max_total_allocated_cpus": 32,
+                "max_failed_attempts": 2,
+                "startup_delay_seconds": 0,
+            },
+            map_cfg={
+                "mapping": {gage_id: ["pet_cfe"] for gage_id in gages},
+                "formulations": {"pet_cfe": {"models": "PET,CFE"}},
+                "groups": {},
+            },
+            calibration_scenarios={
+                gage_id: (
+                    launcher.CalibrationScenario(name=None, calibration={}),
+                )
+                for gage_id in gages
+            },
+        )
+        values.update(overrides)
+        return SimpleNamespace(**values)
+
+    def test_unusable_checkpoint_does_not_stop_other_experiments(self):
+        gages = ("01109403", "08070500")
+        context = self.blocked_campaign_context(gages)
+        unusable = launcher.ExperimentProgress(
+            configured=True,
+            current_iteration=12,
+            objective_value=0.5,
+            checkpoint_error="the Parquet footer is missing",
+            worker_dir=Path("/tmp/outputs/run_worker"),
+        )
+
+        def progress(metadata_dir, gage_id, **kwargs):
+            if gage_id == gages[0]:
+                return unusable
+            return launcher.ExperimentProgress(configured=True)
+
+        with (
+            patch.object(launcher, "write_slurm_worker_script"),
+            patch.object(launcher, "get_active_slurm_jobs", return_value=[]),
+            patch.object(launcher, "submitted_worker_jobs", return_value={}),
+            patch.object(launcher, "get_slurm_failure_counts", return_value={}),
+            patch.object(launcher, "is_experiment_complete", return_value=False),
+            patch.object(
+                launcher, "get_experiment_progress", side_effect=progress
+            ),
+            patch.object(
+                launcher, "generated_configs_need_refresh", return_value=False
+            ),
+            patch.object(launcher, "get_max_iter", return_value=40),
+            patch.object(launcher, "get_num_cpus", return_value=4),
+            patch.object(
+                launcher,
+                "run_experiment",
+                return_value=launcher.ExperimentRun(
+                    Path("/tmp/main.yaml"),
+                    "200",
+                ),
+            ) as run,
+            patch("builtins.print") as output,
+        ):
+            result = launcher.runner(
+                context,
+                use_slurm=True,
+                schedule_followup=False,
+                quiet=True,
+            )
+
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(run.call_args.args[3], "pet_cfe_08070500")
+        self.assertTrue(result.incomplete)
+        self.assertEqual(result.blocked_jobs, ("pet_cfe_01109403",))
+        messages = "\n".join(
+            " ".join(str(value) for value in call.args)
+            for call in output.call_args_list
+        )
+        self.assertIn("BLOCKED 'pet_cfe_01109403'", messages)
+        self.assertIn("the Parquet footer is missing", messages)
+        self.assertIn(
+            "sandbox-launcher status --blocked --config /tmp/launcher.yaml",
+            messages,
+        )
+
+    def test_local_runner_continues_when_a_run_leaves_an_unusable_checkpoint(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        gages = ("01109403", "08070500")
+        context = self.blocked_campaign_context(gages)
+        finished = []
+
+        def worker(job):
+            if job[2] == gages[0]:
+                raise launcher.ExperimentBlocked("checkpoint is unusable")
+            finished.append(job[3])
+
+        with (
+            patch.object(launcher, "is_experiment_complete", return_value=False),
+            patch.object(
+                launcher,
+                "get_experiment_progress",
+                return_value=launcher.ExperimentProgress(configured=True),
+            ),
+            patch.object(
+                launcher, "generated_configs_need_refresh", return_value=False
+            ),
+            patch.object(launcher, "ProcessPoolExecutor", ThreadPoolExecutor),
+            patch.object(launcher, "local_worker", side_effect=worker),
+            patch("builtins.print"),
+        ):
+            result = launcher.runner(context, use_slurm=False)
+
+        self.assertEqual(finished, ["pet_cfe_08070500"])
+        self.assertEqual(result.blocked_jobs, ("pet_cfe_01109403",))
+
+    def test_persistent_coordinator_keeps_running_past_blocked_experiment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            context = SimpleNamespace(
+                campaign_name="launcher_dds",
+                output_dir=Path(tmp),
+                launcher_config_file=Path("/tmp/launcher.yaml"),
+                slurm={"coordinator": {"poll_interval_seconds": 60}},
+            )
+            blocked = ("pet_cfe_01109403",)
+            with (
+                patch.dict(os.environ, {"SLURM_JOB_ID": "123"}, clear=True),
+                patch.object(
+                    launcher,
+                    "runner",
+                    side_effect=(
+                        launcher.LauncherCycleResult(
+                            True, blocked_jobs=blocked
+                        ),
+                        launcher.LauncherCycleResult(
+                            False, blocked_jobs=blocked
+                        ),
+                    ),
+                ) as runner,
+                patch.object(launcher.time, "sleep") as sleep,
+                redirect_stdout(StringIO()),
+            ):
+                launcher.run_persistent_coordinator(context)
+
+            self.assertEqual(runner.call_count, 2)
+            sleep.assert_called_once_with(60)
+            state = yaml.safe_load(
+                launcher.coordinator_state_path(context).read_text()
+            )
+            self.assertEqual(state["state"], "BLOCKED")
+            self.assertIn("pet_cfe_01109403", state["message"])
+            self.assertIn("status --blocked", state["message"])
+
+    def test_campaign_status_reports_blocked_experiment_and_recovery(self):
+        gage_id = "01109403"
+        context = self.blocked_campaign_context((gage_id,), slurm={})
+        unusable = launcher.ExperimentProgress(
+            configured=True,
+            current_iteration=12,
+            objective_value=0.5,
+            checkpoint_error="the Parquet footer is missing",
+            worker_dir=Path("/tmp/outputs/run_worker"),
+        )
+
+        with (
+            patch.object(
+                launcher, "get_experiment_progress", return_value=unusable
+            ),
+            patch.object(launcher, "get_max_iter", return_value=40),
+            patch.object(
+                launcher, "read_metadata_index_file", return_value=None
+            ),
+        ):
+            statuses, _ = launcher.collect_campaign_status(context)
+
+        self.assertEqual(statuses[0].state, "BLOCKED")
+        self.assertIn("iteration 0", statuses[0].note)
+
+        for state_filter, expected in (
+            ("BLOCKED", "the Parquet footer is missing"),
+            (None, "sandbox-launcher status --blocked --config"),
+        ):
+            output = StringIO()
+            with (
+                self.subTest(state_filter=state_filter),
+                patch.object(
+                    launcher,
+                    "collect_campaign_status",
+                    return_value=(statuses, None),
+                ),
+                redirect_stdout(output),
+            ):
+                launcher.check_status(
+                    SimpleNamespace(
+                        launcher_config_file=Path("/tmp/launcher.yaml")
+                    ),
+                    state_filter=state_filter,
+                )
+                self.assertIn(expected, output.getvalue())
 
     def test_pso_progress_uses_global_best_checkpoint(self):
         with tempfile.TemporaryDirectory() as tmp:
