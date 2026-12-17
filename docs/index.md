@@ -17,8 +17,8 @@ First-time users should follow these guides in order:
 
 2. **[Configure a project](configuration.md)**
 
-    Understand the project and calibration configuration files, model defaults,
-    and settings that control resources and simulations.
+    Set up the configuration file for your project: its folders, gages, models,
+    and time periods.
 
 3. **[Run a project](workflow.md)**
 

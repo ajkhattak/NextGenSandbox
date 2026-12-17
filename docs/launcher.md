@@ -11,7 +11,7 @@ subset hydrofabric or download forcing data.
 
 A launcher configuration uses the same normal Sandbox blocks and adds only a
 `launcher` block. Its shared blocks use exactly the same schema and meanings
-described in [Configure NextGenSandbox](configuration.md):
+described in [Configure a Project](configuration.md#details):
 
 ```text
 general, subsetting, forcings, observations, calibration, simulation

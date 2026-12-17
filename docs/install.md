@@ -684,9 +684,8 @@ The installation is ready when both the final `--check` and smoke test pass.
 
 ## Next: Configure a Project
 
-Continue to [configuration.md](./configuration.md) to understand the project
-paths, resources, models, time periods, outputs, and calibration settings before
-running a custom project.
+Continue to [configuration.md](./configuration.md) to set up the configuration
+file for your project: its folders, gages, models, and time periods.
 
 If installation failed, use [diagnostics.md](./diagnostics.md). Contributors
 can find the optional repository test suites in [testing.md](./testing.md).

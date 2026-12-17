@@ -41,32 +41,9 @@ All commands use the same project `sandbox_config.yaml`.
 
 ## Step 1: Create Project Configuration
 
-Start from the distributed samples:
-
-```bash
-cp configs/sandbox_config.yaml configs/my_project.yaml
-```
-
-Review the following project decisions in `my_project.yaml`:
-
-1. Choose reusable resource and generated output directories, as full paths.
-2. Choose one resource layout for the project.
-3. Define the complete project gage set.
-4. Configure the hydrofabric source or existing geopackages.
-5. Configure the forcing period and source.
-6. Select the formulation and any custom model instances.
-7. Select the simulation task, time periods, outputs, and partitioning.
-8. Add local observations only when the run uses them.
-
-Then check the file; the check lists every problem with its line number:
-
-```bash
-sandbox validate -i configs/my_project.yaml
-```
-
-Use [configuration.md](./configuration.md) as the field reference. For
-calibration or validation, also review [calibration.md](./calibration.md) and
-the relevant files under `configs/calibration/`.
+Create and check `configs/my_project.yaml` with the
+[Quick Setup](configuration.md#quick-setup) in the configuration guide. The
+commands below use that file.
 
 ## Step 2: Prepare Reusable Resources
 
