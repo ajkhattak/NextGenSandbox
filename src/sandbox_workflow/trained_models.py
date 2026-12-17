@@ -22,7 +22,7 @@ import yaml
 from . import datasets, network_check
 
 DOCS = "docs/model_configuration.md"
-DHBV_DEFAULT_MODEL_DIR = "dhbv_2_mts/model/dhbv_2_mts"
+DHBV_DEFAULT_MODEL_DIR = "dhbv_2.1_mts"
 DHBV_ATTRIBUTES_NAME = "dhbv_attrs.parquet"
 
 
@@ -110,32 +110,22 @@ def dhbv_lookups(basefile_path: Path, sandbox_dir) -> tuple[Lookup, Lookup]:
     where = _describe(sandbox_dir, basefile_path)
 
     model_value = str(data.get("model_dir") or DHBV_DEFAULT_MODEL_DIR)
+    dhbv_data = datasets.data_dir() / "dhbv2"
     model = Lookup(
         setting=f"model_dir in {where}",
         value=model_value,
-        candidates=_relative_candidates(
-            model_value,
-            [
-                datasets.data_dir() / "dhbv2",
-                # where dHBV's own instructions install it, in the dhbv2 submodule
-                sandbox_dir / "extern" / "dhbv2" / "ngen_resources" / "data",
-            ],
-        ),
+        candidates=_relative_candidates(model_value, [dhbv_data]),
         marker="config.yaml",
     )
 
     attributes_value = data.get("attributes_file")
-    if attributes_value:
-        attribute_candidates = _relative_candidates(
-            attributes_value,
-            [model.path, datasets.data_dir() / "dhbv2", datasets.data_dir(), sandbox_dir],
-        )
-    else:
-        attribute_candidates = [model.path / DHBV_ATTRIBUTES_NAME]
     attributes = Lookup(
         setting=f"attributes_file in {where}",
-        value=str(attributes_value) if attributes_value else f"not set, so <model_dir>/{DHBV_ATTRIBUTES_NAME}",
-        candidates=attribute_candidates,
+        value=str(attributes_value) if attributes_value else f"not set, so {DHBV_ATTRIBUTES_NAME}",
+        candidates=_relative_candidates(
+            attributes_value or DHBV_ATTRIBUTES_NAME,
+            [dhbv_data, model.path, datasets.data_dir(), sandbox_dir],
+        ),
     )
     return model, attributes
 
@@ -147,29 +137,33 @@ def dhbv_files(basefile_path: Path, sandbox_dir, *, download: bool = False, out=
     when they are missing. A file that is still missing stops with advice.
     """
     model, attributes = dhbv_lookups(basefile_path, sandbox_dir)
-    if download:
-        for lookup, dataset in ((model, datasets.DHBV_MODEL), (attributes, datasets.DHBV_ATTRIBUTES)):
-            if _same(lookup.path, dataset) and not dataset.present():
-                _download(dataset, "sandbox download dhbv", out)
+    if download and _same(model.path, datasets.DHBV_MODEL) and not datasets.DHBV_MODEL.present():
+        _download(datasets.DHBV_MODEL, "sandbox download dhbv", out)
         model, attributes = dhbv_lookups(basefile_path, sandbox_dir)
 
     if not model.found(model.path):
         raise TrainedModelError(
             model.missing_message(
                 "dHBV trained model (a folder with config.yaml)",
-                f"To use the dHBV 2.0 MTS model that Sandbox downloads, set model_dir: "
+                f"To use the dHBV 2.1 MTS model that Sandbox downloads, set model_dir: "
                 f"{DHBV_DEFAULT_MODEL_DIR}.\n"
                 "  Otherwise, set model_dir to the folder of your trained model. "
                 f'See "Running dHBV" in {DOCS}.',
             )
         )
+    # The attributes are checked once the model is in place, so a wrong
+    # model_dir stops before the larger download.
+    if download and _same(attributes.path, datasets.DHBV_ATTRIBUTES) and not datasets.DHBV_ATTRIBUTES.present():
+        _download(datasets.DHBV_ATTRIBUTES, "sandbox download dhbv", out)
+        model, attributes = dhbv_lookups(basefile_path, sandbox_dir)
+
     if not attributes.found(attributes.path):
         raise TrainedModelError(
             attributes.missing_message(
                 "dHBV attributes file",
-                f"Run `sandbox download dhbv` to download {DHBV_ATTRIBUTES_NAME} with the trained model "
-                f"into {datasets.DHBV_ATTRIBUTES.path().parent},\n"
-                "  which Sandbox uses first, or set attributes_file to the full path of your file. "
+                f"Run `sandbox download dhbv` to download {DHBV_ATTRIBUTES_NAME} into "
+                f"{datasets.DHBV_ATTRIBUTES.path().parent},\n"
+                "  or set attributes_file to the full path of your file. "
                 f'See "Running dHBV" in {DOCS}.',
             )
         )

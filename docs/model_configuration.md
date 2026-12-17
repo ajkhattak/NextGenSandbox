@@ -144,19 +144,17 @@ LSTM is not calibrated: it runs as a control run, so set
 
 ## Running dHBV
 
-dHBV 2.0 MTS, from [MHPI](https://github.com/mhpi/dhbv2), reads two files that
-are not part of the repository:
+dHBV 2.1 MTS, from [MHPI](https://github.com/mhpi/dhbv2) (the `extern/dhbv2`
+submodule), reads two files that are not part of the repository:
 
 - its trained model: the weights, normalization statistics, and `config.yaml`
-  (`dhbv_2_mts.zip`, 393 KB);
+  (`dhbv_2.1_mts.zip`, 207 KB);
 - `dhbv_attrs.parquet`: the attributes of every hydrofabric v2.2 divide that
-  dHBV was trained with (164 MB).
+  dHBV reads (164 MB).
 
-`sandbox --conf` downloads both the first time into
-`$SANDBOX_DATA_DIR/dhbv2/dhbv_2_mts/model/dhbv_2_mts/`, the default `model_dir`
-in `configs/basefiles/config_dhbv.yaml`, and reuses them afterward. The
-download needs internet access. On HPC systems, compute nodes usually have
-none, so download the files on a login node first:
+`sandbox --conf` downloads both the first time into `$SANDBOX_DATA_DIR/dhbv2/`
+and reuses them afterward. The download needs internet access. On HPC systems,
+compute nodes usually have none, so download the files on a login node first:
 
 ```bash
 sandbox download dhbv
@@ -165,44 +163,44 @@ sandbox download dhbv
 To download them yourself, use either `curl`:
 
 ```bash
-curl -L -O https://mhpi-spatial.s3.us-east-2.amazonaws.com/mhpi-release/models/owp/dhbv_2_mts.zip
+curl -L -O https://mhpi-spatial.s3.us-east-2.amazonaws.com/mhpi-release/models/owp/dhbv_2.1_mts.zip
 curl -L -O https://communityhydrofabric.s3.us-east-1.amazonaws.com/hydrofabrics/community/resources/dhbv_attrs.parquet
 ```
 
 or `wget`:
 
 ```bash
-wget https://mhpi-spatial.s3.us-east-2.amazonaws.com/mhpi-release/models/owp/dhbv_2_mts.zip
+wget https://mhpi-spatial.s3.us-east-2.amazonaws.com/mhpi-release/models/owp/dhbv_2.1_mts.zip
 wget https://communityhydrofabric.s3.us-east-1.amazonaws.com/hydrofabrics/community/resources/dhbv_attrs.parquet
 ```
 
 then put them where Sandbox looks:
 
 ```bash
-mkdir -p "$SANDBOX_DATA_DIR/dhbv2/dhbv_2_mts/model"
-unzip dhbv_2_mts.zip -d "$SANDBOX_DATA_DIR/dhbv2/dhbv_2_mts/model"
-mv dhbv_attrs.parquet "$SANDBOX_DATA_DIR/dhbv2/dhbv_2_mts/model/dhbv_2_mts/"
+mkdir -p "$SANDBOX_DATA_DIR/dhbv2"
+unzip dhbv_2.1_mts.zip -d "$SANDBOX_DATA_DIR/dhbv2"
+mv dhbv_attrs.parquet "$SANDBOX_DATA_DIR/dhbv2/"
 ```
 
 The folder then holds:
 
 ```text
-$SANDBOX_DATA_DIR/dhbv2/dhbv_2_mts/model/dhbv_2_mts/
-  config.yaml
-  normalization_statistics.json
-  dhbv_2_mts_ep24.pt
-  dhbv_2_mts_ep30.pt
+$SANDBOX_DATA_DIR/dhbv2/
+  dhbv_2.1_mts/
+    config.yaml
+    normalization_statistics.json
+    dhbv_2_mts_ep30.pt
   dhbv_attrs.parquet
 ```
 
-To use another trained model, set `model_dir` in
-`configs/basefiles/config_dhbv.yaml` to its folder, which must contain
-`config.yaml`. Sandbox looks for a relative `model_dir` in
-`$SANDBOX_DATA_DIR/dhbv2/`, then in `extern/dhbv2/ngen_resources/data/`,
-where dHBV's own instructions install it; a full path is used as given.
-`attributes_file` is optional: without it, Sandbox uses
-`<model_dir>/dhbv_attrs.parquet`. Sandbox downloads only the default files;
-a missing file elsewhere stops `sandbox --conf` with a message that names it.
+`configs/basefiles/config_dhbv.yaml` names the trained model with `model_dir:
+dhbv_2.1_mts`. To use another trained model, set `model_dir` to its folder,
+which must contain `config.yaml`: a relative path is looked up in
+`$SANDBOX_DATA_DIR/dhbv2/`, and a full path is used as given.
+`attributes_file` is optional: without it, Sandbox uses `dhbv_attrs.parquet`
+from `$SANDBOX_DATA_DIR/dhbv2/`, or else from `model_dir`. Sandbox downloads
+only the default files; a missing file elsewhere stops `sandbox --conf` with a
+message that names it.
 
 dHBV is not calibrated: it runs as a control run, so set
 `simulation.time.control`.

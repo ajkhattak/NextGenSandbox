@@ -26,7 +26,6 @@ from sandbox_workflow import cli, datasets, trained_models  # noqa: E402
 MODEL_FILES = {
     "config.yaml": b"model: dhbv\n",
     "normalization_statistics.json": b"{}",
-    "dhbv_2_mts_ep24.pt": b"weights 24",
     "dhbv_2_mts_ep30.pt": b"weights 30",
 }
 ATTRIBUTES = b"PAR1 attributes PAR1"
@@ -35,9 +34,9 @@ ATTRIBUTES = b"PAR1 attributes PAR1"
 def model_zip() -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("dhbv_2_mts/", b"")
+        zf.writestr("dhbv_2.1_mts/", b"")
         for name, content in MODEL_FILES.items():
-            zf.writestr(f"dhbv_2_mts/{name}", content)
+            zf.writestr(f"dhbv_2.1_mts/{name}", content)
     return buffer.getvalue()
 
 
@@ -84,14 +83,14 @@ class TrainedModelTest(unittest.TestCase):
         self.addCleanup(env.stop)
 
         body = model_zip()
-        self.server = Server({"/dhbv_2_mts.zip": body, "/dhbv_attrs.parquet": ATTRIBUTES})
+        self.server = Server({"/dhbv_2.1_mts.zip": body, "/dhbv_attrs.parquet": ATTRIBUTES})
         self.addCleanup(self.server.close)
         for name, value in (
             (
                 "DHBV_MODEL",
                 dataclasses.replace(
                     datasets.DHBV_MODEL,
-                    url=f"{self.server.base}/dhbv_2_mts.zip",
+                    url=f"{self.server.base}/dhbv_2.1_mts.zip",
                     md5=hashlib.md5(body).hexdigest(),
                     size=len(body),
                     member_size=sum(len(c) for c in MODEL_FILES.values()),
@@ -131,23 +130,30 @@ class TrainedModelTest(unittest.TestCase):
 class TestDhbv(TrainedModelTest):
     def test_conf_downloads_the_default_model_and_attributes_once(self):
         model_dir, attributes = self.dhbv_files(download=True)
-        expected = self.data / "dhbv2" / "dhbv_2_mts" / "model" / "dhbv_2_mts"
-        self.assertEqual(model_dir, expected)
-        self.assertEqual(attributes, expected / "dhbv_attrs.parquet")
-        self.assertEqual(sorted(p.name for p in expected.iterdir()), sorted([*MODEL_FILES, "dhbv_attrs.parquet"]))
-        self.assertEqual((expected / "config.yaml").read_bytes(), MODEL_FILES["config.yaml"])
+        folder = self.data / "dhbv2"
+        self.assertEqual(model_dir, folder / "dhbv_2.1_mts")
+        self.assertEqual(attributes, folder / "dhbv_attrs.parquet")
+        self.assertEqual(sorted(p.name for p in model_dir.iterdir()), sorted(MODEL_FILES))
+        self.assertEqual((model_dir / "config.yaml").read_bytes(), MODEL_FILES["config.yaml"])
         self.assertEqual(attributes.read_bytes(), ATTRIBUTES)
-        self.assertEqual(sorted(p.name for p in expected.parent.iterdir()), ["dhbv_2_mts"])  # no leftovers
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["dhbv_2.1_mts", "dhbv_attrs.parquet"])  # no leftovers
         self.dhbv_files(download=True)
         self.assertEqual(self.server.requests, 2)
 
-    def test_unpacking_the_model_keeps_an_attributes_file_already_there(self):
-        folder = self.data / "dhbv2" / "dhbv_2_mts" / "model" / "dhbv_2_mts"
-        folder.mkdir(parents=True)
-        (folder / "dhbv_attrs.parquet").write_bytes(b"my attributes")
+    def test_attributes_already_downloaded_are_reused(self):
+        (self.data / "dhbv2").mkdir(parents=True)
+        (self.data / "dhbv2" / "dhbv_attrs.parquet").write_bytes(b"my attributes")
         _, attributes = self.dhbv_files(download=True)
         self.assertEqual(attributes.read_bytes(), b"my attributes")
         self.assertEqual(self.server.requests, 1)  # only the model
+
+    def test_unpacking_the_model_keeps_other_files_in_its_folder(self):
+        folder = self.data / "dhbv2" / "dhbv_2.1_mts"
+        folder.mkdir(parents=True)
+        (folder / "notes.txt").write_text("mine")
+        model_dir, _ = self.dhbv_files(download=True)
+        self.assertEqual((model_dir / "notes.txt").read_text(), "mine")
+        self.assertTrue((model_dir / "config.yaml").is_file())
 
     def test_offline_computer_is_told_to_download_on_a_login_node(self):
         with mock.patch.object(trained_models.network_check, "unreachable_reason", return_value="Name or service not known"):
@@ -167,30 +173,37 @@ class TestDhbv(TrainedModelTest):
         message = str(caught.exception)
         self.assertIn("dHBV trained model (a folder with config.yaml) not found", message)
         self.assertIn("model_dir in configs/basefiles/config_dhbv.yaml is: " + str(missing), message)
-        self.assertIn(str(missing), message)
-        self.assertIn("set model_dir: dhbv_2_mts/model/dhbv_2_mts", message)
+        self.assertIn("set model_dir: dhbv_2.1_mts", message)
         self.assertEqual(self.server.requests, 0)
 
-    def test_model_installed_in_the_dhbv2_submodule_is_used(self):
-        # where dHBV's own instructions install the model
-        installed = self.sandbox / "extern/dhbv2/ngen_resources/data/dhbv_2_mts/model/dhbv_2_mts"
-        installed.mkdir(parents=True)
-        (installed / "config.yaml").write_text("{}")
-        (installed / "dhbv_attrs.parquet").write_bytes(ATTRIBUTES)
-        model_dir, attributes = self.dhbv_files(download=True)
-        self.assertEqual((model_dir, attributes), (installed, installed / "dhbv_attrs.parquet"))
+    def test_custom_model_with_its_own_attributes_downloads_nothing(self):
+        custom = self.root / "my_dhbv"
+        custom.mkdir()
+        (custom / "config.yaml").write_text("{}")
+        (custom / "dhbv_attrs.parquet").write_bytes(ATTRIBUTES)
+        self.set_basefile("config_dhbv.yaml", model_dir=str(custom))
+        self.assertEqual(self.dhbv_files(download=True), (custom, custom / "dhbv_attrs.parquet"))
         self.assertEqual(self.server.requests, 0)
 
-    def test_missing_attributes_next_to_an_installed_model_suggest_the_download(self):
-        installed = self.sandbox / "extern/dhbv2/ngen_resources/data/dhbv_2_mts/model/dhbv_2_mts"
-        installed.mkdir(parents=True)
-        (installed / "config.yaml").write_text("{}")
+    def test_custom_model_without_attributes_gets_the_default_attributes(self):
+        custom = self.root / "my_dhbv"
+        custom.mkdir()
+        (custom / "config.yaml").write_text("{}")
+        self.set_basefile("config_dhbv.yaml", model_dir=str(custom))
+        _, attributes = self.dhbv_files(download=True)
+        self.assertEqual(attributes, self.data / "dhbv2" / "dhbv_attrs.parquet")
+        self.assertEqual(self.server.requests, 1)  # only the attributes
+
+    def test_missing_custom_attributes_file_suggests_the_download(self):
+        missing = self.root / "attrs.parquet"
+        self.set_basefile("config_dhbv.yaml", attributes_file=str(missing))
         with self.assertRaises(trained_models.TrainedModelError) as caught:
             self.dhbv_files(download=True)
         message = str(caught.exception)
         self.assertIn("dHBV attributes file not found", message)
-        self.assertIn(str(installed / "dhbv_attrs.parquet"), message)
+        self.assertIn(str(missing), message)
         self.assertIn("sandbox download dhbv", message)
+        self.assertEqual(self.server.requests, 1)  # the model only
 
     def test_download_command_gets_both_files_then_reports_them(self):
         out = io.StringIO()

@@ -69,33 +69,27 @@ HYDROFABRIC = Dataset(
     member_size=5_818_359_808,
 )
 
-# dHBV 2.0 MTS, the hourly dHBV that NextGenSandbox runs (configs/basefiles/config_dhbv.yaml):
-# MHPI's trained weights, and the divide attributes it was trained with. Both go in
-# $SANDBOX_DATA_DIR/dhbv2/dhbv_2_mts/model/dhbv_2_mts, the basefile's default model_dir.
-_DHBV_FOLDER = "dhbv2/dhbv_2_mts/model"
-
+# dHBV 2.1 MTS, the hourly dHBV that NextGenSandbox runs (configs/basefiles/config_dhbv.yaml):
+# MHPI's trained weights, in $SANDBOX_DATA_DIR/dhbv2/dhbv_2.1_mts (the basefile's default
+# model_dir), and the hydrofabric v2.2 divide attributes it reads, in
+# $SANDBOX_DATA_DIR/dhbv2/dhbv_attrs.parquet. Update the weights together with extern/dhbv2.
 DHBV_MODEL = Dataset(
     name="dHBV trained model",
-    description="dHBV 2.0 MTS trained model from MHPI",
-    folder=_DHBV_FOLDER,
-    archive="dhbv_2_mts.zip",
-    url="https://mhpi-spatial.s3.us-east-2.amazonaws.com/mhpi-release/models/owp/dhbv_2_mts.zip",
-    md5="b5623681117854147bacd094256b55bf",
-    size=393_211,
-    member="dhbv_2_mts/",
-    member_size=447_679,
-    files=(
-        "config.yaml",
-        "normalization_statistics.json",
-        "dhbv_2_mts_ep24.pt",
-        "dhbv_2_mts_ep30.pt",
-    ),
+    description="dHBV 2.1 MTS trained model from MHPI",
+    folder="dhbv2",
+    archive="dhbv_2.1_mts.zip",
+    url="https://mhpi-spatial.s3.us-east-2.amazonaws.com/mhpi-release/models/owp/dhbv_2.1_mts.zip",
+    md5="f35a149404a078307166ee6d7acb103f",
+    size=206_794,
+    member="dhbv_2.1_mts/",
+    member_size=237_297,
+    files=("config.yaml", "normalization_statistics.json", "dhbv_2_mts_ep30.pt"),
 )
 
 DHBV_ATTRIBUTES = Dataset(
     name="dHBV attributes",
     description="dHBV divide attributes for hydrofabric v2.2",
-    folder=f"{_DHBV_FOLDER}/dhbv_2_mts",
+    folder="dhbv2",
     archive="dhbv_attrs.parquet",
     url="https://communityhydrofabric.s3.us-east-1.amazonaws.com/hydrofabrics/community/resources/dhbv_attrs.parquet",
     md5="53e26fdfb9d4cd69e3586b1434f032e1",

@@ -119,8 +119,8 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Added
 
-- `sandbox --conf` downloads dHBV's trained model (MHPI's `dhbv_2_mts.zip`)
-  and divide attributes (`dhbv_attrs.parquet`, 164 MB) into
+- `sandbox --conf` downloads dHBV's trained model (MHPI's dHBV 2.1 MTS,
+  `dhbv_2.1_mts.zip`) and divide attributes (`dhbv_attrs.parquet`, 164 MB) into
   `$SANDBOX_DATA_DIR/dhbv2` the first time a dHBV formulation needs them.
   `sandbox download dhbv` downloads them ahead of time, for example on a login
   node. Before it generates any file, `--conf` also checks the LSTM and dHBV
@@ -165,6 +165,13 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Changed
 
+- dHBV (`extern/dhbv2`) moves from 0.5.3 to 0.6.3 and runs MHPI's dHBV 2.1 MTS
+  trained model, which replaces 2.0, so dHBV results change. dHBV 0.5.3 could
+  not load its model with the current dmg and hydrodl2 packages (`'Hbv_2_mts'
+  object has no attribute 'low_freq_model'`). 0.6.3 also fixes how the BMI
+  loads the model and the latitude units of the Hargreaves PET, and adds
+  warm-start and serialization for ngen. After updating, run
+  `git submodule update --init extern/dhbv2`.
 - `utils/python/download_usgs_streamflow.py`,
   `utils/python/check_hydrofabric_basin_area.py`, and
   `src/sandbox_subset/qaqc_model_attributes.R` read from the USGS Water Data API
@@ -211,9 +218,7 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   with an explanation when the library paths still name another environment.
 - `sandbox --conf` finds the trained LSTM that comes in the `extern/lstm`
   submodule, which the default `configs/basefiles/config_lstm.yaml` names; it
-  looked only in `$SANDBOX_DATA_DIR/lstm` and the repository folder. A dHBV
-  model installed in `extern/dhbv2/ngen_resources/data`, as dHBV's own
-  instructions do, is found too.
+  looked only in `$SANDBOX_DATA_DIR/lstm` and the repository folder.
 - dHBV formulations now run as control runs, like LSTM: ML models are never
   calibrated. Earlier versions sent a dHBV formulation with
   `simulation.tasks: [calibration, validation]` to ngen-cal with no parameters
