@@ -914,20 +914,35 @@ class TestBuildSandboxScript(unittest.TestCase):
         ).stdout
         self.assertIn("--rebuild   Build the requested components even when they are up to date", usage)
 
-    def _bin_dir_without_python(self, root):
+    def _bin_dir_without_python(self, root, source_dirs=("/usr/local/bin", "/usr/bin", "/bin")):
         """A PATH directory with the usual system tools but no Python, conda, or pixi."""
         bin_dir = root / "system-bin"
         bin_dir.mkdir()
         excluded = ("python", "pydoc", "pip", "conda", "mamba", "pixi")
-        for source_dir in ("/usr/local/bin", "/usr/bin", "/bin"):
+        for source_dir in source_dirs:
             source = Path(source_dir)
             if not source.is_dir():
                 continue
             for tool in source.iterdir():
-                if tool.name.startswith(excluded) or (bin_dir / tool.name).exists():
+                # lexists, not exists: a link to a broken system link (such as
+                # grub-ntldr-img on GitHub's Ubuntu runners) must count as present
+                # when /bin and /usr/bin are the same folder.
+                if tool.name.startswith(excluded) or os.path.lexists(bin_dir / tool.name):
                     continue
                 (bin_dir / tool.name).symlink_to(tool)
         return bin_dir
+
+    def test_bin_dir_helper_handles_broken_links_in_merged_bin_folders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            usr_bin = root / "usr-bin"
+            usr_bin.mkdir()
+            (usr_bin / "broken-tool").symlink_to(root / "missing")
+            (usr_bin / "python3").write_text("")
+            merged_bin = root / "bin"
+            merged_bin.symlink_to(usr_bin)  # like /bin -> /usr/bin
+            bin_dir = self._bin_dir_without_python(root, source_dirs=(usr_bin, merged_bin))
+            self.assertEqual(sorted(p.name for p in bin_dir.iterdir()), ["broken-tool"])
 
     def _fake_uname(self, directory, system, machine):
         """A directory with a uname that reports another system and machine."""
