@@ -116,94 +116,96 @@ require a coordinated code and documentation update.
 
 ## Running LSTM
 
-LSTM requires external trained-model weights in addition to the normal sandbox
-configuration. These weights/models are not built by the sandbox workflow
-itself; the user must place them in a readable location and point
-`config_lstm.yaml` at them.
+LSTM reads a trained NeuralHydrology model and a table of divide attributes.
+`configs/basefiles/config_lstm.yaml` sets both:
 
-Recommended layout:
+- `train_cfg_file`: the `config.yml` of a training run. The trained model that
+  comes with NextGenSandbox, in the `extern/lstm` submodule, is the default:
+  `./trained_neuralhydrology_models/nh_AORC_hourly_slope_elev_precip_temp_seq999_seed101_2801_191806/config.yml`.
+- `attributes_file`: `conus_div_attributes_hfv2.2_for_lstm.parquet`, with the
+  mean elevation (m), terrain slope, and area (km²) of every hydrofabric v2.2
+  divide. Put it in `$SANDBOX_DATA_DIR/lstm/`.
 
-```text
-$SANDBOX_DATA_DIR/lstm/
-  trained_neuralhydrology_models/
-    <training-run-1>/
-      config.yml
-      model_epoch*.pt
-      train_data/
-        train_data_scaler.yml
-    <training-run-2>/
-      config.yml
-      model_epoch*.pt
-      train_data/
-        train_data_scaler.yml
-```
+Sandbox looks for a relative `train_cfg_file` or `attributes_file` in
+`$SANDBOX_DATA_DIR/lstm/`, then in `extern/lstm/`, then in the repository
+folder; a full path is used as given. Before it generates any file,
+`sandbox --conf` checks that both exist and names any that is missing.
 
-Using `$SANDBOX_DATA_DIR/lstm` keeps trained models separate from the LSTM
-source code under `SANDBOX_DIR/extern/lstm`.
+To use your own trained model, copy its training run, for example under
+`$SANDBOX_DATA_DIR/lstm/trained_neuralhydrology_models/`, and point
+`train_cfg_file` to its `config.yml`. The run folder must contain
+`train_data/train_data_scaler.yml` and the `model_epoch*.pt` files. Sandbox
+sets `run_dir` to the folder of each `config.yml`, so you do not need to edit
+it. For LSTM ensembles, both `train_cfg_file` and `attributes_file` may be
+lists; see the examples in `configs/basefiles/config_lstm.yaml`.
 
-To run LSTM, configure these fields in `configs/basefiles/config_lstm.yaml`:
-
-```yaml
-train_cfg_file: $SANDBOX_DATA_DIR/lstm/trained_neuralhydrology_models/<training-run>/config.yml
-attributes_file: /path/to/attributes.parquet
-```
-
-For LSTM ensembles, both values may be lists; see the examples in
-`configs/basefiles/config_lstm.yaml`.
-
-The workflow automatically updates `run_dir` so it matches the directory
-containing each referenced training `config.yml`. Users do not need to edit
-`run_dir` manually.
-
-Before running `sandbox --conf` or `sandbox --run`, check that:
-
-1. `train_cfg_file` exists
-2. `attributes_file` exists
-3. the training run directory contains `train_data/train_data_scaler.yml`
-4. the training run directory contains the required `model_epoch*.pt` files
-
-You may keep the trained data anywhere on disk and use absolute paths, as long
-as `train_cfg_file` and `attributes_file` point to valid locations.
+LSTM is not calibrated: it runs as a control run, so set
+`simulation.time.control`.
 
 ## Running dHBV
 
-dHBV requires external trained-model weights in addition to the normal sandbox
-configuration. These weights/models are not built by the sandbox workflow
-itself; the user must place them in a readable location and point
-`config_dhbv.yaml` at them.
+dHBV 2.0 MTS, from [MHPI](https://github.com/mhpi/dhbv2), reads two files that
+are not part of the repository:
 
-Recommended layout:
+- its trained model: the weights, normalization statistics, and `config.yaml`
+  (`dhbv_2_mts.zip`, 393 KB);
+- `dhbv_attrs.parquet`: the attributes of every hydrofabric v2.2 divide that
+  dHBV was trained with (164 MB).
+
+`sandbox --conf` downloads both the first time into
+`$SANDBOX_DATA_DIR/dhbv2/dhbv_2_mts/model/dhbv_2_mts/`, the default `model_dir`
+in `configs/basefiles/config_dhbv.yaml`, and reuses them afterward. The
+download needs internet access. On HPC systems, compute nodes usually have
+none, so download the files on a login node first:
+
+```bash
+sandbox download dhbv
+```
+
+To download them yourself, use either `curl`:
+
+```bash
+curl -L -O https://mhpi-spatial.s3.us-east-2.amazonaws.com/mhpi-release/models/owp/dhbv_2_mts.zip
+curl -L -O https://communityhydrofabric.s3.us-east-1.amazonaws.com/hydrofabrics/community/resources/dhbv_attrs.parquet
+```
+
+or `wget`:
+
+```bash
+wget https://mhpi-spatial.s3.us-east-2.amazonaws.com/mhpi-release/models/owp/dhbv_2_mts.zip
+wget https://communityhydrofabric.s3.us-east-1.amazonaws.com/hydrofabrics/community/resources/dhbv_attrs.parquet
+```
+
+then put them where Sandbox looks:
+
+```bash
+mkdir -p "$SANDBOX_DATA_DIR/dhbv2/dhbv_2_mts/model"
+unzip dhbv_2_mts.zip -d "$SANDBOX_DATA_DIR/dhbv2/dhbv_2_mts/model"
+mv dhbv_attrs.parquet "$SANDBOX_DATA_DIR/dhbv2/dhbv_2_mts/model/dhbv_2_mts/"
+```
+
+The folder then holds:
 
 ```text
-$SANDBOX_DATA_DIR/dhbv2/
-  dhbv_2_mts/
-    model/
-      dhbv_2_mts/
-        config.yaml
-        dhbv_attrs.parquet
-        ...
+$SANDBOX_DATA_DIR/dhbv2/dhbv_2_mts/model/dhbv_2_mts/
+  config.yaml
+  normalization_statistics.json
+  dhbv_2_mts_ep24.pt
+  dhbv_2_mts_ep30.pt
+  dhbv_attrs.parquet
 ```
 
-Using `$SANDBOX_DATA_DIR/dhbv2` keeps trained models separate from the dHBV
-source code under `SANDBOX_DIR/extern/dhbv2`.
+To use another trained model, set `model_dir` in
+`configs/basefiles/config_dhbv.yaml` to its folder, which must contain
+`config.yaml`. Sandbox looks for a relative `model_dir` in
+`$SANDBOX_DATA_DIR/dhbv2/`, then in `extern/dhbv2/ngen_resources/data/`,
+where dHBV's own instructions install it; a full path is used as given.
+`attributes_file` is optional: without it, Sandbox uses
+`<model_dir>/dhbv_attrs.parquet`. Sandbox downloads only the default files;
+a missing file elsewhere stops `sandbox --conf` with a message that names it.
 
-To run dHBV, set `model_dir` in `configs/basefiles/config_dhbv.yaml`:
-
-```yaml
-model_dir: dhbv_2_mts/model/dhbv_2_mts
-```
-
-Relative `model_dir` values are resolved under `$SANDBOX_DATA_DIR/dhbv2/`.
-Absolute paths are also supported.
-
-`attributes_file` is optional. If omitted, the workflow defaults to:
-
-```text
-<model_dir>/dhbv_attrs.parquet
-```
-
-Set `attributes_file` only if your attribute parquet lives outside the model
-directory.
+dHBV is not calibrated: it runs as a control run, so set
+`simulation.time.control`.
 
 ## Examples
 

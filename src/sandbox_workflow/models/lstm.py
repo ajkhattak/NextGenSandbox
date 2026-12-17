@@ -4,6 +4,7 @@ import yaml
 import pandas as pd
 from pathlib import Path
 
+from sandbox_workflow import trained_models
 from sandbox_workflow.models_registry import register_model
 from sandbox_workflow.configuration import ConfigurationGenerator
 
@@ -35,38 +36,10 @@ class LSTMConfigurationGenerator(ConfigurationGenerator):
             self.write_lstm_input_files(config_dir, basefile_path, member_id=member_id, tag=tag)
 
     def resolve_train_cfg_path(self, train_cfg_file):
-        train_path = Path(train_cfg_file).expanduser()
-        if train_path.is_absolute():
-            return train_path
-
-        sandbox_data_dir = Path(os.environ["SANDBOX_DATA_DIR"])
-        candidates = [
-            sandbox_data_dir / "lstm" / train_path,
-            self.ctx.sandbox_dir / train_path,
-        ]
-
-        for candidate in candidates:
-            if candidate.exists():
-                return candidate
-
-        return candidates[0]
+        return trained_models.lstm_path(train_cfg_file, self.ctx.sandbox_dir)
 
     def resolve_attributes_path(self, attributes_file):
-        attr_path = Path(attributes_file).expanduser()
-        if attr_path.is_absolute():
-            return attr_path
-
-        sandbox_data_dir = Path(os.environ["SANDBOX_DATA_DIR"])
-        candidates = [
-            sandbox_data_dir / "lstm" / attr_path,
-            self.ctx.sandbox_dir / attr_path,
-        ]
-
-        for candidate in candidates:
-            if candidate.exists():
-                return candidate
-
-        return candidates[0]
+        return trained_models.lstm_path(attributes_file, self.ctx.sandbox_dir)
 
     def prepare_training_config(self, train_path: Path, lstm_dir: Path):
         with train_path.open("r") as f:

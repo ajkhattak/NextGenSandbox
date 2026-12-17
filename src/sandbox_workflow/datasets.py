@@ -1,9 +1,10 @@
 """Data that Sandbox downloads into $SANDBOX_DATA_DIR when it is first needed.
 
-Each dataset is one archive with a recorded MD5 checksum. A download is saved
-under a temporary name, checked, unpacked, and only then given its final name,
-so an interrupted download never looks complete. A lock file keeps two
-Sandbox processes from downloading the same dataset at once.
+Each dataset is one download with a recorded MD5 checksum: a file kept as it
+is, or a zip archive from which one file or one folder is unpacked. A download
+is saved under a temporary name, checked, unpacked, and only then given its
+final name, so an interrupted download never looks complete. A lock file keeps
+two Sandbox processes from downloading the same dataset at once.
 
 To publish a new version of a dataset, update its entry below: the archive
 name, URL, checksum, and size.
@@ -26,19 +27,31 @@ CHUNK = 8 * 1024 * 1024
 
 @dataclass(frozen=True)
 class Dataset:
-    name: str          # name used on the command line: sandbox download <name>
+    name: str          # short name used in messages
     description: str
     folder: str        # folder under $SANDBOX_DATA_DIR
     archive: str       # file name of the download
     url: str
     md5: str
     size: int          # bytes of the download
-    member: str        # file unpacked from the archive
-    member_size: int   # bytes of the unpacked file
+    member: str = ""   # unpacked from a zip archive: a file, or a folder ending in "/";
+                       # empty keeps the download as it is
+    member_size: int = 0            # bytes unpacked
+    files: tuple[str, ...] = ()     # files a folder member must contain
 
     def path(self) -> Path:
-        """Where the unpacked file is kept."""
-        return data_dir() / self.folder / self.member
+        """Where the file or folder is kept."""
+        return data_dir() / self.folder / (self.member.rstrip("/") or self.archive)
+
+    def is_folder(self) -> bool:
+        return self.member.endswith("/")
+
+    def present(self) -> bool:
+        """True when the file, or every file of the folder, is in place."""
+        path = self.path()
+        if self.is_folder():
+            return path.is_dir() and all((path / name).is_file() for name in self.files)
+        return path.is_file()
 
 
 _HYDROFABRIC_RECORD = "https://zenodo.org/records/25265509"
@@ -56,15 +69,56 @@ HYDROFABRIC = Dataset(
     member_size=5_818_359_808,
 )
 
-DATASETS = {dataset.name: dataset for dataset in (HYDROFABRIC,)}
+# dHBV 2.0 MTS, the hourly dHBV that NextGenSandbox runs (configs/basefiles/config_dhbv.yaml):
+# MHPI's trained weights, and the divide attributes it was trained with. Both go in
+# $SANDBOX_DATA_DIR/dhbv2/dhbv_2_mts/model/dhbv_2_mts, the basefile's default model_dir.
+_DHBV_FOLDER = "dhbv2/dhbv_2_mts/model"
+
+DHBV_MODEL = Dataset(
+    name="dHBV trained model",
+    description="dHBV 2.0 MTS trained model from MHPI",
+    folder=_DHBV_FOLDER,
+    archive="dhbv_2_mts.zip",
+    url="https://mhpi-spatial.s3.us-east-2.amazonaws.com/mhpi-release/models/owp/dhbv_2_mts.zip",
+    md5="b5623681117854147bacd094256b55bf",
+    size=393_211,
+    member="dhbv_2_mts/",
+    member_size=447_679,
+    files=(
+        "config.yaml",
+        "normalization_statistics.json",
+        "dhbv_2_mts_ep24.pt",
+        "dhbv_2_mts_ep30.pt",
+    ),
+)
+
+DHBV_ATTRIBUTES = Dataset(
+    name="dHBV attributes",
+    description="dHBV divide attributes for hydrofabric v2.2",
+    folder=f"{_DHBV_FOLDER}/dhbv_2_mts",
+    archive="dhbv_attrs.parquet",
+    url="https://communityhydrofabric.s3.us-east-1.amazonaws.com/hydrofabrics/community/resources/dhbv_attrs.parquet",
+    md5="53e26fdfb9d4cd69e3586b1434f032e1",
+    size=164_413_133,
+)
+
+# sandbox download <name> downloads these ahead of time.
+DOWNLOADS = {
+    "hydrofabric": (HYDROFABRIC,),
+    "dhbv": (DHBV_MODEL, DHBV_ATTRIBUTES),
+}
 
 
 def data_dir() -> Path:
     return Path(os.environ.get("SANDBOX_DATA_DIR") or REPO_DIR / "data")
 
 
-def gigabytes(size: int) -> str:
-    return f"{size / 1e9:.1f} GB"
+def readable_size(size: int) -> str:
+    if size >= 1e9:
+        return f"{size / 1e9:.1f} GB"
+    if size >= 1e6:
+        return f"{size / 1e6:.0f} MB"
+    return f"{size / 1e3:.0f} KB"
 
 
 class DownloadError(RuntimeError):
@@ -72,17 +126,17 @@ class DownloadError(RuntimeError):
 
 
 def ensure(dataset: Dataset, *, out=sys.stdout) -> Path:
-    """Return the dataset's file, downloading it first if it is missing."""
+    """Return the dataset's file or folder, downloading it first if it is missing."""
     target = dataset.path()
-    if target.is_file():
+    if dataset.present():
         return target
 
     target.parent.mkdir(parents=True, exist_ok=True)
-    lock_path = target.parent / f".{dataset.member}.lock"
+    lock_path = target.parent / f".{target.name}.lock"
     try:
         with open(lock_path, "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            if not target.is_file():  # another process may have finished it meanwhile
+            if not dataset.present():  # another process may have finished it meanwhile
                 _download_and_unpack(dataset, target, out)
     finally:
         lock_path.unlink(missing_ok=True)
@@ -92,18 +146,18 @@ def ensure(dataset: Dataset, *, out=sys.stdout) -> Path:
 def _download_and_unpack(dataset: Dataset, target: Path, out) -> None:
     folder = target.parent
     archive = folder / f"{dataset.archive}.part"
-    unpacked = folder / f"{dataset.member}.part"
+    unpacked = folder / f".{target.name}.part"
     free = shutil.disk_usage(folder).free
-    needed = dataset.size + dataset.member_size  # the download plus the unpacked file
+    needed = dataset.size + dataset.member_size  # the download plus what is unpacked from it
     if free < needed:
         raise DownloadError(
             f"Not enough free space in {folder} for the {dataset.name}: "
-            f"{gigabytes(free)} free, about {gigabytes(needed)} needed. "
+            f"{readable_size(free)} free, about {readable_size(needed)} needed. "
             "Set SANDBOX_DATA_DIR in sandbox_settings.sh to a folder with more space."
         )
 
     print(
-        f"Downloading the {dataset.description} ({gigabytes(dataset.size)}) to {folder}",
+        f"Downloading the {dataset.description} ({readable_size(dataset.size)}) to {folder}",
         file=out,
         flush=True,
     )
@@ -113,18 +167,47 @@ def _download_and_unpack(dataset: Dataset, target: Path, out) -> None:
             raise DownloadError(
                 f"The {dataset.name} download does not match its checksum "
                 f"(expected MD5 {dataset.md5}, got {digest}); it may be incomplete. "
-                "Run the command again."
+                "Run the command again. If it fails again, the file may have changed "
+                "at its source; please report it at "
+                "https://github.com/ajkhattak/NextGenSandbox/issues."
             )
-        print(f"Unpacking {dataset.member}", file=out, flush=True)
-        with zipfile.ZipFile(archive) as zf, zf.open(dataset.member) as src, open(unpacked, "wb") as dst:
-            shutil.copyfileobj(src, dst, CHUNK)
-        unpacked.replace(target)
+        if not dataset.member:
+            archive.replace(target)
+        elif dataset.is_folder():
+            print(f"Unpacking {dataset.member}", file=out, flush=True)
+            _unpack_folder(archive, dataset.member, unpacked, target)
+        else:
+            print(f"Unpacking {dataset.member}", file=out, flush=True)
+            with zipfile.ZipFile(archive) as zf, zf.open(dataset.member) as src, open(unpacked, "wb") as dst:
+                shutil.copyfileobj(src, dst, CHUNK)
+            unpacked.replace(target)
     except (OSError, zipfile.BadZipFile, KeyError) as error:
         raise DownloadError(f"Could not download the {dataset.name} from {dataset.url}: {error}") from error
     finally:
         archive.unlink(missing_ok=True)
-        unpacked.unlink(missing_ok=True)
+        if unpacked.is_dir():
+            shutil.rmtree(unpacked, ignore_errors=True)
+        else:
+            unpacked.unlink(missing_ok=True)
     print(f"Saved {target}", file=out, flush=True)
+
+
+def _unpack_folder(archive: Path, member: str, scratch: Path, target: Path) -> None:
+    """Unpack the files under ``member`` into ``target``, keeping files already there."""
+    with zipfile.ZipFile(archive) as zf:
+        names = [name for name in zf.namelist() if name.startswith(member) and not name.endswith("/")]
+        if not names:
+            raise KeyError(f"no folder {member} in {archive.name}")
+        for name in names:
+            destination = scratch / name[len(member):]
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(name) as src, open(destination, "wb") as dst:
+                shutil.copyfileobj(src, dst, CHUNK)
+    target.mkdir(parents=True, exist_ok=True)
+    for file in sorted(path for path in scratch.rglob("*") if path.is_file()):
+        destination = target / file.relative_to(scratch)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        file.replace(destination)
 
 
 def _download(url: str, destination: Path, size: int, out) -> str:
@@ -142,7 +225,7 @@ def _download(url: str, destination: Path, size: int, out) -> str:
             md5.update(chunk)
             done += len(chunk)
             if size and done / size >= next_report:
-                print(f"  {done / size:.0%} ({gigabytes(done)})", file=out, flush=True)
+                print(f"  {done / size:.0%} ({readable_size(done)})", file=out, flush=True)
                 next_report += 0.1
     return md5.hexdigest()
 

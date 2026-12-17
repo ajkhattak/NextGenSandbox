@@ -119,6 +119,14 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Added
 
+- `sandbox --conf` downloads dHBV's trained model (MHPI's `dhbv_2_mts.zip`)
+  and divide attributes (`dhbv_attrs.parquet`, 164 MB) into
+  `$SANDBOX_DATA_DIR/dhbv2` the first time a dHBV formulation needs them.
+  `sandbox download dhbv` downloads them ahead of time, for example on a login
+  node. Before it generates any file, `--conf` also checks the LSTM and dHBV
+  files and stops with a message that names a missing file, where it looked,
+  and how to get it, instead of a traceback. See "Running LSTM" and
+  "Running dHBV" in `docs/model_configuration.md`.
 - `sandbox validate`, which checks a configuration file and lists every
   problem with its line number.
 - `--jobs N` for `sandbox --subset` and `sandbox --forc`, which runs N gages at
@@ -183,11 +191,18 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Removed
 
+- `utils/python/download_dhbv_attributes.py`: use `sandbox download dhbv`. It
+  saved the files in a folder `sandbox --conf` did not search.
 - `configs/sandbox_profile.sh`. Use `sandbox_activate.sh` with site settings in
   `sandbox_settings.sh`.
 
 ### Fixed
 
+- `sandbox --conf` finds the trained LSTM that comes in the `extern/lstm`
+  submodule, which the default `configs/basefiles/config_lstm.yaml` names; it
+  looked only in `$SANDBOX_DATA_DIR/lstm` and the repository folder. A dHBV
+  model installed in `extern/dhbv2/ngen_resources/data`, as dHBV's own
+  instructions do, is found too.
 - dHBV formulations now run as control runs, like LSTM: ML models are never
   calibrated. Earlier versions sent a dHBV formulation with
   `simulation.tasks: [calibration, validation]` to ngen-cal with no parameters

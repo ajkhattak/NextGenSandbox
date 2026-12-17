@@ -14,7 +14,7 @@ from pathlib import Path
 import platform
 
 
-from . import batch, datasets, forcing, driver, helper, network_check, runner
+from . import batch, datasets, forcing, driver, helper, network_check, runner, trained_models
 from .calibration_config import absolutize_optimizer_settings_file
 from .config_schema import check_config, load_and_validate
 from .context import SandboxContext
@@ -261,6 +261,13 @@ def Sandbox(args, sandbox_config, rscript, dryrun=False):
     validate_output_management_task(args, ctx.task_type)
 
     if (args.conf):
+        # LSTM and dHBV read trained models and attribute files; download dHBV's
+        # the first time, or stop with advice before any file is generated.
+        try:
+            trained_models.prepare(ctx.model_registry, ctx.sandbox_dir)
+        except trained_models.TrainedModelError as error:
+            sys.exit(f"ERROR: {error}")
+
         for output_dir in ctx.output_dirs:
             if ctx.task_type != "validation":
                 if args.reset_output:
@@ -426,23 +433,26 @@ def run_download(argv) -> int:
     )
     parser.add_argument(
         "name",
-        choices=sorted(datasets.DATASETS),
-        help="hydrofabric: " + datasets.HYDROFABRIC.description,
+        choices=sorted(datasets.DOWNLOADS),
+        help=(
+            f"hydrofabric: the {datasets.HYDROFABRIC.description}; "
+            "dhbv: the dHBV trained model and divide attributes"
+        ),
     )
     args = parser.parse_args(argv)
-    dataset = datasets.DATASETS[args.name]
-    if dataset.path().is_file():
-        print(f"Already downloaded: {dataset.path()}")
-        return 0
-    problem = network_check.unreachable_reason(dataset.url)
-    if problem:
-        print(f"ERROR: Cannot reach {dataset.url}: {problem}", file=sys.stderr)
-        return 1
-    try:
-        datasets.ensure(dataset)
-    except datasets.DownloadError as error:
-        print(f"ERROR: {error}", file=sys.stderr)
-        return 1
+    for dataset in datasets.DOWNLOADS[args.name]:
+        if dataset.present():
+            print(f"Already downloaded: {dataset.path()}")
+            continue
+        problem = network_check.unreachable_reason(dataset.url)
+        if problem:
+            print(f"ERROR: Cannot reach {dataset.url}: {problem}", file=sys.stderr)
+            return 1
+        try:
+            datasets.ensure(dataset)
+        except datasets.DownloadError as error:
+            print(f"ERROR: {error}", file=sys.stderr)
+            return 1
     return 0
 
 

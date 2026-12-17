@@ -163,6 +163,22 @@ Keep `"PET, CFE, T-ROUTE"`, or choose another formulation from the list that
 them. Keep one formulation in the file. Its name, `pet_cfe`, is the folder
 under `output_dir` that holds the results; you can rename it.
 
+!!! note "LSTM and dHBV need trained-model files"
+    LSTM and dHBV are trained machine-learning models. Besides this file, they
+    read a trained model and a table of divide attributes:
+
+    - **dHBV:** `sandbox --conf` downloads both into
+      `$SANDBOX_DATA_DIR/dhbv2` the first time (165 MB). Where `--conf` runs
+      without internet access, as on most HPC compute nodes, first run
+      `sandbox download dhbv` on a login node.
+    - **LSTM:** its trained model comes with NextGenSandbox; put its
+      attributes file in `$SANDBOX_DATA_DIR/lstm`.
+
+    They are not calibrated: they run as control runs, so also set
+    `simulation.time.control` (see [Time periods](#time-periods)). See
+    [Running LSTM](model_configuration.md#running-lstm) and
+    [Running dHBV](model_configuration.md#running-dhbv).
+
 To change model settings or parameter files, see
 [`formulations`](#formulations).
 
@@ -558,8 +574,17 @@ formulations:
     model_instances: {}
 ```
 
+LSTM and dHBV, the machine-learning models, also read a trained model and a
+table of divide attributes, set in `configs/basefiles/config_lstm.yaml` and
+`config_dhbv.yaml`. Before it generates any file, `sandbox --conf` checks that
+these files exist, downloads dHBV's the first time, and otherwise stops with a
+message that names the missing file and where it looked. These formulations
+run as control runs, even when `simulation.tasks` asks for calibration.
+
 See [model_configuration.md](./model_configuration.md) for instance fields,
-variant validation, basefiles, shared libraries, LSTM, and dHBV.
+variant validation, basefiles, shared libraries,
+[LSTM](./model_configuration.md#running-lstm), and
+[dHBV](./model_configuration.md#running-dhbv).
 
 ### `simulation`
 

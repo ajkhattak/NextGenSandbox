@@ -138,6 +138,7 @@ def write_stub_ml_models(data_dir: Path, catchments) -> None:
     dhbv = yaml.safe_load((REPO / "configs/basefiles/config_dhbv.yaml").read_text())
     model_dir = data_dir / "dhbv2" / dhbv["model_dir"]
     model_dir.mkdir(parents=True)
+    (model_dir / "config.yaml").write_text("{}\n")
     attributes = model_dir / Path(dhbv.get("attributes_file") or "dhbv_attrs.parquet").name
     write_attributes(attributes, dhbv["static_attributes"]["training"].values(), catchments)
 
