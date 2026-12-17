@@ -24,6 +24,7 @@ you set these:
 | `general` | `input_dir`, `output_dir` | Folders for inputs and for results |
 | `general` | `gages.ids` | Your USGS gage IDs |
 | `forcings` | `time.start`, `time.end` | The forcing period |
+| `observations` | `streamflow` | Only when calibration runs without internet access, as on most HPC compute nodes |
 | `simulation` | `time` | The calibration and validation periods |
 | `simulation` | `partitioning.max_procs` | How many processes ngen may use |
 
@@ -101,8 +102,39 @@ See [`forcings`](#forcings) to use forcing files you already have.
 
 ### 5. `observations`: observed data
 
-No change needed. With `observations: {}`, calibration downloads each gage's
-streamflow from the USGS Water Data API.
+Keep `observations: {}` only when calibration can reach the internet:
+calibration then downloads each gage's streamflow from the USGS Water Data API.
+
+When calibration runs without internet access, as on most HPC compute nodes
+(for example in Slurm jobs, including those Sandbox Launcher submits), this
+block is required. First, on a login node or another computer with internet
+access, download the streamflow for the forcing period from step 4:
+
+```bash
+python utils/python/download_usgs_streamflow.py \
+  --gages 01308000 \
+  --start "2016-10-01 00:00:00" \
+  --end "2020-09-30 23:00:00" \
+  --output-dir /path/to/my_project/observations/streamflow
+```
+
+It writes one file per gage, `gage_<gage_id>_hourly_streamflow.csv`. For more
+than a few gages, set a USGS API key first; see
+[API key](observations.md#api-key). To read the gage IDs from a CSV file or
+check data coverage, see
+[Download Local USGS Streamflow](observations.md#download-local-usgs-streamflow).
+
+Then point the block to the downloaded files:
+
+```yaml
+observations:
+  streamflow:
+    layout: point
+    path: "/path/to/my_project/observations/streamflow/*<gage_id>*.csv"
+    time_column: value_time
+    value_column: value
+    units: "m3/s"
+```
 
 To calibrate against your own streamflow, ET, or other data files, see
 [`observations`](#observations).
