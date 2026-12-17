@@ -45,7 +45,7 @@ observations: {}
 calibration:
   optimizer:
     algorithm: dds
-    iterations: 400
+    iterations: 10  # a quick test; raise for a real calibration, for example to 400
     random_seed: 444
   objective:
     function: kge

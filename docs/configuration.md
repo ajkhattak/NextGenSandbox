@@ -25,6 +25,7 @@ you set these:
 | `general` | `gages.ids` | Your USGS gage IDs |
 | `forcings` | `time.start`, `time.end` | The forcing period |
 | `observations` | `streamflow` | Only when calibration runs without internet access, as on most HPC compute nodes |
+| `calibration` | `optimizer.iterations` | For a real calibration, more than the starter's 10 |
 | `simulation` | `time` | The calibration and validation periods |
 | `simulation` | `partitioning.max_procs` | How many processes ngen may use |
 
@@ -141,9 +142,10 @@ To calibrate against your own streamflow, ET, or other data files, see
 
 ### 6. `calibration`: optimizer and objective
 
-No change needed. The starter searches the model parameters with DDS for 400
-iterations and scores each run with KGE. To try the workflow quickly, lower
-`iterations` first, for example to `10`.
+No change needed to try the workflow. The starter searches the model
+parameters with DDS for 10 iterations, enough for a quick test, and scores
+each run with KGE. For a real calibration, raise `iterations`, for example to
+`400`.
 
 For PSO, other objectives, or several weighted objectives, see
 [`calibration`](#calibration).

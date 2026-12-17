@@ -177,6 +177,9 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   `sys.path`. `bootstrap.sh --check` verifies that `sandbox_workflow` imports.
 - macOS setup recommends CRAN's R (`brew install --cask r-app`) or RStudio for
   subsetting.
+- `configs/sandbox_config.yaml` runs 10 DDS iterations instead of 400, so a
+  first run finishes quickly. Raise `calibration.optimizer.iterations` for a
+  real calibration.
 
 ### Removed
 
