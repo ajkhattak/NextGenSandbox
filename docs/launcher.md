@@ -24,6 +24,11 @@ example:
 cp "$SANDBOX_DIR/configs/launcher/launcher_config.yaml" launcher_dds.yaml
 ```
 
+The example calibrates and validates every assigned gage and formulation. For
+reference, wet, and dry calibration scenarios, start from
+`configs/launcher/launcher_config_regime.yaml` instead (see
+[Regime Calibration](#regime-calibration)).
+
 Keep `general.input_dir`, `general.output_dir`, forcing settings, observations,
 calibration settings, and simulation time windows in this one file. There is
 no second Sandbox configuration to maintain. Relative paths are resolved from
@@ -246,6 +251,29 @@ formulation/gage into reference, wet, and dry calibration scenarios. Reference
 uses every post-spinup year; wet and dry select regime years from the supplied
 CSV and create the smallest simulation window that includes those years and
 spinup.
+
+Start from
+[configs/launcher/launcher_config_regime.yaml](https://github.com/ajkhattak/NextGenSandbox/blob/main/configs/launcher/launcher_config_regime.yaml),
+which is the starter example plus this block:
+
+```bash
+cp "$SANDBOX_DIR/configs/launcher/launcher_config_regime.yaml" launcher_regime.yaml
+```
+
+It needs one CSV per gage, which you provide from your own regime
+classification, at `source.file`. The path is relative to the launcher file,
+and `<gage_id>` stands for each gage ID. Each CSV has a year column and a
+regime column, named by `year_column` and `regime_column`:
+
+```text
+Water_Year,Regime
+2015,Wet
+2016,Dry
+2017,Wet
+```
+
+Without these files, the launcher stops with `Regime source file not found`
+and the path it expected. The block looks like this:
 
 ```yaml
 launcher:

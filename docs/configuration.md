@@ -865,7 +865,8 @@ the calibration and validation choices. It translates each selected
 formulation and task into a per-gage Sandbox configuration it executes.
 
 Start from
-[configs/launcher/launcher_config.yaml](https://github.com/ajkhattak/NextGenSandbox/blob/main/configs/launcher/launcher_config.yaml)
+[configs/launcher/launcher_config.yaml](https://github.com/ajkhattak/NextGenSandbox/blob/main/configs/launcher/launcher_config.yaml),
+or from `configs/launcher/launcher_config_regime.yaml` for regime calibration,
 and see the [Sandbox Launcher guide](launcher.md) for selection rules, Slurm
 settings, regime calibration, and campaign status.
 

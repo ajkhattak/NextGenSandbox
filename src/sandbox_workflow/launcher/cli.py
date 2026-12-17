@@ -627,7 +627,14 @@ def _load_regime_years(
     regime_column: str,
 ) -> dict[int, str]:
     if not source_file.is_file():
-        raise FileNotFoundError(f"Regime source file not found: {source_file}")
+        raise FileNotFoundError(
+            f"Regime source file not found: {source_file}\n"
+            "launcher.regime_calibration needs one CSV per gage, with a year "
+            f"column ({year_column}) and a regime column ({regime_column}), at "
+            "launcher.regime_calibration.source.file. Create these files, or "
+            "remove the regime_calibration block to calibrate without regimes "
+            '(see "Regime Calibration" in docs/launcher.md).'
+        )
 
     rows: dict[int, str] = {}
     with source_file.open(newline="", encoding="utf-8-sig") as file:

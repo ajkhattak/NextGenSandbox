@@ -45,6 +45,54 @@ class TestLauncherSelection(unittest.TestCase):
 
         self.assertNotIn("modules", config["launcher"]["slurm"])
 
+    def test_starter_launcher_config_runs_plain_calibration(self):
+        config_file = REPO_ROOT / "configs" / "launcher" / "launcher_config.yaml"
+        self.assertNotIn("regime_calibration", yaml.safe_load(config_file.read_text())["launcher"])
+
+        context = launcher.load_context(config_file)
+
+        self.assertEqual(
+            {gage: [s.name for s in scenarios] for gage, scenarios in context.calibration_scenarios.items()},
+            {"08070500": [None]},
+        )
+
+    def test_regime_example_is_the_starter_plus_regime_calibration(self):
+        folder = REPO_ROOT / "configs" / "launcher"
+        starter = yaml.safe_load((folder / "launcher_config.yaml").read_text())
+        regime = yaml.safe_load((folder / "launcher_config_regime.yaml").read_text())
+
+        self.assertIn("regime_calibration", regime["launcher"])
+        del regime["launcher"]["regime_calibration"]
+        self.assertEqual(starter["launcher"].pop("campaign_name"), "launcher_dds")
+        self.assertEqual(regime["launcher"].pop("campaign_name"), "regime_dds")
+        self.assertEqual(regime, starter)
+
+    def test_regime_example_runs_once_each_gage_has_its_csv(self):
+        example = REPO_ROOT / "configs" / "launcher" / "launcher_config_regime.yaml"
+        with tempfile.TemporaryDirectory() as tmp:
+            config_file = Path(tmp) / "launcher_regime.yaml"
+            config_file.write_text(example.read_text())
+
+            with self.assertRaises(FileNotFoundError) as missing:
+                launcher.load_context(config_file)
+            self.assertIn("one CSV per gage", str(missing.exception))
+            self.assertIn("remove the regime_calibration block", str(missing.exception))
+
+            source = Path(tmp) / "clusters" / "08070500_annual_signatures_clusters.csv"
+            source.parent.mkdir()
+            source.write_text(
+                "Water_Year,Regime\n"
+                + "".join(
+                    f"{year},{'Wet' if year % 2 else 'Dry'}\n" for year in range(2014, 2024)
+                )
+            )
+            context = launcher.load_context(config_file)
+
+        self.assertEqual(
+            [scenario.name for scenario in context.calibration_scenarios["08070500"]],
+            ["ref", "wet", "dry"],
+        )
+
     @staticmethod
     def _write_launcher_metadata(
         metadata_index_dir: Path,
