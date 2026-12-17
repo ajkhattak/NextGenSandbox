@@ -129,6 +129,8 @@ source "$SANDBOX_REPO/scripts/bootstrap/sandbox_env.sh"
 
 # Keep pixi's package cache on build storage, for builds and manual pixi commands.
 export PIXI_CACHE_DIR="${PIXI_CACHE_DIR:-$SANDBOX_BUILD_DIR/pixi_cache}"
+# Manual pixi commands in this checkout use this build's environments.
+export PIXI_CACHE_DETACHED_ENVIRONMENTS_DIR="$SANDBOX_BUILD_DIR/pixi_envs"
 
 # pixi builds the locked Python and R environments. It is found on PATH, in
 # PIXI_BIN_DIR or PIXI_HOME (set these in the settings file), in ~/.pixi, or in

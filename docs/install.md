@@ -370,7 +370,8 @@ This creates:
 
 pixi installs each environment exactly as recorded in `pixi.lock`, under
 `$SANDBOX_BUILD_DIR/pixi_envs`, and links it to `$SANDBOX_ENV` or
-`$FORCING_ENV`. Package caches go to `$SANDBOX_BUILD_DIR/pixi_cache`, so HPC
+`$FORCING_ENV`. Each build folder gets its own environments, even when builds
+for two build folders, such as GCC and Intel, set them up at the same time. Package caches go to `$SANDBOX_BUILD_DIR/pixi_cache`, so HPC
 home-directory quotas are not used. An environment already present at either
 path is moved aside, not deleted. The build prints its new name; delete it once
 the new environment works.

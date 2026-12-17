@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 
@@ -722,6 +723,82 @@ class TestBuildSandboxScript(unittest.TestCase):
         self.assertIn("$SANDBOX_BUILD_DIR/pixi_envs", helpers)
         self.assertIn("$SANDBOX_BUILD_DIR/pixi_cache", helpers)
 
+    def test_concurrent_builds_keep_their_own_pixi_environments(self):
+        # Two builds with separate build folders (GCC and Intel) set up their
+        # environments at the same time from one checkout. A stand-in pixi
+        # places environments the way pixi does: a path in the checkout's
+        # .pixi/config.toml wins, and with `true` the folder comes from
+        # PIXI_CACHE_DETACHED_ENVIRONMENTS_DIR. The second build starts while
+        # the first is still installing.
+        helpers = self.repo_root / "scripts" / "bootstrap" / "pixi_envs.sh"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkout = root / "checkout"
+            (checkout / ".pixi").mkdir(parents=True)
+            # Left by an earlier build that wrote its own folder here.
+            (checkout / ".pixi" / "config.toml").write_text(
+                'detached-environments = "/old/build/pixi_envs"\n'
+            )
+            pixi = root / "bin" / "pixi"
+            pixi.parent.mkdir()
+            pixi.write_text(
+                "#!/bin/sh\n"
+                'config="$SANDBOX_DIR/.pixi/config.toml"\n'
+                "destination() {\n"
+                "    value=$(sed -n 's/^detached-environments = //p' \"$config\")\n"
+                '    case "$value" in\n'
+                '        true) printf "%s\\n" "$PIXI_CACHE_DETACHED_ENVIRONMENTS_DIR" ;;\n'
+                "        *) printf '%s\\n' \"$value\" | tr -d '\"' ;;\n"
+                "    esac\n"
+                "}\n"
+                'case "$1" in\n'
+                "    config)\n"
+                '        if [ "$5" = true ]; then value=true; else value="\\"$5\\""; fi\n'
+                '        printf "detached-environments = %s\\n" "$value" > "$config" ;;\n'
+                '    install) mkdir -p "$(destination)/sbx/envs/$6"; sleep 1 ;;\n'
+                '    run) printf "%s\\n" "$(destination)/sbx/envs/$6" ;;\n'
+                "esac\n"
+            )
+            pixi.chmod(0o755)
+
+            def setup(build):
+                return subprocess.Popen(
+                    [
+                        "bash", "-c",
+                        'source "$1" && install_pixi_environment "$2" sandbox "$3"',
+                        "_", str(helpers), str(pixi), str(build / "venv" / "sandbox"),
+                    ],
+                    env={
+                        "PATH": "/usr/bin:/bin",
+                        "HOME": str(root),
+                        "SANDBOX_DIR": str(checkout),
+                        "SANDBOX_BUILD_DIR": str(build),
+                    },
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                )
+
+            gcc, intel = root / "build" / "gcc", root / "build" / "intel"
+            first = setup(gcc)
+            time.sleep(0.3)
+            second = setup(intel)
+            outputs = [process.communicate(timeout=30)[0] for process in (first, second)]
+
+            for process, output in zip((first, second), outputs):
+                self.assertEqual(process.returncode, 0, output)
+            for build in (gcc, intel):
+                with self.subTest(build=build.name):
+                    self.assertEqual(
+                        os.readlink(build / "venv" / "sandbox"),
+                        str(build / "pixi_envs" / "sbx" / "envs" / "sandbox"),
+                    )
+            self.assertEqual(
+                (checkout / ".pixi" / "config.toml").read_text(),
+                "detached-environments = true\n",
+            )
+
     def test_pixi_link_moves_previous_environment_aside(self):
         helpers = self.repo_root / "scripts" / "bootstrap" / "pixi_envs.sh"
 
@@ -1243,6 +1320,10 @@ class TestBuildSandboxScript(unittest.TestCase):
         self.assertIn('"$SANDBOX_BUILD_DIR/pixi/bin"', self.profile)
         self.assertIn(
             'export PIXI_CACHE_DIR="${PIXI_CACHE_DIR:-$SANDBOX_BUILD_DIR/pixi_cache}"',
+            self.profile,
+        )
+        self.assertIn(
+            'export PIXI_CACHE_DETACHED_ENVIRONMENTS_DIR="$SANDBOX_BUILD_DIR/pixi_envs"',
             self.profile,
         )
 

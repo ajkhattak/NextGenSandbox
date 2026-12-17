@@ -218,12 +218,20 @@ install_pixi_environment() {
 
     export PIXI_CACHE_DIR="${PIXI_CACHE_DIR:-$SANDBOX_BUILD_DIR/pixi_cache}"
 
-    # Keep environments on build storage instead of inside the repository.
-    (
-        cd "$SANDBOX_DIR" &&
-        "$pixi_bin" config set --local detached-environments \
-            "$SANDBOX_BUILD_DIR/pixi_envs" >/dev/null
-    ) || return 1
+    # Keep environments on build storage instead of inside the repository. The
+    # checkout's .pixi/config.toml only says that environments are detached,
+    # which is the same for every build; each build passes its own folder in
+    # this variable. Builds with separate build folders (GCC and Intel, say) can
+    # then install at the same time without changing each other's destination.
+    # pixi uses this path as given, never moving it to node-local scratch.
+    export PIXI_CACHE_DETACHED_ENVIRONMENTS_DIR="$SANDBOX_BUILD_DIR/pixi_envs"
+    if ! grep -Eqs '^[[:space:]]*detached-environments[[:space:]]*=[[:space:]]*true[[:space:]]*$' \
+        "$SANDBOX_DIR/.pixi/config.toml"; then
+        (
+            cd "$SANDBOX_DIR" &&
+            "$pixi_bin" config set --local detached-environments true >/dev/null
+        ) || return 1
+    fi
 
     echo "Installing locked pixi environment: $env_name"
     # --locked stops with an error if pixi.toml changed without `pixi lock`.
