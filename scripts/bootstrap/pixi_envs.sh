@@ -12,7 +12,8 @@
 #
 # SANDBOX_ENV_TOOL chooses the tool that builds the environments:
 #   auto (default)  pixi, installed into the build folder if it is not found;
-#                   conda only on computers that pixi.lock does not cover
+#                   conda on computers that pixi.lock does not cover, even
+#                   when pixi is installed there
 #   pixi            locked environments from pixi.lock
 #   conda           your own conda or mamba, from scripts/bootstrap/conda/
 
@@ -150,7 +151,9 @@ find_or_install_pixi() {
 sandbox_env_tool() {
     case "${SANDBOX_ENV_TOOL:-auto}" in
         auto | "")
-            if find_pixi >/dev/null 2>&1 || pixi_lock_covers_this_computer; then
+            # pixi.lock decides, not whether pixi is installed: pixi cannot
+            # install locked environments for a computer the lock does not cover.
+            if pixi_lock_covers_this_computer; then
                 echo pixi
             else
                 echo conda

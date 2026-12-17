@@ -348,8 +348,9 @@ Notes:
   a web proxy, export `HTTPS_PROXY` (and `HTTP_PROXY`) first. Compute nodes do
   not need pixi or internet access.
 - **Supported platforms.** `pixi.lock` covers Linux x86-64 and Apple Silicon
-  Macs running macOS 14 or later. On other computers, Sandbox builds with conda
-  instead, as described below.
+  Macs running macOS 14 or later. On other computers, such as Intel Macs or
+  ARM Linux, Sandbox builds with conda instead, as described below, even if
+  pixi is installed.
 
 `./bootstrap.sh --check` reports which pixi it found, or that the build will
 install one.
@@ -398,7 +399,8 @@ Sandbox builds its environments with one of two tools:
 | conda or mamba | solved when you build, from `scripts/bootstrap/conda/` | your computer is not covered by `pixi.lock`, or you want to build your own environments, for example with newer versions |
 
 `./bootstrap.sh` uses pixi, installing it when needed, on the computers that
-`pixi.lock` covers, and conda on the others. To choose explicitly, set `SANDBOX_ENV_TOOL` to `pixi` or `conda`, for example in
+`pixi.lock` covers, and conda on the others, even when pixi is installed there.
+`./bootstrap.sh --check` shows which tool it will use. To choose explicitly, set `SANDBOX_ENV_TOOL` to `pixi` or `conda`, for example in
 `sandbox_settings.sh`:
 
 ```bash

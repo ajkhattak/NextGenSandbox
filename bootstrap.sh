@@ -581,8 +581,14 @@ run_check() {
             status_fail "pixi not found, and Sandbox cannot install it on $(uname -s) $(uname -m)"
             add_recommendation "Build with conda instead: set SANDBOX_ENV_TOOL=conda in sandbox_settings.sh"
         fi
-    elif [ "${SANDBOX_ENV_TOOL:-auto}" != "conda" ]; then
-        status_warn "pixi.lock has no environments for this computer; environments will be built with conda"
+    fi
+    if ! pixi_lock_covers_this_computer; then
+        if [ "$env_tool" = "conda" ] && [ "${SANDBOX_ENV_TOOL:-auto}" != "conda" ]; then
+            status_warn "pixi.lock has no environments for this computer; environments will be built with conda"
+        elif [ "$env_tool" = "pixi" ] && [ -n "$pixi_bin" ]; then
+            status_warn "pixi.lock has no environments for this computer; the locked pixi install may fail (SANDBOX_ENV_TOOL=pixi)"
+            add_recommendation "Unless you added this computer to pixi.lock, build with conda: remove SANDBOX_ENV_TOOL=pixi or set it to conda"
+        fi
     fi
     if [ "$env_tool" = "conda" ]; then
         if command -v conda >/dev/null 2>&1; then

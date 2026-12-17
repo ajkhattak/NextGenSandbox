@@ -1067,6 +1067,14 @@ class TestBuildSandboxScript(unittest.TestCase):
             self.assertFalse((build / "pixi" / "bin" / "pixi").exists())
             self.assertEqual(sorted(p.name for p in (build / "pixi").iterdir()), ["bin"])
 
+    def _fake_mac(self, directory, machine, version):
+        """A directory with a uname and sw_vers that report a Mac and its macOS version."""
+        self._fake_uname(directory, "Darwin", machine)
+        sw_vers = directory / "sw_vers"
+        sw_vers.write_text(f"#!/bin/sh\necho {version}\n")
+        sw_vers.chmod(0o755)
+        return directory
+
     def _fake_pixi(self, directory):
         directory.mkdir(parents=True)
         pixi = directory / "pixi"
@@ -1136,6 +1144,16 @@ class TestBuildSandboxScript(unittest.TestCase):
                 "pixi",
             )
             self.assertEqual(tool("no-pixi", path=f"{other_platform}:{bin_dir}").stdout.strip(), "conda")
+            # An installed pixi does not change that: pixi.lock decides.
+            for name, fake in (
+                ("ARM Linux", other_platform),
+                ("Intel Mac", self._fake_mac(root / "fake-intel-mac", "x86_64", "14.5")),
+                ("macOS 13", self._fake_mac(root / "fake-mac-13", "arm64", "13.6")),
+            ):
+                with self.subTest(name=name):
+                    self.assertEqual(tool("with-pixi", path=f"{fake}:{bin_dir}").stdout.strip(), "conda")
+            apple_silicon = self._fake_mac(root / "fake-mac-14", "arm64", "14.5")
+            self.assertEqual(tool("with-pixi", path=f"{apple_silicon}:{bin_dir}").stdout.strip(), "pixi")
             self.assertEqual(tool("with-pixi", SANDBOX_ENV_TOOL="conda").stdout.strip(), "conda")
             self.assertEqual(tool("no-pixi", SANDBOX_ENV_TOOL="pixi").stdout.strip(), "pixi")
             legacy = tool("no-pixi", SANDBOX_ENV_TOOL="legacy")
@@ -1195,6 +1213,17 @@ class TestBuildSandboxScript(unittest.TestCase):
             self.assertIn("Environment build tool: conda (SANDBOX_ENV_TOOL=auto)", output)
             self.assertIn("pixi.lock has no environments for this computer", output)
             self.assertIn("conda not found; building without pixi requires conda", output)
+
+            # pixi installed on a computer that pixi.lock does not cover
+            arm_linux = self._fake_uname(root / "fake-arm-linux-3", "Linux", "aarch64")
+            output = check(PATH=f"{arm_linux}:{bin_dir}", PIXI_HOME=str(root / "pixi-home"))
+            self.assertIn("Environment build tool: conda (SANDBOX_ENV_TOOL=auto)", output)
+            self.assertIn("pixi.lock has no environments for this computer; environments will be built with conda", output)
+            output = check(
+                SANDBOX_ENV_TOOL="pixi", PATH=f"{arm_linux}:{bin_dir}", PIXI_HOME=str(root / "pixi-home")
+            )
+            self.assertIn("Environment build tool: pixi (SANDBOX_ENV_TOOL=pixi)", output)
+            self.assertIn("the locked pixi install may fail", output)
 
             output = check(SANDBOX_ENV_TOOL="conda", PIXI_HOME=str(root / "pixi-home"))
             self.assertIn("Environment build tool: conda (SANDBOX_ENV_TOOL=conda)", output)
