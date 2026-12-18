@@ -57,7 +57,9 @@ hydrofabric. NextGenSandbox supports Hydrofabric 2.2 from either source:
 - **NextGenSandbox hydrofabric (recommended).** Leave
   `subsetting.hydrofabric.gpkg_path` out. The first `sandbox --subset`
   downloads the hydrofabric from [Zenodo](https://zenodo.org/records/25265509)
-  (2.4 GB) into `$SANDBOX_DATA_DIR/hydrofabric` and later runs reuse it. It is
+  (2.4 GB) into `$SANDBOX_DATA_DIR/hydrofabric` and later runs reuse it.
+  Downloading and unpacking it can take a while: Sandbox prints the progress
+  every 10% with the time taken so far. It is
   Lynker Spatial's Hydrofabric 2.2 with the model attributes already added, so
   subsetting only cuts out each gage; keep
   `subsetting.hydrofabric.compute_divide_attributes: false` (the default). To
@@ -131,6 +133,9 @@ If Sandbox should download or prepare forcing for the selected gages, run:
 ```bash
 sandbox --forc -i configs/my_project.yaml
 ```
+
+Sandbox prints a line as it starts each gage. Downloading AORC data for a long
+period can take a while.
 
 Expected result:
 

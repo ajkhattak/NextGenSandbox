@@ -115,7 +115,7 @@ class ForcingProcessor:
                 print(f"Preparing existing forcing for gage: {gage_id}")
                 result = self.prepare_existing_forcing(gage_id)
             else:
-                print(f"Processing gage: {gpkg}")
+                print(f"Processing gage: {gpkg}", flush=True)
                 result = self.forcing_generate_catchment(gpkg, gage_id=gage_id)
             if result:
                 failed = True
@@ -193,6 +193,12 @@ class ForcingProcessor:
 
         env = os.environ.copy()
         env["PATH"] = f"{venv_bin}{os.pathsep}{env['PATH']}"
+        print(
+            f"Preparing AORC forcing for gage {gage_id}, {self.forcing_time['start_time']} "
+            f"to {self.forcing_time['end_time']}. Downloading the AORC data can take a "
+            "while; please be patient.",
+            flush=True,
+        )
         result = subprocess.run(run_cmd, env=env)
         if result.returncode != 0:
             print(

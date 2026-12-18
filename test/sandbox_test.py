@@ -13,13 +13,14 @@ from pathlib import Path
 import shutil
 
 def run_step(label, command):
-    print("-------------------------------------")
-    print(label)
+    # flush so the label comes before the step's own output, also in a log file
+    print("-------------------------------------", flush=True)
+    print(label, flush=True)
     subprocess.run(command, check=True)
 
 def print_success(message):
-    print("-------------------------------------")
-    print(message)
+    print("-------------------------------------", flush=True)
+    print(message, flush=True)
 
 
 if __name__ == "__main__":

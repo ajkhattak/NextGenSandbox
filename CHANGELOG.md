@@ -181,6 +181,10 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Changed
 
+- Downloads say when they can take a while: a download of 10 MB or more, such
+  as the hydrofabric, asks for patience, its progress lines show the time
+  taken so far, and unpacking shows the size. `sandbox --forc` prints a line
+  as it starts downloading AORC forcing for each gage.
 - `configs/basefiles/config_aorc.yaml` and
   `configs/basefiles/config_sacsma.namelist.input` use placeholders instead of
   paths from one computer. Sandbox fills these paths in for each gage, so runs

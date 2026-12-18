@@ -17,6 +17,7 @@ import hashlib
 import os
 import shutil
 import sys
+import time
 import urllib.request
 import zipfile
 from dataclasses import dataclass
@@ -24,6 +25,9 @@ from pathlib import Path
 
 REPO_DIR = Path(__file__).resolve().parents[2]
 CHUNK = 8 * 1024 * 1024
+# Downloads and unpacked files at least this large come with a note that they
+# can take a while.
+SLOW_BYTES = 10_000_000
 
 
 @dataclass(frozen=True)
@@ -125,6 +129,16 @@ def data_dir() -> Path:
     return Path(os.environ.get("SANDBOX_DATA_DIR") or REPO_DIR / "data")
 
 
+def elapsed(seconds: float) -> str:
+    """Return a duration such as '45 s', '3 min 05 s' or '1 h 02 min'."""
+    seconds = int(seconds)
+    if seconds < 60:
+        return f"{seconds} s"
+    if seconds < 3600:
+        return f"{seconds // 60} min {seconds % 60:02d} s"
+    return f"{seconds // 3600} h {seconds % 3600 // 60:02d} min"
+
+
 def readable_size(size: int) -> str:
     if size >= 1e9:
         return f"{size / 1e9:.1f} GB"
@@ -183,6 +197,13 @@ def _download_and_unpack(dataset: Dataset, target: Path, out) -> None:
         file=out,
         flush=True,
     )
+    if dataset.size >= SLOW_BYTES:
+        print(
+            "This is a one-time download and can take a while, depending on your "
+            "connection; please be patient. Progress is printed every 10%.",
+            file=out,
+            flush=True,
+        )
     try:
         digest = _download(dataset.url, archive, dataset.size, out)
         if digest != dataset.md5:
@@ -196,10 +217,10 @@ def _download_and_unpack(dataset: Dataset, target: Path, out) -> None:
         if not dataset.member:
             archive.replace(target)
         elif dataset.is_folder():
-            print(f"Unpacking {dataset.member}", file=out, flush=True)
+            _print_unpacking(dataset, out)
             _unpack_folder(archive, dataset.member, unpacked, target)
         else:
-            print(f"Unpacking {dataset.member}", file=out, flush=True)
+            _print_unpacking(dataset, out)
             with zipfile.ZipFile(archive) as zf, zf.open(dataset.member) as src, open(unpacked, "wb") as dst:
                 shutil.copyfileobj(src, dst, CHUNK)
             unpacked.replace(target)
@@ -212,6 +233,15 @@ def _download_and_unpack(dataset: Dataset, target: Path, out) -> None:
         else:
             unpacked.unlink(missing_ok=True)
     print(f"Saved {target}", file=out, flush=True)
+
+
+def _print_unpacking(dataset: Dataset, out) -> None:
+    message = f"Unpacking {dataset.member}"
+    if dataset.member_size:
+        message += f" ({readable_size(dataset.member_size)})"
+    if dataset.member_size >= SLOW_BYTES:
+        message += "; this can take a few minutes"
+    print(message, file=out, flush=True)
 
 
 def _unpack_folder(archive: Path, member: str, scratch: Path, target: Path) -> None:
@@ -236,6 +266,7 @@ def _download(url: str, destination: Path, size: int, out) -> str:
     """Save url to destination and return its MD5, printing progress."""
     md5 = hashlib.md5()
     done = 0
+    start = time.monotonic()
     next_report = 0.1
     request = urllib.request.Request(url, headers={"User-Agent": "NextGenSandbox"})
     with urllib.request.urlopen(request, timeout=60) as response, open(destination, "wb") as file:
@@ -247,7 +278,11 @@ def _download(url: str, destination: Path, size: int, out) -> str:
             md5.update(chunk)
             done += len(chunk)
             if size and done / size >= next_report:
-                print(f"  {done / size:.0%} ({readable_size(done)})", file=out, flush=True)
+                print(
+                    f"  {done / size:.0%} ({readable_size(done)}, {elapsed(time.monotonic() - start)})",
+                    file=out,
+                    flush=True,
+                )
                 next_report += 0.1
     return md5.hexdigest()
 

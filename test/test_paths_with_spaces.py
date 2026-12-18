@@ -1,3 +1,5 @@
+import contextlib
+import io
 from pathlib import Path
 from types import SimpleNamespace
 import tempfile
@@ -106,6 +108,7 @@ class TestPathsWithSpaces(unittest.TestCase):
             processor.forcing_venv_dir = root / "forcing env"
             processor.forcing_dir = str(root / "forcing output" / "<gage_id>")
             processor.forcing_format = ".csv"
+            processor.forcing_time = {"start_time": "2010-10-01 00:00:00", "end_time": "2011-09-30 23:00:00"}
             processor.write_forcing_input_files = lambda forcing_dir: forcing_config
 
             with patch("sandbox_workflow.forcing.os.chdir"), patch(
@@ -120,10 +123,16 @@ class TestPathsWithSpaces(unittest.TestCase):
             ), patch(
                 "sandbox_workflow.forcing.subprocess.run",
                 return_value=SimpleNamespace(returncode=0),
-            ) as run:
+            ) as run, contextlib.redirect_stdout(io.StringIO()) as printed:
                 failed = processor.forcing_generate_catchment(resource)
 
             self.assertFalse(failed)
+            self.assertIn(
+                "Preparing AORC forcing for gage 12345678, 2010-10-01 00:00:00 to "
+                "2011-09-30 23:00:00. Downloading the AORC data can take a while; "
+                "please be patient.",
+                printed.getvalue(),
+            )
             command = run.call_args.args[0]
             self.assertEqual(command[0], str(forcing_python))
             self.assertEqual(

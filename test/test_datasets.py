@@ -93,6 +93,29 @@ class TestDatasets(unittest.TestCase):
             [f".{MEMBER}.lock", MEMBER],
         )
 
+    def test_large_download_asks_for_patience_and_shows_the_time_taken(self):
+        out = io.StringIO()
+        with mock.patch.object(datasets, "SLOW_BYTES", 1):
+            datasets.ensure(self.dataset, out=out)
+        text = out.getvalue()
+        self.assertIn("one-time download and can take a while", text)
+        self.assertIn("please be patient", text)
+        self.assertRegex(text, r"  100% \(\d+ KB, 0 s\)")
+        self.assertIn(f"Unpacking {MEMBER} (17 KB); this can take a few minutes", text)
+
+    def test_small_download_does_not_ask_for_patience(self):
+        out = io.StringIO()
+        datasets.ensure(self.dataset, out=out)
+        text = out.getvalue()
+        self.assertNotIn("patient", text)
+        self.assertIn(f"Unpacking {MEMBER} (17 KB)\n", text)
+
+    def test_elapsed_time_is_easy_to_read(self):
+        self.assertEqual(datasets.elapsed(0.4), "0 s")
+        self.assertEqual(datasets.elapsed(59), "59 s")
+        self.assertEqual(datasets.elapsed(65), "1 min 05 s")
+        self.assertEqual(datasets.elapsed(3725), "1 h 02 min")
+
     def test_second_call_does_not_download_again(self):
         self.ensure(self.dataset)
         self.ensure(self.dataset)
