@@ -5,33 +5,33 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from src.python.runner import Runner
+from sandbox_workflow.runner import Runner
 
 
 class TestRunnerDryRun(unittest.TestCase):
     def test_slurm_single_process_requires_mpirun(self):
-        with patch("src.python.runner.shutil.which", return_value="/usr/bin/mpirun"):
+        with patch("sandbox_workflow.runner.shutil.which", return_value="/usr/bin/mpirun"):
             runner = Runner(SimpleNamespace())
 
         with patch.dict(os.environ, {"SLURM_JOB_ID": "12345"}, clear=False):
             self.assertTrue(runner.slurm_requires_mpi_launcher())
 
     def test_single_process_outside_slurm_does_not_require_mpirun(self):
-        with patch("src.python.runner.shutil.which", return_value="/usr/bin/mpirun"):
+        with patch("sandbox_workflow.runner.shutil.which", return_value="/usr/bin/mpirun"):
             runner = Runner(SimpleNamespace())
 
         with patch.dict(os.environ, {}, clear=True):
             self.assertFalse(runner.slurm_requires_mpi_launcher())
 
     def test_parallel_run_requires_mpirun_in_path(self):
-        with patch("src.python.runner.shutil.which", return_value=None):
+        with patch("sandbox_workflow.runner.shutil.which", return_value=None):
             runner = Runner(SimpleNamespace())
 
         with self.assertRaisesRegex(RuntimeError, "mpirun was not found"):
             runner.validate_mpi_launcher(2)
 
     def test_slurm_single_process_requires_mpirun_in_path(self):
-        with patch("src.python.runner.shutil.which", return_value=None):
+        with patch("sandbox_workflow.runner.shutil.which", return_value=None):
             runner = Runner(SimpleNamespace())
 
         with patch.dict(os.environ, {"SLURM_JOB_ID": "12345"}, clear=False):
@@ -77,6 +77,32 @@ class TestRunnerDryRun(unittest.TestCase):
             )
             self.assertEqual(os.environ.get("LD_PRELOAD"), original_preload)
 
+    def test_linux_runtime_preloads_the_environments_expat(self):
+        # A pixi environment has no libstdc++.so.6, but its Python needs its own
+        # expat even when ngen's libraries have loaded an older one.
+        for files, expected in (
+            (["libexpat.so.1"], ["libexpat.so.1"]),
+            (["libstdc++.so.6", "libexpat.so.1"], ["libstdc++.so.6", "libexpat.so.1"]),
+        ):
+            with self.subTest(files=files), tempfile.TemporaryDirectory() as temp_dir:
+                library_dir = Path(temp_dir) / "sandbox" / "lib"
+                library_dir.mkdir(parents=True)
+                for name in files:
+                    (library_dir / name).touch()
+                runner = Runner(SimpleNamespace())
+                runner.os_name = "Linux"
+                with patch.dict(
+                    os.environ,
+                    {"SANDBOX_ENV": str(library_dir.parent), "LD_PRELOAD": "/site/libfoo.so"},
+                    clear=False,
+                ):
+                    run_env = runner.subprocess_environment()
+                self.assertEqual(
+                    run_env["LD_PRELOAD"].split(os.pathsep),
+                    [str(library_dir / name) for name in expected] + ["/site/libfoo.so"],
+                )
+                self.assertEqual(run_env["LD_LIBRARY_PATH"].split(os.pathsep)[0], str(library_dir))
+
     def test_calibration_run_rejects_mismatched_resource_counts(self):
         ctx = SimpleNamespace(
             formulation="CFE",
@@ -120,10 +146,10 @@ class TestRunnerDryRun(unittest.TestCase):
             runner = Runner(ctx)
 
             with patch(
-                "src.python.runner.helper.prepare_basin_partitioning",
+                "sandbox_workflow.runner.helper.prepare_basin_partitioning",
                 return_value=(None, 1),
-            ) as prepare_partitioning, patch("src.python.runner.os.chdir"), patch(
-                "src.python.runner.os.getcwd",
+            ) as prepare_partitioning, patch("sandbox_workflow.runner.os.chdir"), patch(
+                "sandbox_workflow.runner.os.getcwd",
                 return_value=str(output_dir),
             ), patch.object(
                 runner,
@@ -158,10 +184,10 @@ class TestRunnerDryRun(unittest.TestCase):
             runner = Runner(ctx)
 
             with patch(
-                "src.python.runner.helper.prepare_basin_partitioning",
+                "sandbox_workflow.runner.helper.prepare_basin_partitioning",
                 return_value=(None, 1),
             ), patch.object(runner, "run_ngen_experiment") as run_experiment, patch(
-                "src.python.runner.os.chdir"
+                "sandbox_workflow.runner.os.chdir"
             ):
                 runner.run_ngen_with_calibration(
                     ("12345678", input_dir, output_dir, None)

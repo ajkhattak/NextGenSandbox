@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from ngen_cal_plugins.objectives import (
+from sandbox_plugins.objectives import (
     NONFINITE_METRIC_LOSS,
     composite_objective,
     configure_composite_objective,

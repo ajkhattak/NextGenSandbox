@@ -3,8 +3,8 @@ import unittest
 
 import yaml
 
-from src.python.calibration_config import load_calibration_settings
-from src.python.time_windows import (
+from sandbox_workflow.calibration_config import load_calibration_settings
+from sandbox_workflow.time_windows import (
     normalize_simulation_tasks,
     normalize_simulation_time_config,
 )

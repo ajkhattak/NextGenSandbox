@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from src.python.forcing_files import (
+from sandbox_workflow.forcing_files import (
     netcdf_forcing_time_bounds,
     prepare_rechunked_forcing_file,
     resolve_netcdf_forcing_pattern,

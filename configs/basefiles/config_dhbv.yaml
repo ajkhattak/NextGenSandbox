@@ -1,18 +1,17 @@
-# dHBV requires a trained model directory.
-# Recommended practice is to copy dHBV trained data under:
-#   $SANDBOX_DATA_DIR/dhbv2/
+# dHBV 2.1 MTS (extern/dhbv2) reads a trained model and the attributes of each
+# divide. sandbox --conf downloads both the first time, or run
+# `sandbox download dhbv` on a computer with internet access:
+#   $SANDBOX_DATA_DIR/dhbv2/dhbv_2.1_mts/       the trained model (model_dir)
+#   $SANDBOX_DATA_DIR/dhbv2/dhbv_attrs.parquet  the divide attributes
 #
-# Set model_dir to the trained model bundle directory.
-# If attributes_file is omitted, the workflow defaults to:
-#   <model_dir>/dhbv_attrs.parquet
-#
-# Relative model_dir paths are resolved first under:
-#   $SANDBOX_DATA_DIR/dhbv2/
-# and then fall back to:
-#   $SANDBOX_DIR/extern/dhbv2/
+# model_dir: the trained model folder, with config.yaml. A relative path is
+# looked up in $SANDBOX_DATA_DIR/dhbv2/.
+# attributes_file: optional. Without it, Sandbox uses dhbv_attrs.parquet from
+# $SANDBOX_DATA_DIR/dhbv2/, or else from model_dir.
+# See "Running dHBV" in docs/model_configuration.md.
 
-model_dir: dhbv_2_mts/model/dhbv_2_mts
-#attributes_file: dhbv_2_mts/model/dhbv_2_mts/dhbv_attrs.parquet
+model_dir: dhbv_2.1_mts
+#attributes_file: /path/to/dhbv_attrs.parquet
 
 ### Single-catchment configuration ###
 catchment_id: 'cat-*'

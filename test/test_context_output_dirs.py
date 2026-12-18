@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from src.python.context import SandboxContext
+from sandbox_workflow.context import SandboxContext
 
 
 class TestContextOutputDirs(unittest.TestCase):

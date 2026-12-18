@@ -4,8 +4,8 @@
 # Author      : Ahmad Jan Khattak [ajkhattak@gmail.com | September 10, 2024]
 # Contributor : Sifan A. Koriche [sakoriche@ua.edu | December 18, 2024]
 
-# NOTE: Customize and source the installation's sandbox_profile.sh before
-# building.
+# NOTE: Put site settings (modules, compilers) in sandbox_settings.sh and
+# source sandbox_activate.sh before building.
 
 ###############################################################
 # Set build options below. Turn ON or OFF as needed.
@@ -20,17 +20,40 @@ BUILD_MODELS=${MODELS:-OFF}
 BUILD_TROUTE=${TROUTE:-OFF}
 BUILD_CLEAN=${CLEAN:-false}
 BUILD_JOBS=${SANDBOX_BUILD_JOBS:-2}
+# REBUILD=true builds the requested components even when they are up to date.
+SANDBOX_REBUILD=${REBUILD:-false}
+# STATUS=ON only reports, for ./bootstrap.sh --check, whether each component is
+# up to date; it builds nothing.
+REPORT_STATUS=${STATUS:-OFF}
 
 if ! [[ "$BUILD_JOBS" =~ ^[1-9][0-9]*$ ]]; then
     echo "Error: SANDBOX_BUILD_JOBS must be a positive integer; received '$BUILD_JOBS'."
     exit 1
 fi
 
-# NextGenSandbox releases build against a tested ngen revision. Update this
-# commit deliberately after the Sandbox smoke tests pass with the new version.
+# NextGenSandbox releases build against tested revisions of ngen and of every
+# model. Update a commit deliberately, after the Sandbox smoke tests pass with
+# the new version. Model commits were taken from the tip of each repository's
+# main/master branch when they were pinned.
 readonly NGEN_REPOSITORY="https://github.com/NOAA-OWP/ngen"
 readonly NGEN_COMMIT="cdf43350f6be911dd59ba68e82ac212c6deefc14"
 readonly TROUTE_SUBMODULE="$SANDBOX_DIR/extern/t-route"
+
+# Models built from ngen's extern/ submodules. These commits replace the
+# submodule commits recorded in NGEN_COMMIT.
+readonly NOM_COMMIT="0242a96c2a90b2c1501ff56a1e457a932a49c8ac"    # NOAA-OWP/noah-owp-modular (main)
+readonly CFE_COMMIT="f9182dfb3d81c407c66c5b782114173893c30cf2"    # NOAA-OWP/cfe (master)
+readonly PET_COMMIT="6c410f2a8bc843043ad25e13239928031b8c5e64"    # NOAA-OWP/evapotranspiration (master)
+readonly SFT_COMMIT="d7a4bdbbe773d79c5d5b81a1255e5288cec01e5b"    # NOAA-OWP/SoilFreezeThaw (master)
+readonly SMP_COMMIT="8439392ef0562c88d641ebb493b389d2c2d43712"    # NOAA-OWP/SoilMoistureProfiles (main)
+
+# Models cloned separately into ngen's extern/ directory.
+readonly CASAM_REPOSITORY="https://github.com/NOAA-OWP/LGAR-C"
+readonly CASAM_COMMIT="5981f7901ffab0121c889f551d5c2f9566126a2b"  # master
+readonly SNOW17_REPOSITORY="https://github.com/NOAA-OWP/snow17"
+readonly SNOW17_COMMIT="0228bca51b3ed3aea28c81a963879dd0ff74453f" # master
+readonly SACSMA_REPOSITORY="https://github.com/NOAA-OWP/sac-sma"
+readonly SACSMA_COMMIT="f3d7d4a9f9d38639252ba6d5a5b7efab773065f7" # master
 
 # -------------------------------
 # Override from command-line arguments
@@ -45,10 +68,117 @@ for arg in "$@"; do
         MODELS) BUILD_MODELS="$value" ;;
         TROUTE) BUILD_TROUTE="$value" ;;
         CLEAN)  BUILD_CLEAN="$value" ;;
+        REBUILD) SANDBOX_REBUILD="$value" ;;
+        STATUS) REPORT_STATUS="$value" ;;
         *) echo "Warning: unrecognized argument '$arg'" ;;
     esac
 done
 
+
+# --clean deletes the build folders first, so it always rebuilds.
+if [ "$BUILD_CLEAN" = true ]; then
+    SANDBOX_REBUILD=true
+fi
+export SANDBOX_REBUILD
+
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/build_records.sh"
+
+readonly MODEL_NAMES="noah-owp-modular cfe evapotranspiration SoilFreezeThaw SoilMoistureProfiles CASAM snow17 sac-sma"
+
+# Pinned commit for each model.
+pinned_model_commit() {
+    case "$1" in
+        noah-owp-modular)     echo "$NOM_COMMIT" ;;
+        cfe)                  echo "$CFE_COMMIT" ;;
+        evapotranspiration)   echo "$PET_COMMIT" ;;
+        SoilFreezeThaw)       echo "$SFT_COMMIT" ;;
+        SoilMoistureProfiles) echo "$SMP_COMMIT" ;;
+        CASAM)                echo "$CASAM_COMMIT" ;;
+        snow17)               echo "$SNOW17_COMMIT" ;;
+        sac-sma)              echo "$SACSMA_COMMIT" ;;
+        *) echo "Error: no pinned commit for model: $1" >&2; return 1 ;;
+    esac
+}
+
+###############################################################
+# What each component is built from (its build record), and whether its output
+# exists. Bump a component's "recipe" when its build options change, so
+# existing builds are rebuilt.
+
+# ngen embeds the Sandbox's Python, so its record includes that environment.
+ngen_expected_record() {
+    printf "recipe=1\ncommit=%s\nnetcdf_root=%s\nboost_root=%s\n%s\n%s" \
+        "$NGEN_COMMIT" "${NETCDF_ROOT:-}" "${BOOST_ROOT:-}" \
+        "$(compiler_fingerprint)" "$(python_fingerprint)"
+}
+
+ngen_is_built() {
+    [ -x "$SANDBOX_BUILD_DIR/ngen/cmake_build/ngen" ]
+}
+
+model_dir() {
+    printf "%s\n" "$NGEN_DIR/extern/$1/$1"
+}
+
+model_expected_record() {
+    printf "recipe=1\ncommit=%s\n%s" "$(pinned_model_commit "$1")" "$(compiler_fingerprint)"
+}
+
+model_is_built() {
+    local build="$(model_dir "$1")/cmake_build"
+    [ -d "$build" ] && [ -n "$(find "$build" -maxdepth 3 \( -name 'lib*.so*' -o -name 'lib*.dylib' \) -print -quit 2>/dev/null)" ]
+}
+
+# t-route's compiled extensions are installed into the Sandbox environment.
+troute_expected_record() {
+    printf "recipe=1\ncommit=%s\nlocal_edits=%s\nnetcdf_root=%s\n%s\n%s" \
+        "$(git -C "$TROUTE_SUBMODULE" rev-parse HEAD 2>/dev/null)" \
+        "$(git -C "$TROUTE_SUBMODULE" diff HEAD 2>/dev/null | sha256_stdin)" \
+        "${NETCDF_ROOT:-}" "$(compiler_fingerprint)" "$(python_fingerprint)"
+}
+
+troute_is_built() {
+    "$SANDBOX_ENV/bin/python" -c "import nwm_routing" >/dev/null 2>&1
+}
+
+# For ./bootstrap.sh --check: one "OK|WARN<tab>message" line per component.
+report_component() {
+    local name="$1" label="$2" expected="$3" built="$4" step="$5" changes
+    if [ "$built" != yes ]; then
+        printf "WARN\t%s: not built yet (./bootstrap.sh %s)\n" "$label" "$step"
+        return
+    fi
+    changes="$(build_record_changes "$name" "$expected")"
+    if [ -z "$changes" ]; then
+        printf "OK\t%s: up to date\n" "$label"
+    elif [ "$changes" = "no record of an earlier build" ] && [ "$step" = --models ]; then
+        printf "OK\t%s: built (recorded at the next ./bootstrap.sh %s)\n" "$label" "$step"
+    elif [ "$changes" = "no record of an earlier build" ]; then
+        printf "OK\t%s: built; the next ./bootstrap.sh %s rebuilds it once to record it\n" "$label" "$step"
+    else
+        printf "WARN\t%s: out of date, %s changed (./bootstrap.sh %s)\n" "$label" "$changes" "$step"
+    fi
+}
+
+yes_if() { if "$@"; then echo yes; else echo no; fi; }
+
+if [ "$REPORT_STATUS" = "ON" ]; then
+    report_component ngen ngen "$(ngen_expected_record)" "$(yes_if ngen_is_built)" --ngen
+    any_model_built=no
+    for model in $MODEL_NAMES; do
+        model_is_built "$model" && any_model_built=yes
+    done
+    if [ "$any_model_built" = no ]; then
+        printf "WARN\tmodels: not built yet (./bootstrap.sh --models)\n"
+    else
+        for model in $MODEL_NAMES; do
+            report_component "models/$model" "$model" "$(model_expected_record "$model")" \
+                "$(yes_if model_is_built "$model")" --models
+        done
+    fi
+    report_component troute t-route "$(troute_expected_record)" "$(yes_if troute_is_built)" --troute
+    exit 0
+fi
 
 ###############################################################
 # Check if current active venv matches the sandbox venv
@@ -62,7 +192,10 @@ else
     CURRENT_ENV=""
 fi
 
-if [ "$CURRENT_ENV" != "$SANDBOX_ENV" ]; then
+# Compare resolved paths: a pixi-built SANDBOX_ENV is a link to its prefix.
+EXPECTED_ENV=$(realpath "$SANDBOX_ENV" 2>/dev/null || printf "%s\n" "$SANDBOX_ENV")
+
+if [ "$CURRENT_ENV" != "$EXPECTED_ENV" ]; then
     echo "Error: This script must be run inside the sandbox environment:"
     echo "Expected: $SANDBOX_ENV"
     echo "Current : ${CURRENT_ENV:-<none>}"
@@ -73,18 +206,70 @@ fi
 
 
 ###############################################################
-# Helper: clone or update repo
-clone_or_update() {
+# Helpers: check out pinned model revisions
+
+# Refuse to move a checkout that has uncommitted changes to tracked files.
+# Untracked build directories (for example cmake_build/) are allowed.
+require_clean_checkout() {
+    local repo_dir="$1"
+    local label="$2"
+
+    if ! git -C "$repo_dir" diff --quiet \
+        || ! git -C "$repo_dir" diff --cached --quiet; then
+        echo "Error: The existing $label checkout contains local changes: $repo_dir"
+        echo "Commit or preserve those changes before rebuilding $label."
+        return 1
+    fi
+}
+
+# Check out a pinned commit, fetching it first when it is not available locally.
+checkout_commit() {
+    local repo_dir="$1"
+    local commit="$2"
+    local label="$3"
+
+    if ! git -C "$repo_dir" cat-file -e "${commit}^{commit}" 2>/dev/null; then
+        echo "Fetching pinned $label commit: $commit"
+        git -C "$repo_dir" fetch origin "$commit" || return 1
+    fi
+
+    echo "Checking out pinned $label commit: $commit"
+    git -C "$repo_dir" checkout --quiet --detach "$commit" || return 1
+}
+
+# Pin a model that ngen provides as a submodule. Run from $NGEN_DIR.
+checkout_pinned_submodule() {
+    local submodule_path="$1"
+    local commit="$2"
+    local label="$3"
+
+    if [ -e "$submodule_path/.git" ]; then
+        require_clean_checkout "$submodule_path" "$label" || return 1
+    else
+        git submodule update --init "$submodule_path" || return 1
+    fi
+
+    checkout_commit "$submodule_path" "$commit" "$label"
+}
+
+# Clone a model repository, or reuse an existing clone, at a pinned commit.
+clone_pinned() {
     local repo_url="$1"
     local dest_dir="$2"
-    
+    local commit="$3"
+    local label="$4"
+
     if [ -d "$dest_dir/.git" ]; then
-        echo "Updating repo: $dest_dir"
-        git -C "$dest_dir" pull --ff-only
+        require_clean_checkout "$dest_dir" "$label" || return 1
+    elif [ -e "$dest_dir" ]; then
+        echo "Error: $label destination exists but is not a Git repository: $dest_dir"
+        return 1
     else
-        echo "Cloning repo: $repo_url"
-        git clone "$repo_url" "$dest_dir"
+        echo "Cloning $label source: $repo_url"
+        git clone --no-checkout "$repo_url" "$dest_dir" || return 1
     fi
+
+    checkout_commit "$dest_dir" "$commit" "$label"
 }
 
 # Clone ngen or restore an existing clone to the revision tested with Sandbox.
@@ -119,6 +304,14 @@ checkout_pinned_ngen() {
 
 build_ngen()
 {
+    local expected
+    expected="$(ngen_expected_record)"
+    # No adoption of builds without a record: ngen embeds the Sandbox Python,
+    # and its CMake cache cannot show whether that environment was replaced
+    # behind the same path, so such a build is rebuilt once.
+    component_needs_build ngen ngen "$expected" "$(yes_if ngen_is_built)" || return 0
+    remove_build_record ngen
+
     pushd "$SANDBOX_BUILD_DIR" >/dev/null || return 1
 
     if [ "$BUILD_CLEAN" = true ]; then
@@ -147,10 +340,12 @@ build_ngen()
 	  -DNGEN_WITH_MPI=ON \
 	  -DNetCDF_ROOT=${NETCDF_ROOT}/lib \
 	  -B ${builddir} \
-	  -S .
+	  -S . || { popd >/dev/null; return 1; }
 
-    cmake --build "${builddir}" --target ngen --parallel "$BUILD_JOBS"
+    cmake --build "${builddir}" --target ngen --parallel "$BUILD_JOBS" \
+        || { popd >/dev/null; return 1; }
     popd >/dev/null || return 1
+    write_build_record ngen "$expected"
 }
 
 
@@ -165,6 +360,12 @@ build_troute()
         echo "Run: git submodule update --init --recursive extern/t-route"
         return 1
     fi
+    # The record includes local edits to the t-route source, which are built
+    # in. A t-route built before build records existed is rebuilt once.
+    component_needs_build troute t-route "$(troute_expected_record)" \
+        "$(yes_if troute_is_built)" || return 0
+    remove_build_record troute
+
     echo "Building t-route from: $TROUTE_SUBMODULE"
     pushd "$TROUTE_SUBMODULE" >/dev/null || return 1
 
@@ -206,6 +407,11 @@ build_troute()
     fi
 
     popd
+    if [ "$compiler_status" -eq 0 ] && troute_is_built; then
+        # Recorded after the build, which patches t-route's makefile and setup
+        # files on Linux; those patches are then part of the recorded state.
+        write_build_record troute "$(troute_expected_record)"
+    fi
     return "$compiler_status"
 }
 
@@ -236,45 +442,62 @@ build_models() {
 
 
     # Model loop
-    for model in noah-owp-modular cfe evapotranspiration SoilFreezeThaw SoilMoistureProfiles CASAM snow17 sac-sma; do
+    local expected
+    for model in $MODEL_NAMES; do
 	echo "#-----------------------------------------------"
         echo "# Building model: $model"
 	echo "#---------------------------------- -------------"
-	
+
+        expected="$(model_expected_record "$model")"
+        if model_is_built "$model" && adopt_existing_build "models/$model" "$model" "$expected" \
+            "extern/$model/$model" "$(pinned_model_commit "$model")" "extern/$model/$model/$builddir"; then
+            continue
+        fi
+        if ! component_needs_build "models/$model" "$model" "$expected" "$(yes_if model_is_built "$model")"; then
+            continue
+        fi
+        remove_build_record "models/$model"
+
         case "$model" in
 
         noah-owp-modular)
-            git submodule update --remote "extern/$model/$model"
+            checkout_pinned_submodule "extern/$model/$model" \
+                "$(pinned_model_commit "$model")" "$model" || return 1
             cmake_build "extern/$model" "extern/$model/$model/$builddir" \
                 -DCMAKE_BUILD_TYPE=Release -DNGEN_IS_MAIN_PROJECT=ON
             ;;
 
         cfe|SoilFreezeThaw|SoilMoistureProfiles)
-            git submodule update --remote "extern/$model/$model"
+            checkout_pinned_submodule "extern/$model/$model" \
+                "$(pinned_model_commit "$model")" "$model" || return 1
             cmake_build "extern/$model/$model" "extern/$model/$model/$builddir" \
                 -DNGEN=ON -DCMAKE_BUILD_TYPE=Release
             ;;
 
         evapotranspiration)
-            git submodule update --remote "extern/$model/$model"
+            checkout_pinned_submodule "extern/$model/$model" \
+                "$(pinned_model_commit "$model")" "$model" || return 1
             cmake_build "extern/$model/$model" "extern/$model/$model/$builddir" \
                 -DCMAKE_BUILD_TYPE=Release
             ;;
 
         CASAM)
-            clone_or_update "https://github.com/NOAA-OWP/LGAR-C" "extern/$model/$model"
+            clone_pinned "$CASAM_REPOSITORY" "extern/$model/$model" \
+                "$CASAM_COMMIT" "$model" || return 1
             cmake_build "extern/$model/$model" "extern/$model/$model/$builddir" \
                 -DNGEN=ON -DCMAKE_BUILD_TYPE=Release
             ;;
 
         snow17)
-            clone_or_update "https://github.com/NOAA-OWP/snow17" "extern/$model/$model"
+            clone_pinned "$SNOW17_REPOSITORY" "extern/$model/$model" \
+                "$SNOW17_COMMIT" "$model" || return 1
             cmake_build "extern/$model/$model" "extern/$model/$model/$builddir" \
                 -DCMAKE_BUILD_TYPE=Release -DISO_C_FORTRAN_BMI_PATH=$NGEN_DIR/extern/iso_c_fortran_bmi
             ;;
 
         sac-sma)
-            clone_or_update "https://github.com/NOAA-OWP/sac-sma" "extern/$model/$model"
+            clone_pinned "$SACSMA_REPOSITORY" "extern/$model/$model" \
+                "$SACSMA_COMMIT" "$model" || return 1
             cp "extern/$model/$model/ngen_files/sacbmi.pc.in" \
                "extern/$model/$model/ngen_files/CMakeLists.txt" \
                "extern/$model" 2>/dev/null || true
@@ -287,6 +510,7 @@ build_models() {
             echo "Unknown model: $model"
             ;;
         esac
+        write_build_record "models/$model" "$expected"
     done
 
     popd >/dev/null || return 1

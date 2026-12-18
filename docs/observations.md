@@ -10,8 +10,8 @@ The optional `observations` block configures one or more local CSV or Parquet
 datasets for the selected simulation gages. During configuration generation,
 the sandbox resolves file paths and validates the file schema without loading
 the observation values. When local streamflow observations are not configured,
-ngen-cal uses its built-in provider to download streamflow observations from
-USGS.
+the Sandbox downloads streamflow observations from the USGS Water Data API
+during calibration (see [USGS Water Data API](#usgs-water-data-api)).
 
 ```yaml
 observations:
@@ -48,8 +48,9 @@ instantaneous streamflow and writes one hourly CSV file per gage. Run it from
 the NextGenSandbox repository with the Sandbox environment active.
 
 `--start` and `--end` accept either `YYYY-MM-DD` or a timestamp such as
-`YYYY-MM-DD HH:MM:SS`. The utility converts these values to the UTC timestamp
-format required by the USGS service.
+`YYYY-MM-DD HH:MM:SS`, interpreted as UTC. Data come from the USGS Water Data
+API; set an API key first for more than a few gages (see
+[USGS Water Data API](#usgs-water-data-api)).
 
 Select gages in exactly one of three ways.
 
@@ -100,12 +101,16 @@ python utils/python/download_usgs_streamflow.py \
 ```
 
 By default, the utility averages instantaneous values into hourly values and
-keeps missing hours as `NaN`. Add `--no-aggregate` to retain only observations
+keeps missing hours as `NaN`. It never averages values from different USGS time
+series of one gage; see
+[Gages With Several Discharge Series](#gages-with-several-discharge-series). Add `--no-aggregate` to retain only observations
 recorded exactly on the hour.
-Downloads use two concurrent gage workers by default, each with its own HTTP
-session. Use `--workers 1` for serial downloads or `--workers 3` for a third
-worker. Transient USGS errors are retried with backoff. `--audit-existing`
-does not make network requests and runs serially.
+Downloads use two concurrent gage workers by default. Use `--workers 1` for
+serial downloads or `--workers 3` for a third worker. Transient USGS errors are
+retried with backoff. `--audit-existing` does not make network requests and
+runs serially. `--skip-existing` downloads only gages that do not yet have a
+file in `--output-dir` and audits the rest; use it to resume after reaching
+the hourly request limit.
 
 The downloader also writes `hourly_streamflow_qc.csv` and
 `excluded_hourly_gages.csv` in `--output-dir`. The latter uses a `STAID`
@@ -148,6 +153,125 @@ observations:
     value_column: value
     units: "m3/s"
 ```
+
+## USGS Water Data API
+
+USGS streamflow comes from the modernized
+[USGS Water Data API](https://api.waterdata.usgs.gov/) through the
+`dataretrieval` package. It replaces the legacy NWIS WaterServices, which USGS
+decommissions on February 22, 2027. Two parts of the Sandbox use it:
+
+- `utils/python/download_usgs_streamflow.py`, described above;
+- calibration runs without local streamflow observations, through the
+  `sandbox_plugins.usgs_observations_plugin.UsgsWaterDataObservations` plugin.
+  It returns the same series as ngen-cal's built-in provider, which still uses
+  WaterServices: the observation nearest each simulation step, in m3/s.
+
+Both choose one series for gages with several discharge series; see
+[Gages With Several Discharge Series](#gages-with-several-discharge-series).
+
+### API key
+
+Each user needs their own free API key. Register at
+<https://api.waterdata.usgs.gov/signup/>, then add the key to
+`sandbox_settings.sh` in the NextGenSandbox folder and load it:
+
+```bash
+export API_USGS_PAT="your-key"     # in sandbox_settings.sh
+source ./sandbox_activate.sh
+```
+
+`sandbox_settings.sh` is ignored by Git. Do not share a key or put it in a
+committed file: the limit applies per key, so users sharing one key share one
+allowance. Launcher jobs inherit the key from the shell that submits them. The
+R subset scripts read the same variable.
+
+### Request limits
+
+| | Requests per hour |
+|---|---|
+| With an API key | 1,000 per key |
+| Without a key | A few per IP address |
+
+Without a key, the Sandbox works for a quick test with one or two gages and
+little more. On an HPC cluster, the login and compute nodes often reach the
+internet through one shared address, so every user without a key draws on the
+same small allowance.
+
+A year of 15-minute streamflow takes about one request per gage, so a 7-year
+period for 100 gages needs about 700 requests. For calibration across many
+gages, download the observations once with the utility and configure them in
+the `observations` block, instead of having every calibration job request them.
+
+### When a request is refused
+
+The download utility, the calibration plugin, and the basin-area and subset
+scripts explain USGS key and limit failures:
+
+- **Limit reached without a key:** the message gives the three steps above.
+- **Limit reached with a key:** wait for the limit to reset, at most an hour.
+- **Key refused:** the key in `API_USGS_PAT` is mistyped, expired, or revoked;
+  check it in `sandbox_settings.sh` or register a new one.
+
+Without a key, the download utility also warns before it starts. Once USGS
+refuses a request, it stops requesting, so the remaining gages do not fail one
+by one, and it ends with the fix and the gages not downloaded:
+
+```text
+[ERROR] Not downloaded because of this: 2 gage(s): 08070500, 07335700
+[ERROR] Then rerun the same command with --skip-existing to keep the gages already downloaded.
+```
+
+After setting the key or waiting, rerun the same command with
+`--skip-existing`.
+
+### Gages With Several Discharge Series
+
+USGS stores each gage's measurements as time series, and a gage can have more
+than one discharge series: for example a provisional series next to the
+reviewed one, a second sensor, or another measuring point at the site. The
+download utility and the calibration plugin never average or mix
+measurements from different series. When a gage returns more than one series,
+they:
+
+1. use the series USGS marks as **primary** (reviewed and approved), and leave
+   out the others;
+2. join series that follow one another without overlapping, for example after
+   a sensor was replaced;
+3. otherwise stop and list the series that overlap, with their IDs.
+
+For a gage that returns one series, nothing changes. Choosing between series
+takes one more USGS request, made only for gages that return more than one.
+
+When a gage stops, the message lists each series with its ID, whether it is
+primary, its description, where at the site it is measured, and the period of
+its values:
+
+```text
+USGS gage 01491000 has 2 discharge time series with values for the same period, and USGS marks more than one of them as primary (reviewed and approved), so Sandbox cannot tell which one to use. Sandbox never averages or mixes measurements from different series:
+  <series-ID-1>: primary; no description; values from 2015-10-01 00:00 to 2022-09-30 23:45 UTC
+  <series-ID-2>: primary; From index velocity; measured at LEFT BANK; values from 2019-06-01 00:00 to 2022-09-30 23:45 UTC
+```
+
+Choose one with `--time-series-id` and run the download utility again. With
+`--skip-existing`, the gages already downloaded are kept:
+
+```bash
+python utils/python/download_usgs_streamflow.py \
+  --gages-file /path/to/gages.csv --id-column gage_id \
+  --start "2015-10-01 00:00:00" --end "2022-09-30 23:00:00" \
+  --output-dir /path/to/observations/streamflow \
+  --time-series-id <series-ID-1> --skip-existing
+```
+
+`--time-series-id` takes several IDs, and each gage uses only its own, so one
+command can settle several gages. The QC files list such gages with the reason
+`overlapping_time_series` until a series is chosen.
+
+A calibration run that downloads observations itself stops with the same list.
+To choose a series for it, download that gage's observations with the utility
+and `--time-series-id`, then configure the file in the `observations` block
+(see [Download Local USGS Streamflow](#download-local-usgs-streamflow)).
 
 ## Layouts
 

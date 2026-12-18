@@ -23,11 +23,13 @@ nav:
   - Home: index.md
   - Getting Started:
       - Installation: install.md
+      - Build Prerequisites: prerequisites.md
       - Configuration: configuration.md
       - Run a Project: workflow.md
       - Scale with Launcher: launcher.md
   - Resources:
       - Directory Layout: directory_layout.md
+      - Check Subset Basins: basin_area_check.md
       - Forcing Data: forcing.md
       - OpenET Data: openet.md
       - Workflow Schematic: schematic.md
@@ -45,6 +47,7 @@ markdown_extensions:
   - admonition
   - attr_list
   - md_in_html
+  - pymdownx.superfences
   - tables
   - toc:
       permalink: true

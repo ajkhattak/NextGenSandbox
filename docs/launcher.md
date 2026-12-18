@@ -11,7 +11,7 @@ subset hydrofabric or download forcing data.
 
 A launcher configuration uses the same normal Sandbox blocks and adds only a
 `launcher` block. Its shared blocks use exactly the same schema and meanings
-described in [Configure NextGenSandbox](configuration.md):
+described in [Configure a Project](configuration.md#details):
 
 ```text
 general, subsetting, forcings, observations, calibration, simulation
@@ -24,10 +24,18 @@ example:
 cp "$SANDBOX_DIR/configs/launcher/launcher_config.yaml" launcher_dds.yaml
 ```
 
+The example calibrates and validates every assigned gage and formulation. To
+calibrate on selected years as well, such as high-runoff or dry years, add a
+`calibration_scenarios` block (see
+[Calibration Scenarios](#calibration-scenarios)).
+
 Keep `general.input_dir`, `general.output_dir`, forcing settings, observations,
 calibration settings, and simulation time windows in this one file. There is
 no second Sandbox configuration to maintain. Relative paths are resolved from
-the launcher YAML's directory.
+the launcher YAML's directory. With one formulation, the same file also runs
+with `sandbox`, for example to prepare resources or to debug one basin, which
+reads it the same way (see
+[Formulations and Launcher configuration](configuration.md#formulations-and-launcher-configuration)).
 
 The launcher changes only these concepts:
 
@@ -143,7 +151,7 @@ launcher:
   campaign_name: dds_example
 
   # Optional override for the currently loaded SANDBOX_PROFILE.
-  environment_script: "./sandbox_profile.sh"
+  environment_script: "./sandbox_activate.sh"
 
   local:
     max_workers: 2
@@ -213,15 +221,18 @@ tasks with `mem_per_cpu: "2G"` request `16G`.
 `local.max_workers` counts launcher experiments, not PSO particles. Local PSO
 concurrency can therefore reach `local.max_workers * pool` model simulations.
 
-Source the installation profile before invoking `sandbox-launcher`:
+Source `sandbox_activate.sh` (with the settings file for this installation)
+before invoking `sandbox-launcher`:
 
 ```bash
-source /path/to/NextGenSandbox/sandbox_profile.sh
+source /path/to/NextGenSandbox/sandbox_activate.sh
 ```
 
 The launcher reuses the loaded `SANDBOX_PROFILE` automatically for local
 Sandbox child commands,
-the Slurm coordinator, and every Slurm worker. Set
+the Slurm coordinator, and every Slurm worker. Jobs are submitted with
+`--export=ALL`, so they also inherit `SANDBOX_SETTINGS` and load the same
+settings file (for example, `sandbox_settings_intel.sh`). Set
 `launcher.environment_script` only to override it; relative paths are resolved
 from the launcher YAML.
 
@@ -233,50 +244,125 @@ compiler/MPI stack and build directory. Do not also configure
 submitted worker pending because of cluster priority, available nodes, memory,
 or account limits.
 
-## Regime Calibration
+## Calibration Scenarios
 
-An optional `launcher.regime_calibration` block expands each assigned
-formulation/gage into reference, wet, and dry calibration scenarios. Reference
-uses every post-spinup year; wet and dry select regime years from the supplied
-CSV and create the smallest simulation window that includes those years and
-spinup.
+An optional `launcher.calibration_scenarios` block calibrates each assigned
+gage and formulation more than once: on selected years that share a label,
+such as high-runoff or dry years, and optionally on the whole period. Each
+scenario is a separate calibration with its own output folder,
+`<output_dir>/<formulation>/<scenario>/<gage_id>`.
 
 ```yaml
 launcher:
-  regime_calibration:
-    execution:
-      mode: priority
-      order: [ref, wet, dry]
-    reference:
+  calibration_scenarios:
+    period:                         # years that may be selected
       start: "2013-10-01 00:00:00"
       end: "2023-09-30 23:00:00"
       spinup: "12 months"
-      year_type: water_year
+      year_type: water_year         # or calendar_year
+    full_period: true               # also calibrate on every year of the period
+
     source:
-      file: "./clusters/<gage_id>_annual_signatures_clusters.csv"
+      file: "./year_classes.csv"    # one table for all gages
+      gage_column: GID
       year_column: Water_Year
-      regime_column: Regime
-    selection:
-      max_years: 5
-      order: earliest
-      regimes:
-        wet: Wet
-        dry: Dry
-      exclude_labels:
-        - Unclassified_Missing_Signature
+      label_column: Regime
+
+    labels:                         # scenario name: label(s) in label_column
+      high_runoff: High_Runoff_Response
+      low_runoff: [Low_Runoff_Response, Very_Low_Runoff]
+
+    min_years: 3                    # fewer matching years: the gage skips the scenario
+    max_years: 5
+    year_selection: first           # first, last, or middle
+
+    execution:                      # optional
+      mode: priority
+      order: [full_period, high_runoff, low_runoff]
 ```
 
-`exclude_labels` explicitly permits known unusable source labels without
-assigning those years to a calibration regime. For example, a year labeled
-`Unclassified_Missing_Signature` lacks the signatures needed for classification
-and should not be forced into wet/dry or low/high. The reference scenario still
-spans its configured period; excluded years are omitted only from the selected
-regime evaluation years. Labels that are neither configured under `regimes` nor
-listed under `exclude_labels` remain errors, which catches misspellings and
-unexpected classifier output.
+### The year table
 
-`priority` admits scenarios in the listed order while still using remaining
-campaign capacity when an earlier scenario cannot fit the configured limits.
+`source.file` is one CSV for all gages, with one row per gage and year; you
+provide it from your own classification. The path is relative to the launcher
+file. The three columns are named by `gage_column`, `year_column`, and
+`label_column`:
+
+```text
+GID,Water_Year,Regime
+08070500,2015,High_Runoff_Response
+08070500,2016,Low_Runoff_Response
+01109403,2015,Unclassified_Missing_Signature
+```
+
+- Keep the leading zeros of gage IDs. Spreadsheets often drop them
+  (`8070500`); the launcher then reports that the gage is not in the table.
+- Labels are compared without regard to case. Labels that no scenario lists,
+  rows without a label, and gages that are not in the campaign are ignored.
+- A label under `labels` that no gage has in the table stops the launcher,
+  listing the labels found, which catches misspellings.
+- Years outside the period, and the spinup years at its start, are never
+  selected.
+
+### Scenarios
+
+- `full_period: true` adds the `full_period` scenario, which calibrates on
+  every year of the period, as a run without scenarios would. It needs no
+  table.
+- Each entry under `labels` adds a scenario that calibrates on the gage's
+  years with that label, or with any of several labels given as a list.
+  Scenario names use lowercase letters, numbers, periods, underscores, or
+  hyphens; `full_period` is reserved.
+
+For each label scenario, the launcher takes the gage's matching years in the
+period and keeps up to `max_years` of them (all of them when `max_years` is not
+set):
+
+| `year_selection` | Keeps |
+| --- | --- |
+| `first` (default) | the earliest matching years |
+| `last` | the latest matching years |
+| `middle` | the matching years around the middle of the gage's matching years, one more before the middle when the count is uneven |
+
+For example, with matching years 2001, 2004, 2005, 2009, 2012, 2015, and 2018
+and `max_years: 5`, `first` keeps 2001 to 2012, `last` keeps 2005 to 2018, and
+`middle` keeps 2004 to 2015.
+
+The calibration simulates from the first kept year, minus spinup, to the end
+of the last kept year, and scores only the kept years. Years between them are
+simulated but not scored; later years are not simulated at all.
+
+A gage with fewer matching years than `min_years` (default 1), or a gage that
+is not in the table, skips that scenario; its other scenarios still run.
+`sandbox-launcher check` lists every skipped scenario and why; `run`,
+`dryrun`, `submit`, and `status` say how many were skipped.
+
+### Execution order
+
+Without an `execution` block, scenarios run with `mode: priority` in the
+order they are configured: `full_period` first, then the labels as written.
+`priority` admits scenarios in that order while still using remaining campaign
+capacity when an earlier scenario cannot fit the configured limits; `parallel`
+admits them in any order. An `order` must list every scenario once.
+
+### Upgrading from regime_calibration
+
+`launcher.regime_calibration` is replaced by `launcher.calibration_scenarios`,
+and a launcher file that still has it stops with this list:
+
+| `regime_calibration` | `calibration_scenarios` |
+| --- | --- |
+| `reference` | `period` |
+| the `ref` scenario, always added | `full_period: true` |
+| one CSV per gage, `<gage_id>` in `source.file` | one CSV for all gages, with `source.gage_column` |
+| `source.regime_column` | `source.label_column` |
+| `selection.regimes` | `labels` |
+| `selection.max_years` | `max_years` |
+| `selection.order: earliest` | `year_selection: first` |
+| `selection.exclude_labels` | not needed: unlisted labels are ignored |
+
+The `ref` scenario's outputs were in `<formulation>/ref/`; the
+`full_period` scenario writes to `<formulation>/full_period/`.
 
 ## Run a Campaign
 
@@ -326,9 +412,8 @@ workers so it cannot refill the released capacity.
 
 ## Status and Output
 
-Status resolves regime scenario names from the campaign configuration without
-reloading per-basin regime-year CSVs. Full regime-year selection and validation
-still run for submission and execution. Scientific libraries are imported only
+With calibration scenarios, status reads the year table once to know which
+scenarios each gage runs. Scientific libraries are imported only
 when data-processing functions need them, not at launcher startup. Launcher
 YAML reads use PyYAML's compiled safe loader when available, with the Python
 safe loader as a fallback; status continues to read current files, not a cache.
@@ -351,8 +436,8 @@ sandbox-launcher status --out-of-memory --config launcher_dds.yaml
 ```
 
 The summary distinguishes `COMPLETED`, `RUNNING`, `QUEUED`,
-`WILL_BE_REQUEUED`, `NOT_SUBMITTED`, `TIMEOUT`, `OUT_OF_MEMORY`, `FAILED`, and
-`CANCELLED`. The detailed view also reports calibration iteration progress and
+`WILL_BE_REQUEUED`, `NOT_SUBMITTED`, `TIMEOUT`, `OUT_OF_MEMORY`, `FAILED`,
+`CANCELLED`, and `BLOCKED` (see [Blocked Experiments](#blocked-experiments)). The detailed view also reports calibration iteration progress and
 estimated remaining calibration time when enough progress is available.
 `--running` shows the same detailed columns for running experiments only,
 along with their Slurm job IDs, using the detailed view's sorting order.
@@ -380,22 +465,100 @@ and resource limits. This does not change the coordinator job's own requeue
 policy or the policy of workers already submitted.
 
 For DDS, the coordinator uses the existing restart path to pass the selected
-checkpoint's worker directory to ngen-cal. An unusable checkpoint still
-requires manual recovery.
+checkpoint's worker directory to ngen-cal.
 
-To forget previous Slurm failures, cancellations, and retry counts before
-submitting incomplete work again, reset the campaign history:
+### When Work Stops
+
+`sandbox-launcher status --summary` shows how many experiments are in each
+state and whether the coordinator is running; `--detailed`, or a filter such as
+`--out-of-memory`, shows which experiments they are. Worker logs are
+`<output_dir>/logs/<worker_job_name>_<job_id>.out` and `.err`.
+
+| Status shows | What happened | What the launcher does | What to do |
+| --- | --- | --- | --- |
+| `TIMEOUT` | The worker reached its walltime. | Submits it again; the calibration continues from its checkpoint. Timeouts do not count toward `max_failed_attempts`. | Nothing. If it times out again without finishing more iterations, increase `slurm.calibration.time` (or `slurm.validation.time`) and [submit again](#submit-again-with-new-settings). |
+| `FAILED`, after a node failure | Slurm lost the node (`NODE_FAIL` or `BOOT_FAIL`). | Submits it again and counts one failed attempt. | Nothing, unless the retry limit is reached (below). |
+| `FAILED`, other | The model or workflow stopped with an error. | Submits it again and counts one failed attempt. | Read the worker's `.err` log and fix the cause before the retry limit is reached. |
+| `OUT_OF_MEMORY` | The worker needed more memory than it requested. | Submits it again with the same memory and counts one failed attempt. | Increase `slurm.calibration.memory` or `mem_per_cpu` (or the validation ones) and [submit again](#submit-again-with-new-settings). |
+| `BLOCKED` | Its checkpoint or a progress file is unusable or missing, or validation was requested before calibration finished. | Skips it and runs the rest; never restarts it from iteration 0. Rebuilds an unreadable `best_params.txt` by itself when it can. | Unless status says the file will be rebuilt: restore the file, or deliberately restart it from iteration 0 by moving its worker directory aside (see [Blocked Experiments](#blocked-experiments)). |
+| Coordinator heartbeat `BLOCKED`, "Automatic retry limits reached" | An experiment failed `max_failed_attempts` times since its last successful job. | Stops submitting that experiment; the coordinator ends when nothing else is left. | Fix the cause from its logs, then `sandbox-launcher submit --reset`. |
+| `Coordinator status: MISSING while campaign work remains` | The coordinator ended: it was cancelled, failed, or stopped as `BLOCKED`. | Nothing; no new workers are submitted. | Check its log, `<output_dir>/logs/<campaign>_launcher_<job_id>.out`, and its state file, `<output_dir>/launcher/<campaign>_coordinator_state.yaml`, then `sandbox-launcher submit`. |
+
+#### Submit Again With New Settings
+
+A running coordinator keeps the settings it started with. To apply changed
+memory or walltime, cancel the coordinator (status shows its job ID), then
+submit again:
+
+```bash
+scancel <coordinator_job_id>
+sandbox-launcher submit --config launcher_dds.yaml
+```
+
+Completed experiments are left alone, and incomplete calibrations continue
+from their checkpoints. Add `--reset` only when the retry limit was reached.
+
+#### What --reset Does
+
+`--reset` clears the campaign's history: past submissions, failure and
+cancellation counts, and the coordinator heartbeat. **It does not reset model
+outputs**: logs, generated configurations, checkpoints, and model outputs are
+kept, completed experiments stay complete, and calibrations continue from
+their checkpoints instead of starting over. It only makes failed or cancelled
+experiments eligible for automatic retries again.
 
 ```bash
 sandbox-launcher submit --reset --config launcher_dds.yaml
 ```
 
 Reset refuses to run while a worker or coordinator for the campaign is active.
-It archives the submission history and coordinator heartbeat below
-`<output_dir>/launcher/archive/`, but preserves logs, generated configurations,
-checkpoints, and model outputs. Completed experiments therefore remain
-complete, while failed or cancelled experiments become eligible for another
-submission.
+It archives the history below `<output_dir>/launcher/archive/`. To start an
+experiment over from iteration 0, move its worker directory aside instead.
+
+### Blocked Experiments
+
+An experiment is `BLOCKED` when the launcher cannot use its saved state: its
+calibration checkpoint (`*_parameter_df_state.parquet`) is unreadable or
+missing, a progress file (`best_params.txt`, or `pso_progress.json` for PSO)
+cannot be read and cannot be rebuilt (see below), or validation was requested
+before its calibration finished. The launcher skips that experiment, prints
+why and how to fix it, and keeps running the rest of the campaign. It never
+restarts a blocked experiment from iteration 0 on its own.
+
+**An unreadable `best_params.txt` is rebuilt automatically** when the files
+ngen-cal writes beside it agree:
+
+- DDS: from `objective_log.txt`, which holds every iteration's score, checked
+  against the checkpoint's iteration columns. The rebuilt file names the last
+  logged iteration and the best one by the calibration's target. A last log
+  line cut off while it was written is ignored.
+- PSO during the run: no rebuild is needed; the restart resumes from the saved
+  swarm in `pso_progress.json`, and the launcher takes the progress from there.
+- PSO after the run: from `pso_progress.json`, as ngen-cal writes the file at
+  the end.
+
+The launcher rebuilds the file the next time it runs or polls, keeps the
+damaged one beside it as `best_params.txt.damaged-<time>`, prints what it
+rebuilt, and continues the experiment. Until then, status lists it as
+`BLOCKED` with that note. This is the only file in a calibration worker
+directory that the launcher writes. When the files do not agree, for example
+because `objective_log.txt` is missing, the experiment stays `BLOCKED`.
+
+List blocked experiments with the fix for each:
+
+```bash
+sandbox-launcher status --blocked --config launcher_dds.yaml
+```
+
+To continue a blocked calibration, restore the file that status names: a valid
+`*_parameter_df_state.parquet` checkpoint in the worker directory, or a valid
+copy of the unreadable progress file, or the files it is rebuilt from. Do not delete an unreadable
+`best_params.txt`: without it, the launcher would treat the experiment as not
+started. To start that experiment over from iteration 0, move its worker
+directory aside. A running coordinator picks up the fixed experiment at its
+next poll. When only blocked or retry-limited experiments remain, the
+coordinator stops with state `BLOCKED`; submit the campaign again after fixing
+them.
 
 Launcher artifacts are written below `general.output_dir`:
 
@@ -413,8 +576,9 @@ Launcher artifacts are written below `general.output_dir`:
     <gage_id>/
 ```
 
-Regime campaigns add `ref`, `wet`, and `dry` below each formulation before
-their generated configurations, metadata, and model outputs. The launcher does
+Campaigns with calibration scenarios add one folder per scenario, such as
+`full_period` or `high_runoff`, below each formulation before their generated
+configurations, metadata, and model outputs. The launcher does
 not automatically append the formulation name to each gage directory. When an
 explicit `simulation.label` is provided, it is appended instead; for example,
 `label: dds` produces `<gage_id>_dds`. An omitted or empty label produces only

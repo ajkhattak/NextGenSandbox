@@ -1,0 +1,10 @@
+# Lint settings for NextGenSandbox. CI runs `ruff check .`.
+# Run it locally with: pixi exec ruff check .
+target-version = "py311"
+extend-exclude = ["extern", "build", "data", "logs", "site"]
+
+[lint]
+# Errors that break code when it runs: syntax errors, undefined names,
+# invalid comparisons and statements, repeated dictionary keys, and
+# imports redefined before use.
+select = ["E9", "F63", "F7", "F82", "F601", "F811"]

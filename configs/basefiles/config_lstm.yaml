@@ -1,12 +1,16 @@
 ############################################################
 # CONFIGURATION GUIDE
 #
-# This file is a base file for generating LSTM config files.
-# The user must provide:
-#   1. train_cfg_file
-#   2. attributes_file
+# This file is a base file for generating LSTM config files. It names:
+#   1. train_cfg_file: the NeuralHydrology training config.yml. The default is
+#      the trained LSTM that comes with NextGenSandbox, in extern/lstm.
+#   2. attributes_file: the divide attributes. sandbox --conf downloads the
+#      default file into $SANDBOX_DATA_DIR/lstm the first time; or run
+#      `sandbox download lstm` on a computer with internet access.
+# A relative path is looked up in $SANDBOX_DATA_DIR/lstm, then in extern/lstm,
+# then in the repository folder. See "Running LSTM" in
+# docs/model_configuration.md.
 #
-# The train_cfg_file points to the NeuralHydrology training config.yml.
 # The workflow automatically updates run_dir to the directory containing
 # that config file before generating the sandbox LSTM configs.
 # The training run directory must contain the files required by BMI LSTM,
@@ -14,10 +18,8 @@
 #   train_data/train_data_scaler.yml
 #   model_epoch*.pt
 #
-# Recommended practice is to copy trained LSTM model under:
-#   $SANDBOX_DATA_DIR/lstm/
-#
-# Then point train_cfg_file to the copied config.yml using an absolute path.
+# To use your own trained model, copy its training run, for example under
+# $SANDBOX_DATA_DIR/lstm/, and point train_cfg_file to its config.yml.
 #
 # This file maps model feature names used during training
 # to column names in your attributes (.parquet) file.
@@ -37,7 +39,7 @@
 ############################################################
 
 
-# Example relative path under $SANDBOX_DATA_DIR/lstm:
+# The trained LSTM in extern/lstm, and the attributes Sandbox downloads:
 train_cfg_file: ./trained_neuralhydrology_models/nh_AORC_hourly_slope_elev_precip_temp_seq999_seed101_2801_191806/config.yml
 attributes_file: ./conus_div_attributes_hfv2.2_for_lstm.parquet
 

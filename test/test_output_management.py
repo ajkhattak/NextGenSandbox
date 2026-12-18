@@ -3,11 +3,11 @@ from types import SimpleNamespace
 import tempfile
 import unittest
 
-from sandbox import (
+from sandbox_workflow.cli import (
     validate_output_management_args,
     validate_output_management_task,
 )
-from src.python.helper import (
+from sandbox_workflow.helper import (
     prepare_configuration_output,
     replace_run_output,
 )

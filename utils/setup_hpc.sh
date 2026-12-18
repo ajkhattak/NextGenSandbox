@@ -32,8 +32,8 @@ export NETCDF_ROOT=/apps/spack-2024-12/linux-rocky9-x86_64/gcc-11.4.1/netcdf-for
 # replace LIBRARY_PATH with LD_LIBRARY_PATH; the latter may contain unrelated
 # runtime libraries from other compiler stacks.
 
-# Download boost using
-# wget https://boostorg.jfrog.io/artifactory/main/release/1.88.0/source/boost_1_88_0.tar.gz
+# Download boost (1.86 or newer) using
+# wget https://archives.boost.io/release/1.88.0/source/boost_1_88_0.tar.gz
 # tar -xzf boost_1_88_0.tar.gz
 export BOOST_ROOT=/full/path/to/boost_1_88_0
 

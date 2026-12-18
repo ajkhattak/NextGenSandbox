@@ -1,6 +1,32 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Subsetting on macOS uses the system R installation; this script builds the
+# managed R environment for Linux only. Stop before doing anything else.
+if [ "$(uname -s)" = "Darwin" ]; then
+  cat >&2 <<'EOF'
+./bootstrap.sh --subset is not supported on macOS.
+
+On macOS, hydrofabric subsetting uses your own R installation. To set it up:
+
+  1. Install R, if it is not already installed (either option):
+       brew install --cask r-app
+       or download R from https://cran.r-project.org/bin/macosx/
+     Both install CRAN's R, which downloads ready-made packages. Avoid
+     `brew install r`: it compiles every package from source.
+  2. Install the subsetting packages (either option):
+       Terminal:  source ./sandbox_activate.sh
+                  Rscript "$SANDBOX_DIR/src/sandbox_subset/install_load_libs.R" --install
+       RStudio:   open src/sandbox_subset/install_load_libs.R and click Source
+  3. Confirm the packages are found:
+       ./bootstrap.sh --check
+
+sandbox --subset then uses the Rscript on your PATH.
+Details: "Step 4" in docs/install.md (macOS section).
+EOF
+  exit 1
+fi
+
 find_conda_exe() {
   if command -v conda >/dev/null 2>&1; then
     command -v conda
@@ -48,23 +74,63 @@ EOF
   exit "$status"
 }
 
-trap on_error ERR
-
-CONDA_EXE_PATH="$(find_conda_exe)"
-
 if [ -z "${SANDBOX_BUILD_DIR:-}" ] || [ -z "${SANDBOX_DIR:-}" ]; then
   cat >&2 <<'EOF'
 ERROR: SANDBOX_DIR and SANDBOX_BUILD_DIR must be set before building subset dependencies.
 
 Run:
-  cp configs/sandbox_profile.sh sandbox_profile.sh
-  source ./sandbox_profile.sh
+  source ./sandbox_activate.sh
 
 Then rerun:
   ./bootstrap.sh --subset
 EOF
   exit 2
 fi
+
+# Locked subset environment from pixi.toml and pixi.lock (Linux only), unless
+# SANDBOX_ENV_TOOL selects conda.
+source "${SANDBOX_DIR}/scripts/bootstrap/pixi_envs.sh"
+SANDBOX_TOOL="$(sandbox_env_tool)" || exit 2
+if [ "$SANDBOX_TOOL" = "pixi" ] && [ "$(uname -s)" = "Linux" ] && ! PIXI_BIN="$(find_or_install_pixi)"; then
+  print_pixi_install_hint >&2
+  echo "Or build with your own conda: SANDBOX_ENV_TOOL=conda ./bootstrap.sh --subset" >&2
+  exit 127
+fi
+if [ "$(uname -s)" = "Linux" ] && [ "$SANDBOX_TOOL" = "pixi" ]; then
+  echo "Building the locked subset environment with pixi: $PIXI_BIN"
+  SUBSET_ENV="${SANDBOX_BUILD_DIR}/rvenv/venv_subset"
+  require_inactive_conda_environment "$SUBSET_ENV"
+  if ! install_pixi_environment "$PIXI_BIN" subset "$SUBSET_ENV"; then
+    cat >&2 <<'EOF'
+
+The locked subset environment could not be installed. Check the pixi messages
+above, and see "pixi Cannot Download Packages" in docs/diagnostics.md.
+EOF
+    exit 1
+  fi
+  # pixi run activates the environment, including its R compiler settings.
+  if ! "$PIXI_BIN" run --manifest-path "${SANDBOX_DIR}/pixi.toml" --frozen -e subset \
+    Rscript "${SANDBOX_DIR}/src/sandbox_subset/install_load_libs.R" --install; then
+    cat >&2 <<'EOF'
+
+The subset environment is installed, but its remaining R packages could not be
+installed. This step downloads whitebox from CRAN, hfsubsetR and zonal from
+GitHub, and the WhiteboxTools program, so it needs network access to
+cloud.r-project.org, github.com and whiteboxgeo.com. Fix the error above,
+then rerun:
+  ./bootstrap.sh --subset
+The locked environment is reused; only the missing R packages are installed.
+EOF
+    exit 1
+  fi
+  echo "Environment setup complete."
+  exit 0
+fi
+
+trap on_error ERR
+
+CONDA_EXE_PATH="$(find_conda_exe)"
+
 
 export CONDA_NO_PLUGINS=true
 # Disabling plugins also disables Conda's libmamba solver plugin. Use Conda's
@@ -108,9 +174,14 @@ set +u; mamba activate "${SANDBOX_BUILD_DIR}/rvenv/mamba"; set -u
 
 SUBSET_ENV="${SANDBOX_BUILD_DIR}/rvenv/venv_subset"
 SUBSET_RSCRIPT="${SUBSET_ENV}/bin/Rscript"
+# A pixi build leaves a link here; build a separate conda environment instead.
+# Only the link is removed; the pixi environment stays in pixi_envs.
+if [ -L "$SUBSET_ENV" ]; then
+  echo "Replacing the link to the pixi subset environment with a conda environment: $SUBSET_ENV"
+  rm "$SUBSET_ENV"
+fi
 CONDA_SUBDIR="$(conda info | awk -F: '/platform/{gsub(/^[ \t]+|[ \t]+$/, "", $2); print $2; exit}')"
-LOCKFILE="${SANDBOX_DIR}/scripts/bootstrap/venv/venv_subset.${CONDA_SUBDIR}.lock"
-LEGACY_LOCKFILE="${SANDBOX_DIR}/scripts/bootstrap/venv/venv_subset.lock"
+LOCKFILE="${SANDBOX_DIR}/scripts/bootstrap/conda/venv_subset.${CONDA_SUBDIR}.lock"
 GENERATE_LOCKFILE=false
 
 lockfile_matches_platform() {
@@ -146,13 +217,10 @@ if [ ! -x "$SUBSET_RSCRIPT" ]; then
     fi
     echo "Using lockfile for ${CONDA_SUBDIR} — skipping solver"
     conda create -y -p "$SUBSET_ENV" --file "$LOCKFILE"
-  elif [ -f "$LEGACY_LOCKFILE" ] && lockfile_matches_platform "$LEGACY_LOCKFILE"; then
-    echo "Using legacy lockfile for ${CONDA_SUBDIR} — skipping solver"
-    conda create -y -p "$SUBSET_ENV" --file "$LEGACY_LOCKFILE"
   else
     echo "No lockfile found — solving from YAML (this will be slow once)"
     mamba env create -y -p "$SUBSET_ENV" \
-      -f "${SANDBOX_DIR}/scripts/bootstrap/venv/venv_subset.yaml"
+      -f "${SANDBOX_DIR}/scripts/bootstrap/conda/venv_subset.yaml"
     GENERATE_LOCKFILE=true
   fi
 fi
@@ -175,5 +243,5 @@ fi
 
 set +u; mamba activate "$SUBSET_ENV"; set -u
 
-"$SUBSET_RSCRIPT" "${SANDBOX_DIR}/src/R/install_load_libs.R" --install
+"$SUBSET_RSCRIPT" "${SANDBOX_DIR}/src/sandbox_subset/install_load_libs.R" --install
 echo "Environment setup complete."

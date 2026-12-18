@@ -1,10 +1,13 @@
 import io
+import os
 import sys
+import tempfile
 import unittest
-from contextlib import redirect_stderr
+from pathlib import Path
+from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
-import sandbox
+from sandbox_workflow import cli as sandbox
 
 
 class TestSandboxCommandLine(unittest.TestCase):
@@ -25,6 +28,105 @@ class TestSandboxCommandLine(unittest.TestCase):
             stderr.getvalue(),
         )
 
+    def parse_error(self, argv):
+        stderr = io.StringIO()
+        with patch.object(sys, "argv", argv), redirect_stderr(stderr), self.assertRaises(SystemExit) as raised:
+            sandbox.main()
+        self.assertEqual(raised.exception.code, 2)
+        return stderr.getvalue()
+
+    def test_jobs_needs_exactly_one_of_subset_or_forc(self):
+        for argv in (
+            ["sandbox", "--conf", "--jobs", "2"],
+            ["sandbox", "--subset", "--forc", "--jobs", "2"],
+            ["sandbox", "--jobs", "2"],
+        ):
+            with self.subTest(argv=argv):
+                self.assertIn("use it with --subset or with --forc", self.parse_error(argv))
+
+    def test_jobs_and_gage_cannot_be_combined(self):
+        self.assertIn("do not combine it with --gage", self.parse_error(["sandbox", "--forc", "--jobs", "2", "--gage", "01000001"]))
+
+    def test_batch_options_need_jobs(self):
+        self.assertIn("--resume can only be used with --jobs", self.parse_error(["sandbox", "--forc", "--resume"]))
+
+    def test_jobs_runs_the_batch_after_checking_the_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config.yaml"
+            config.write_text("general: {}\n")
+            seen = {}
+            with (
+                patch.object(sys, "argv", ["sandbox", "--subset", "-i", str(config), "--jobs", "3", "--resume"]),
+                patch.object(sandbox, "check_config_before_run") as checked,
+                patch.object(sandbox.network_check, "check_data_sources", return_value=None),
+                patch.object(sandbox.datasets, "resolve_hydrofabric", return_value=Path("/data/hf.gpkg")) as resolved,
+                patch.dict(os.environ),
+                patch.object(
+                    sandbox.batch, "run_batch",
+                    side_effect=lambda *a, **k: seen.update(gpkg=os.environ.get("SANDBOX_HYDROFABRIC_GPKG")) or 0,
+                ) as run_batch,
+                self.assertRaises(SystemExit) as raised,
+            ):
+                sandbox.main()
+        self.assertEqual(raised.exception.code, 0)
+        checked.assert_called_once()
+        # The hydrofabric is ready (downloaded if needed) before the parallel runs start.
+        resolved.assert_called_once()
+        self.assertEqual(seen["gpkg"], "/data/hf.gpkg")
+        run_batch.assert_called_once_with(
+            "subset", config.resolve(), 3, log_dir=None, resume=True, allow_oversubscribe=False
+        )
+
+    def test_subset_and_forc_stop_when_the_data_cannot_be_reached(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "config.yaml"
+            config.write_text("general: {}\n")
+            stderr = io.StringIO()
+            with (
+                patch.object(sys, "argv", ["sandbox", "--forc", "-i", str(config), "--jobs", "2"]),
+                patch.object(sandbox, "check_config_before_run"),
+                patch.object(sandbox.network_check, "check_data_sources", return_value="ERROR: cannot reach"),
+                patch.object(sandbox.batch, "run_batch") as run_batch,
+                redirect_stderr(stderr),
+                self.assertRaises(SystemExit) as raised,
+            ):
+                sandbox.main()
+        self.assertEqual(raised.exception.code, 1)
+        self.assertIn("ERROR: cannot reach", stderr.getvalue())
+        run_batch.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestOtherSandboxEnvironment(unittest.TestCase):
+    def test_libraries_of_another_checkout_are_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            own = Path(tmp) / "ng_sandbox_x" / "build" / "gcc" / "venv" / "sandbox"
+            (own / "lib").mkdir(parents=True)
+            link = Path(tmp) / "env_link"
+            link.symlink_to(own)
+            other = Path(tmp) / "NextGenSandbox" / "build" / "gcc" / "venv" / "sandbox"
+            environ = {
+                "LD_PRELOAD": f"{own}/lib/libexpat.so.1:{other}/lib/libstdc++.so.6",
+                "LD_LIBRARY_PATH": f"{link}/lib:{other}/lib:/opt/netcdf/lib",
+            }
+            self.assertEqual(
+                sandbox.other_sandbox_libraries(own, environ),
+                [f"LD_PRELOAD: {other}/lib/libstdc++.so.6", f"LD_LIBRARY_PATH: {other}/lib"],
+            )
+            self.assertEqual(sandbox.other_sandbox_libraries(own, {"LD_LIBRARY_PATH": f"{own}/lib"}), [])
+
+    def test_sandbox_stops_before_running_with_another_environment_loaded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            own = Path(tmp) / "build" / "venv" / "sandbox"
+            (own / "lib").mkdir(parents=True)
+            other = "/scratch/other/build/gcc/venv/sandbox/lib"
+            out = io.StringIO()
+            environ = {"SANDBOX_ENV": str(own), "CONDA_PREFIX": str(own), "LD_LIBRARY_PATH": other}
+            with patch.dict(os.environ, environ), redirect_stdout(out), self.assertRaises(SystemExit) as raised:
+                sandbox.check_sandbox_venv(Path(tmp) / "build")
+            self.assertEqual(raised.exception.code, 1)
+            self.assertIn(f"LD_LIBRARY_PATH: {other}", out.getvalue())
+            self.assertIn("source ./sandbox_activate.sh", out.getvalue())

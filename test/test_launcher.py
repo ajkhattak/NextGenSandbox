@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -12,17 +13,15 @@ from unittest.mock import patch
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
 
-from src.python.launcher import cli as launcher
+from sandbox_workflow.launcher import cli as launcher
 
 
 class TestLauncherSelection(unittest.TestCase):
     def test_launcher_import_does_not_load_scientific_libraries(self):
         subprocess.run(
             [sys.executable, "-c",
-             "import sys; from src.python.launcher import cli; "
+             "import sys; from sandbox_workflow.launcher import cli; "
              "assert not {'pandas', 'xarray', 'geopandas'}.intersection(sys.modules)"],
             cwd=REPO_ROOT,
             check=True,
@@ -46,6 +45,108 @@ class TestLauncherSelection(unittest.TestCase):
         config = yaml.safe_load(config_file.read_text())
 
         self.assertNotIn("modules", config["launcher"]["slurm"])
+
+    def test_starter_launcher_config_runs_plain_calibration(self):
+        config_file = REPO_ROOT / "configs" / "launcher" / "launcher_config.yaml"
+        self.assertNotIn("regime_calibration", yaml.safe_load(config_file.read_text())["launcher"])
+
+        context = launcher.load_context(config_file)
+
+        self.assertEqual(
+            {gage: [s.name for s in scenarios] for gage, scenarios in context.calibration_scenarios.items()},
+            {"08070500": [None]},
+        )
+
+    def test_calibration_scenarios_run_once_the_year_table_exists(self):
+        starter = REPO_ROOT / "configs" / "launcher" / "launcher_config.yaml"
+        config = yaml.safe_load(starter.read_text())
+        config["general"]["gages"]["ids"] = ["08070500", "01109403"]
+        config["launcher"]["calibration_scenarios"] = {
+            "period": {
+                "start": "2013-10-01 00:00:00",
+                "end": "2023-09-30 23:00:00",
+                "spinup": "12 months",
+                "year_type": "water_year",
+            },
+            "full_period": True,
+            "source": {
+                "file": "./year_classes.csv",
+                "gage_column": "GID",
+                "year_column": "Water_Year",
+                "label_column": "Regime",
+            },
+            "labels": {
+                "high_runoff": "High_Runoff_Response",
+                "low_runoff": "Low_Runoff_Response",
+            },
+            "min_years": 2,
+            "max_years": 5,
+            "year_selection": "middle",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            config_file = Path(tmp) / "launcher_scenarios.yaml"
+            config_file.write_text(yaml.safe_dump(config, sort_keys=False))
+
+            with self.assertRaises(FileNotFoundError) as missing:
+                launcher.load_context(config_file)
+            self.assertIn("one CSV for all gages", str(missing.exception))
+            self.assertIn("GID, Water_Year, Regime", str(missing.exception))
+
+            (Path(tmp) / "year_classes.csv").write_text(
+                "GID,Water_Year,Regime\n"
+                + "".join(
+                    f"08070500,{year},{'High' if year % 2 else 'Low'}_Runoff_Response\n"
+                    for year in range(2014, 2024)
+                )
+                + "01109403,2015,High_Runoff_Response\n"
+            )
+            context = launcher.load_context(config_file)
+            (Path(tmp) / "inputs").mkdir()
+
+            report = StringIO()
+            with redirect_stdout(report), patch.object(launcher, "validate_launcher_resources"):
+                launcher.print_check_report(context)
+
+        self.assertEqual(
+            [scenario.name for scenario in context.calibration_scenarios["08070500"]],
+            ["full_period", "high_runoff", "low_runoff"],
+        )
+        high = context.calibration_scenarios["08070500"][1]
+        # High runoff years 2015-2023 (odd); five around the middle of them.
+        self.assertEqual(high.selected_years, (2015, 2017, 2019, 2021, 2023))
+        self.assertEqual(
+            [scenario.name for scenario in context.calibration_scenarios["01109403"]],
+            ["full_period"],
+        )
+        self.assertEqual(context.scenario_execution_mode, "priority")
+        self.assertEqual(context.scenario_order, ("full_period", "high_runoff", "low_runoff"))
+        self.assertIn("Skipped calibration scenarios", report.getvalue())
+        self.assertIn(
+            "01109403 | high_runoff | 1 matching water year(s) in the period, fewer than min_years (2)",
+            report.getvalue(),
+        )
+        self.assertIn("01109403 | low_runoff | 0 matching water year(s)", report.getvalue())
+
+        summary = StringIO()
+        with redirect_stdout(summary):
+            launcher.print_skipped_scenarios(context)
+        self.assertIn("2 calibration scenario(s) skipped: 01109403/high_runoff, 01109403/low_runoff", summary.getvalue())
+        self.assertIn("sandbox-launcher check --config", summary.getvalue())
+
+    def test_regime_calibration_block_names_its_replacement(self):
+        starter = REPO_ROOT / "configs" / "launcher" / "launcher_config.yaml"
+        config = yaml.safe_load(starter.read_text())
+        config["launcher"]["regime_calibration"] = {"reference": {}}
+        with tempfile.TemporaryDirectory() as tmp:
+            config_file = Path(tmp) / "launcher.yaml"
+            config_file.write_text(yaml.safe_dump(config, sort_keys=False))
+            with self.assertRaises(ValueError) as raised:
+                launcher.load_context(config_file)
+
+        message = str(raised.exception)
+        self.assertIn("replaced by launcher.calibration_scenarios", message)
+        self.assertIn("reference -> period", message)
+        self.assertIn("full_period: true", message)
 
     @staticmethod
     def _write_launcher_metadata(
@@ -421,7 +522,7 @@ class TestLauncherSelection(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             config_file = root / "launcher_dds.yaml"
-            environment_script = root / "sandbox_profile.sh"
+            environment_script = root / "sandbox_activate.sh"
             environment_script.write_text("#!/usr/bin/env bash\n")
             config_file.write_text(
                 yaml.safe_dump(
@@ -456,7 +557,7 @@ class TestLauncherSelection(unittest.TestCase):
                         },
                         "launcher": {
                             "campaign_name": "launcher_dds",
-                            "environment_script": "sandbox_profile.sh",
+                            "environment_script": "sandbox_activate.sh",
                         },
                     }
                 )
@@ -826,7 +927,7 @@ class TestLauncherSelection(unittest.TestCase):
             self.assertTrue(checkpoint.is_file())
             self.assertFalse(launcher.generated_configs_need_refresh(paths))
 
-    def test_regime_configs_use_scenario_output_and_calibration_window(self):
+    def test_scenario_configs_use_scenario_output_and_calibration_window(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             ctx = SimpleNamespace(
@@ -1088,7 +1189,7 @@ class TestLauncherSelection(unittest.TestCase):
         context = SimpleNamespace(
             campaign_name="launcher_pso",
             launcher_config_file=Path("/project/launcher_pso.yaml"),
-            environment_script=Path("/project/sandbox_profile.sh"),
+            environment_script=Path("/project/sandbox_activate.sh"),
             output_dir=Path("/project/outputs/pso"),
             log_dir=Path("/project/outputs/pso/logs"),
             slurm={},
@@ -1098,7 +1199,7 @@ class TestLauncherSelection(unittest.TestCase):
 
         self.assertIn(
             "--export=ALL,LAUNCHER_CONFIG=/project/launcher_pso.yaml,"
-            "SANDBOX_PROFILE=/project/sandbox_profile.sh",
+            "SANDBOX_PROFILE=/project/sandbox_activate.sh",
             command,
         )
 
@@ -1297,7 +1398,7 @@ class TestLauncherSelection(unittest.TestCase):
 
     def test_local_command_sources_environment_profile(self):
         context = SimpleNamespace(
-            environment_script=Path("/project/sandbox_profile.sh")
+            environment_script=Path("/project/sandbox_activate.sh")
         )
 
         command = launcher.command_with_launcher_environment(
@@ -1311,7 +1412,7 @@ class TestLauncherSelection(unittest.TestCase):
             'source "$1" || exit $?; shift; exec "$@"',
             "sandbox-profile",
         ])
-        self.assertEqual(command[4], "/project/sandbox_profile.sh")
+        self.assertEqual(command[4], "/project/sandbox_activate.sh")
         self.assertEqual(command[5:], [
             "sandbox",
             "--run",
@@ -1321,7 +1422,7 @@ class TestLauncherSelection(unittest.TestCase):
 
     def test_environment_profile_and_slurm_modules_are_mutually_exclusive(self):
         with tempfile.TemporaryDirectory() as tmp:
-            profile = Path(tmp) / "sandbox_profile.sh"
+            profile = Path(tmp) / "sandbox_activate.sh"
             profile.write_text("#!/usr/bin/env bash\n")
             context = SimpleNamespace(
                 environment_script=profile,
@@ -2678,244 +2779,208 @@ class TestLauncherSelection(unittest.TestCase):
             [0, 5, 0, 5, 0, 5],
         )
 
-    def test_regime_scenarios_select_earliest_five_complete_water_years(self):
+    @staticmethod
+    def scenario_block(**changes):
+        block = {
+            "period": {
+                "start": "2013-10-01 00:00:00",
+                "end": "2023-09-30 23:00:00",
+                "spinup": "12 months",
+                "year_type": "water_year",
+            },
+            "full_period": True,
+            "source": {
+                "file": "year_classes.csv",
+                "gage_column": "GID",
+                "year_column": "Water_Year",
+                "label_column": "Regime",
+            },
+            "labels": {
+                "high_runoff": "High_Runoff_Response",
+                "low_runoff": ["Low_Runoff_Response", "Very_Low_Runoff"],
+            },
+            "max_years": 3,
+        }
+        block.update(changes)
+        return block
+
+    @staticmethod
+    def year_table(rows):
+        """GID,Water_Year,Regime rows: {gage: {year: label}}."""
+        return "GID,Water_Year,Regime\n" + "".join(
+            f"{gage},{year},{label}\n"
+            for gage, years in rows.items()
+            for year, label in years.items()
+        )
+
+    def resolve_scenarios(self, block, table, gages=("01109403",)):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            source = root / "08070500_regimes.csv"
-            source.write_text(
-                "Water_Year,Regime\n"
-                "2015,Wet\n"
-                "2016,Wet\n"
-                "2017,Wet\n"
-                "2018,Dry\n"
-                "2019,Wet\n"
-                "2020,Dry\n"
-                "2021,Dry\n"
-                "2022,Dry\n"
-                "2023,Dry\n"
-                "2024,Wet\n"
+            (Path(tmp) / "year_classes.csv").write_text(table)
+            return launcher.resolve_calibration_scenarios(
+                {"calibration_scenarios": block},
+                {"mapping": {gage: ["nom_cfe_s"] for gage in gages}},
+                {},
+                Path(tmp),
             )
-            config = {
-                "reference": {
-                    "start": "2013-10-01 00:00:00",
-                    "end": "2024-09-30 23:00:00",
-                    "spinup": "12 months",
-                    "year_type": "water_year",
-                },
-                "source": {
-                    "file": "<gage_id>_regimes.csv",
-                    "year_column": "Water_Year",
-                    "regime_column": "Regime",
-                },
-                "selection": {
-                    "max_years": 5,
-                    "order": "earliest",
-                    "regimes": {"wet": "Wet", "dry": "Dry"},
-                },
+
+    def test_scenarios_select_years_from_one_table_for_all_gages(self):
+        labels = ["High_Runoff_Response", "Low_Runoff_Response", "Very_Low_Runoff", "Unclassified"]
+        table = self.year_table(
+            {
+                "01109403": {year: labels[year % 4] for year in range(2014, 2024)},
+                "02299950": {year: "High_Runoff_Response" for year in range(2014, 2024)},
             }
+        )
 
-            scenarios = launcher.resolve_regime_scenarios(
-                config,
-                "08070500",
-                root,
-            )
-            by_name = {scenario.name: scenario for scenario in scenarios}
+        by_gage, skipped, names = self.resolve_scenarios(
+            self.scenario_block(), table, gages=("01109403", "02299950")
+        )
 
-            with patch.object(
-                launcher, "_load_regime_years",
-                side_effect=AssertionError("Status must not read regime CSVs"),
-            ):
-                names = launcher.resolve_regime_scenarios(
-                    config, "08070500", root, names_only=True,
-                )
-            self.assertEqual(
-                [scenario.name for scenario in names],
-                [scenario.name for scenario in scenarios],
-            )
+        self.assertEqual(names, ("full_period", "high_runoff", "low_runoff"))
+        # 02299950 has only high-runoff years.
+        self.assertEqual(
+            skipped,
+            (
+                launcher.SkippedScenario(
+                    "02299950",
+                    "low_runoff",
+                    "0 matching water year(s) in the period, fewer than min_years (1)",
+                ),
+            ),
+        )
+        scenarios = {scenario.name: scenario for scenario in by_gage["01109403"]}
+        self.assertEqual(list(scenarios), ["full_period", "high_runoff", "low_runoff"])
+        self.assertEqual(
+            scenarios["full_period"].calibration,
+            {"start": "2013-10-01 00:00:00", "end": "2023-09-30 23:00:00", "spinup": "12 months"},
+        )
+        # 2014 is spinup; high runoff is year % 4 == 0, low is 1 or 2 (two labels)
+        self.assertEqual(scenarios["high_runoff"].selected_years, (2016, 2020))
+        self.assertEqual(scenarios["low_runoff"].selected_years, (2017, 2018, 2021))
+        self.assertEqual(
+            scenarios["low_runoff"].calibration,
+            {
+                "start": "2015-10-01 00:00:00",
+                "end": "2021-09-30 23:00:00",
+                "spinup": "12 months",
+                "evaluation": {"years": [2017, 2018, 2021], "year_type": "water_year"},
+            },
+        )
+        other = {scenario.name: scenario for scenario in by_gage["02299950"]}
+        self.assertEqual(other["high_runoff"].selected_years, (2015, 2016, 2017))
+        self.assertNotIn("low_runoff", other)
 
-            self.assertEqual(set(by_name), {"ref", "wet", "dry"})
-            self.assertNotIn("evaluation", by_name["ref"].calibration)
-            self.assertEqual(
-                by_name["wet"].selected_years,
-                (2015, 2016, 2017, 2019, 2024),
-            )
-            self.assertEqual(
-                by_name["dry"].selected_years,
-                (2018, 2020, 2021, 2022, 2023),
-            )
-            self.assertEqual(
-                by_name["dry"].calibration["start"],
-                "2016-10-01 00:00:00",
-            )
-            self.assertEqual(
-                by_name["dry"].calibration["end"],
-                "2023-09-30 23:00:00",
-            )
+    def test_year_selection_takes_the_first_last_or_middle_matching_years(self):
+        years = [2001, 2004, 2005, 2009, 2012, 2015, 2018]
+        self.assertEqual(launcher.select_years(years, 5, "first"), [2001, 2004, 2005, 2009, 2012])
+        self.assertEqual(launcher.select_years(years, 5, "last"), [2005, 2009, 2012, 2015, 2018])
+        self.assertEqual(launcher.select_years(years, 5, "middle"), [2004, 2005, 2009, 2012, 2015])
+        # One year too many: middle leans earlier.
+        self.assertEqual(launcher.select_years(years[:6], 5, "middle"), years[:5])
+        self.assertEqual(launcher.select_years(years, None, "middle"), years)
+        self.assertEqual(launcher.select_years(years[:2], 5, "last"), years[:2])
 
-    def test_regime_priority_orders_all_reference_runs_first(self):
+    def test_a_gage_skips_scenarios_it_has_too_few_years_for(self):
+        table = self.year_table(
+            {
+                "01109403": {2015: "High_Runoff_Response", 2016: "High_Runoff_Response"},
+                "2299950": {2015: "High_Runoff_Response"},
+            }
+        )
+        by_gage, skipped, _ = self.resolve_scenarios(
+            self.scenario_block(min_years=2, labels={"high_runoff": "High_Runoff_Response"}),
+            table,
+            gages=("01109403", "02299950", "03010655"),
+        )
+
+        self.assertEqual(
+            {gage: [scenario.name for scenario in scenarios] for gage, scenarios in by_gage.items()},
+            {
+                "01109403": ["full_period", "high_runoff"],
+                "02299950": ["full_period"],
+                "03010655": ["full_period"],
+            },
+        )
+        reasons = {item.gage_id: item.reason for item in skipped}
+        self.assertEqual(set(reasons), {"02299950", "03010655"})
+        self.assertIn("keep the leading zeros in GID", reasons["02299950"])
+        self.assertIn("it has 2299950", reasons["02299950"])
+        self.assertEqual(reasons["03010655"], "gage 03010655 is not in year_classes.csv")
+
+        _, skipped, _ = self.resolve_scenarios(
+            self.scenario_block(min_years=3, labels={"high_runoff": "High_Runoff_Response"}),
+            table,
+        )
+        self.assertEqual(
+            skipped[0].reason,
+            "2 matching water year(s) in the period, fewer than min_years (3)",
+        )
+
+    def test_unlisted_labels_are_ignored_but_a_label_no_gage_has_stops(self):
+        table = self.year_table({"01109403": {2015: "Wet", 2016: "Unclassified_Missing_Signature"}})
+        by_gage, _, _ = self.resolve_scenarios(
+            self.scenario_block(labels={"wet": "wet"}, full_period=False), table
+        )
+        self.assertEqual(by_gage["01109403"][0].selected_years, (2015,))
+
+        with self.assertRaisesRegex(
+            ValueError, r"no gage .* has the label\(s\) Dry\. Labels in Regime: Unclassified_Missing_Signature, Wet"
+        ):
+            self.resolve_scenarios(self.scenario_block(labels={"wet": "Wet", "dry": "Dry"}), table)
+
+    def test_scenario_settings_are_checked(self):
+        cases = {
+            "reserved for the whole period": self.scenario_block(labels={"full_period": "Wet"}),
+            "instead of <gage_id>": self.scenario_block(
+                source={**self.scenario_block()["source"], "file": "<gage_id>.csv"}
+            ),
+            "min_years cannot be larger": self.scenario_block(min_years=4),
+            "year_selection must be one of": self.scenario_block(year_selection="earliest"),
+            "needs labels, full_period: true, or both": self.scenario_block(labels={}, full_period=False),
+            "unsupported field": self.scenario_block(exclude_labels=["Wet"]),
+            "full_period must be true or false": self.scenario_block(full_period="yes"),
+            "source.gage_column is required": self.scenario_block(
+                source={"file": "x.csv", "year_column": "Water_Year", "label_column": "Regime"}
+            ),
+            "listed twice": self.scenario_block(labels={"wet": "Wet", "WET": "Wet"}),
+        }
+        for message, block in cases.items():
+            with self.subTest(message=message), self.assertRaisesRegex((ValueError, TypeError), message):
+                launcher.parse_calibration_scenarios(block, Path("/tmp"))
+
+    def test_scenario_execution_defaults_to_the_configured_order(self):
+        settings = {"calibration_scenarios": self.scenario_block()}
+        names = ("full_period", "high_runoff", "low_runoff")
+        self.assertEqual(launcher.resolve_scenario_execution(settings, names), ("priority", names))
+
+        settings["calibration_scenarios"]["execution"] = {"order": ["full_period", "high_runoff"]}
+        with self.assertRaisesRegex(ValueError, "missing: low_runoff"):
+            launcher.resolve_scenario_execution(settings, names)
+        self.assertEqual(launcher.resolve_scenario_execution({}, ("default",)), ("parallel", ("default",)))
+
+    def test_scenario_priority_runs_each_scenario_for_every_gage_in_turn(self):
         gages = ("01109403", "02299950")
         scenarios = tuple(
             launcher.CalibrationScenario(name=name, calibration={})
-            for name in ("ref", "wet", "dry")
+            for name in ("full_period", "high_runoff", "low_runoff")
         )
         context = SimpleNamespace(
             map_cfg={
                 "mapping": {gage_id: ["nom_cfe_s"] for gage_id in gages},
-                "formulations": {
-                    "nom_cfe_s": {"models": "NOM,CFE,T-route"}
-                },
+                "formulations": {"nom_cfe_s": {"models": "NOM,CFE,T-route"}},
                 "groups": {},
             },
             calibration_scenarios={gage_id: scenarios for gage_id in gages},
             scenario_execution_mode="priority",
-            scenario_order=("ref", "wet", "dry"),
+            scenario_order=("full_period", "high_runoff", "low_runoff"),
         )
 
         units = launcher.launcher_run_units(context)
 
         self.assertEqual(
             [unit.scenario.display_name for unit in units],
-            ["ref", "ref", "wet", "wet", "dry", "dry"],
+            ["full_period", "full_period", "high_runoff", "high_runoff", "low_runoff", "low_runoff"],
         )
-
-    def test_regime_execution_order_must_include_every_scenario(self):
-        scenarios = {
-            "01109403": tuple(
-                launcher.CalibrationScenario(name=name, calibration={})
-                for name in ("ref", "wet", "dry")
-            )
-        }
-        config = {
-            "regime_calibration": {
-                "execution": {
-                    "mode": "priority",
-                    "order": ["ref", "wet"],
-                }
-            }
-        }
-
-        with self.assertRaisesRegex(ValueError, "missing: dry"):
-            launcher.resolve_scenario_execution(config, scenarios)
-
-    def test_regime_scenario_uses_fewer_years_when_five_are_unavailable(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "regimes.csv").write_text(
-                "year,regime\n2019,Wet\n2020,Dry\n2021,Wet\n"
-            )
-            config = {
-                "reference": {
-                    "start": "2017-10-01",
-                    "end": "2021-09-30 23:00:00",
-                    "spinup": "12 months",
-                    "year_type": "water_year",
-                },
-                "source": {
-                    "file": "regimes.csv",
-                    "year_column": "year",
-                    "regime_column": "regime",
-                },
-                "selection": {
-                    "max_years": 5,
-                    "regimes": {"wet": "Wet", "dry": "Dry"},
-                },
-            }
-
-            scenarios = launcher.resolve_regime_scenarios(
-                config,
-                "01109403",
-                root,
-            )
-            by_name = {scenario.name: scenario for scenario in scenarios}
-            self.assertEqual(by_name["wet"].selected_years, (2019, 2021))
-            self.assertEqual(by_name["dry"].selected_years, (2020,))
-
-    def test_regime_scenarios_can_exclude_known_unclassified_labels(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "regimes.csv").write_text(
-                "year,regime\n"
-                "2019,Wet\n"
-                "2020,Unclassified_Missing_Signature\n"
-                "2021,Dry\n"
-            )
-            config = {
-                "reference": {
-                    "start": "2017-10-01",
-                    "end": "2021-09-30 23:00:00",
-                    "spinup": "12 months",
-                    "year_type": "water_year",
-                },
-                "source": {
-                    "file": "regimes.csv",
-                    "year_column": "year",
-                    "regime_column": "regime",
-                },
-                "selection": {
-                    "max_years": 5,
-                    "regimes": {"wet": "Wet", "dry": "Dry"},
-                    "exclude_labels": ["Unclassified_Missing_Signature"],
-                },
-            }
-
-            scenarios = launcher.resolve_regime_scenarios(
-                config,
-                "01109403",
-                root,
-            )
-            by_name = {scenario.name: scenario for scenario in scenarios}
-
-            self.assertEqual(by_name["wet"].selected_years, (2019,))
-            self.assertEqual(by_name["dry"].selected_years, (2021,))
-
-    def test_regime_excluded_label_cannot_also_define_a_scenario(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "regimes.csv").write_text(
-                "year,regime\n2019,Wet\n2020,Dry\n2021,Wet\n"
-            )
-            config = {
-                "reference": {
-                    "start": "2017-10-01",
-                    "end": "2021-09-30 23:00:00",
-                    "spinup": "12 months",
-                    "year_type": "water_year",
-                },
-                "source": {
-                    "file": "regimes.csv",
-                    "year_column": "year",
-                    "regime_column": "regime",
-                },
-                "selection": {
-                    "regimes": {"wet": "Wet", "dry": "Dry"},
-                    "exclude_labels": ["Wet"],
-                },
-            }
-
-            with self.assertRaisesRegex(ValueError, "cannot also be assigned"):
-                launcher.resolve_regime_scenarios(
-                    config,
-                    "01109403",
-                    root,
-                )
-
-    def test_regime_config_requires_per_gage_path_for_multiple_gages(self):
-        config = {
-            "reference": {
-                "start": "2013-10-01",
-                "end": "2024-09-30 23:00:00",
-                "spinup": "12 months",
-            },
-            "source": {"file": "regimes.csv"},
-            "selection": {"regimes": {"wet": "Wet", "dry": "Dry"}},
-        }
-        with self.assertRaisesRegex(ValueError, "must contain <gage_id>"):
-            launcher.resolve_regime_scenarios(
-                config,
-                "01109403",
-                Path("/tmp"),
-                require_gage_placeholder=True,
-            )
 
     def test_unconfigured_experiment_has_no_iteration(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2968,6 +3033,200 @@ class TestLauncherSelection(unittest.TestCase):
             self.assertEqual(started.completed_iterations, 0)
             self.assertEqual(started.objective_value, 0.75)
             self.assertEqual(started.checkpoint_file, checkpoint)
+
+    def test_unreadable_best_params_blocks_the_experiment(self):
+        for content, expected in (
+            ("", "is empty"),
+            ("12\n", "has 1 line(s); expected at least 3"),
+            ("iteration\n12\nobjective\n", "does not hold an iteration and an objective value"),
+        ):
+            with self.subTest(content=content), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                metadata_dir = root / "metadata"
+                output_dir = root / "output"
+                self._write_launcher_metadata(metadata_dir, "01109403", output_dir)
+                worker_dir = output_dir / "202607180225_ngen_test_worker"
+                worker_dir.mkdir()
+                (worker_dir / "best_params.txt").write_text(content)
+                (worker_dir / "ngen_cal_nex-1_parameter_df_state.parquet").write_bytes(b"PAR1PAR1")
+
+                progress = launcher.get_experiment_progress(metadata_dir, "01109403", status=True)
+
+                self.assertTrue(progress.configured)
+                self.assertFalse(progress.started)
+                self.assertIn(expected, progress.progress_error)
+                self.assertFalse(launcher.calibration_is_complete(progress, 0))
+                for stages in (("calibration",), ("validation",)):
+                    problem = launcher.experiment_blocking_problem(progress, 40, stages)
+                    self.assertIn("a progress file cannot be read", problem)
+                    self.assertIn(expected, problem)
+                    self.assertIn(f"move {worker_dir} aside", problem)
+
+    def test_unreadable_pso_progress_blocks_the_experiment(self):
+        for content, expected in (
+            ("{not json", "is not valid JSON"),
+            ("[]", "has no valid completed_generations"),
+            ('{"completed_generations": -1}', "has no valid completed_generations"),
+        ):
+            with self.subTest(content=content), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                metadata_dir = root / "metadata"
+                output_dir = root / "output"
+                output_dir.mkdir()
+                sandbox_config = root / "sandbox_config.yaml"
+                sandbox_config.write_text(
+                    yaml.safe_dump({"calibration": {"optimizer": {"algorithm": "pso"}}})
+                )
+                metadata_dir.mkdir()
+                (metadata_dir / "run_01109403.yml").write_text(
+                    yaml.safe_dump({"output_dir": str(output_dir), "sandbox_config": str(sandbox_config)})
+                )
+                global_best = output_dir / "pso_global_best"
+                global_best.mkdir()
+                (global_best / "best_params.txt").write_text("40\n40\n0.25\n")
+                (global_best / "global_parameter_df_state.parquet").write_bytes(b"PAR1PAR1")
+                (output_dir / "pso_progress.json").write_text(content)
+
+                progress = launcher.get_experiment_progress(metadata_dir, "01109403", status=True)
+
+                self.assertTrue(progress.started)
+                self.assertIn(expected, progress.progress_error)
+                # The best iteration alone does not make the run complete.
+                self.assertFalse(launcher.calibration_is_complete(progress, 40))
+                problem = launcher.experiment_blocking_problem(progress, 40, ("calibration",))
+                self.assertIn("a progress file cannot be read", problem)
+                self.assertIn("pso_progress.json", problem)
+
+    @staticmethod
+    def write_checkpoint(path: Path, columns) -> None:
+        import pandas as pd
+
+        frame = pd.DataFrame({"param": ["a", "b"], "model": ["CFE", "CFE"]})
+        for column in columns:
+            frame[str(column)] = [0.1, 0.2]
+        frame.to_parquet(path)
+
+    def dds_worker(self, root: Path, log: str, columns=range(6)) -> tuple[Path, Path]:
+        metadata_dir = root / "metadata"
+        output_dir = root / "output"
+        self._write_launcher_metadata(metadata_dir, "01109403", output_dir)
+        worker_dir = output_dir / "202607180225_ngen_test_worker"
+        worker_dir.mkdir()
+        (worker_dir / "best_params.txt").write_text("")
+        (worker_dir / "objective_log.txt").write_text(log)
+        self.write_checkpoint(worker_dir / "ngen_cal_nex-1_parameter_df_state.parquet", columns)
+        return metadata_dir, worker_dir
+
+    def test_dds_best_params_is_rebuilt_from_the_objective_log(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # Iteration 5's line was cut off while it was written; read as a
+            # number, it would be the lowest score.
+            metadata_dir, worker_dir = self.dds_worker(
+                Path(tmp), "0, 0.9\n1, 0.5\n2, 0.7\n3, 0.5\n4, 0.6\n5, 0."
+            )
+
+            progress = launcher.get_experiment_progress(metadata_dir, "01109403", status=True)
+
+            self.assertFalse(progress.started)
+            self.assertIn("is empty", progress.progress_error)
+            # ngen-cal keeps the latest of equal scores, as here iteration 3.
+            self.assertEqual(progress.repair.content, "4\n3\n0.5\n")
+            problem = launcher.experiment_blocking_problem(progress, 40, ("calibration",))
+            self.assertIn("The launcher rebuilds it from objective_log.txt", problem)
+            self.assertIn("iteration 4, best iteration 3 (score 0.5)", problem)
+
+            backup = launcher.apply_progress_repair(progress.repair)
+
+            self.assertEqual((worker_dir / "best_params.txt").read_text(), "4\n3\n0.5\n")
+            self.assertEqual(backup.read_text(), "")
+            self.assertTrue(backup.name.startswith("best_params.txt.damaged-"))
+            repaired = launcher.get_experiment_progress(metadata_dir, "01109403", status=True)
+            self.assertEqual((repaired.current_iteration, repaired.objective_value), (4, 0.5))
+            self.assertIsNone(repaired.progress_error)
+            self.assertIsNone(
+                launcher.experiment_blocking_problem(repaired, 40, ("calibration",))
+            )
+
+    def test_best_params_follows_the_calibration_target(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            metadata_dir, worker_dir = self.dds_worker(Path(tmp), "0, 0.2\n1, 0.9\n2, 0.4\n")
+            config = worker_dir.parent / "configs" / "calibration" / "ngen-cal_calib_config.yaml"
+            for target, content in (("max", "2\n1\n0.9\n"), (0.45, "2\n2\n0.4\n")):
+                with self.subTest(target=target):
+                    config.write_text(yaml.safe_dump({"model": {"eval_params": {"target": target}}}))
+                    progress = launcher.get_experiment_progress(metadata_dir, "01109403", status=True)
+                    self.assertEqual(progress.repair.content, content)
+
+    def test_best_params_is_not_rebuilt_from_files_that_disagree(self):
+        cases = (
+            (None, range(6), "objective_log.txt is missing"),
+            ("0, 0.9\n1, 0.5\n2, 0.7\n", range(2), "has no column for iteration 2"),
+            ("0, 0.9\nnot a line\n2, 0.7\n", range(6), "line 2 is malformed"),
+            ("0, nan\n", range(6), "has no finite scores"),
+        )
+        for log, columns, reason in cases:
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as tmp:
+                metadata_dir, worker_dir = self.dds_worker(Path(tmp), log or "", columns)
+                if log is None:
+                    (worker_dir / "objective_log.txt").unlink()
+
+                progress = launcher.get_experiment_progress(metadata_dir, "01109403", status=True)
+
+                self.assertIsNone(progress.repair)
+                self.assertIn("cannot be rebuilt automatically", progress.progress_error)
+                self.assertIn(reason, progress.progress_error)
+                problem = launcher.experiment_blocking_problem(progress, 40, ("calibration",))
+                self.assertIn(f"move {worker_dir} aside", problem)
+
+    def test_unreadable_pso_best_params_uses_pso_progress(self):
+        def pso_run(root: Path, columns, progress: dict) -> tuple[Path, Path]:
+            metadata_dir = root / "metadata"
+            output_dir = root / "output"
+            output_dir.mkdir()
+            sandbox_config = root / "sandbox_config.yaml"
+            sandbox_config.write_text(
+                yaml.safe_dump({"calibration": {"optimizer": {"algorithm": "pso"}}})
+            )
+            metadata_dir.mkdir()
+            (metadata_dir / "run_01109403.yml").write_text(
+                yaml.safe_dump({"output_dir": str(output_dir), "sandbox_config": str(sandbox_config)})
+            )
+            global_best = output_dir / "pso_global_best"
+            global_best.mkdir()
+            (global_best / "best_params.txt").write_text("")
+            self.write_checkpoint(global_best / "global_parameter_df_state.parquet", columns)
+            (output_dir / "pso_progress.json").write_text(json.dumps(progress))
+            return metadata_dir, global_best
+
+        saved_swarm = {
+            "completed_generations": 12,
+            "global_best": {"score": 0.25},
+            "optimizer_state": {"iterations": 40},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            # During the run: the restart resumes from the saved swarm.
+            metadata_dir, _ = pso_run(Path(tmp), range(13), saved_swarm)
+            progress = launcher.get_experiment_progress(metadata_dir, "01109403", status=True)
+            self.assertEqual((progress.current_iteration, progress.objective_value), (12, 0.25))
+            self.assertIsNone(progress.progress_error)
+            self.assertIn("resumes from the saved swarm", progress.progress_note)
+            self.assertIsNone(launcher.experiment_blocking_problem(progress, 40, ("calibration",)))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # A finished run: rewritten as ngen-cal writes it at the end.
+            metadata_dir, _ = pso_run(
+                Path(tmp), [*range(41), "global_best"], {**saved_swarm, "completed_generations": 40}
+            )
+            progress = launcher.get_experiment_progress(metadata_dir, "01109403", status=True)
+            self.assertEqual(progress.repair.content, "40\nglobal_best\n0.25\n")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # No saved swarm: the restart would need best_params.txt.
+            metadata_dir, _ = pso_run(
+                Path(tmp), range(13), {"completed_generations": 12, "global_best": {"score": 0.25}}
+            )
+            progress = launcher.get_experiment_progress(metadata_dir, "01109403", status=True)
+            self.assertIn("has no saved swarm", progress.progress_error)
 
     def test_metadata_without_calibration_manifest_is_not_configured(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -3047,7 +3306,10 @@ class TestLauncherSelection(unittest.TestCase):
             checkpoint_file=Path("/tmp/state.parquet"),
         )
 
-        with self.assertRaisesRegex(RuntimeError, "calibration is incomplete"):
+        with self.assertRaisesRegex(
+            launcher.ExperimentBlocked,
+            "calibration is incomplete",
+        ):
             launcher.select_experiment_config(
                 paths,
                 progress,
@@ -3067,13 +3329,345 @@ class TestLauncherSelection(unittest.TestCase):
             objective_value=0.75,
         )
 
-        with self.assertRaisesRegex(RuntimeError, "has no.*checkpoint"):
+        with self.assertRaisesRegex(
+            launcher.ExperimentBlocked,
+            "there is no .*checkpoint",
+        ):
             launcher.select_experiment_config(
                 paths,
                 progress,
                 max_iter=100,
                 stages=("calibration",),
             )
+
+    def test_unusable_checkpoint_blocks_experiment_without_restart(self):
+        paths = {
+            "sandbox_main": Path("/tmp/main.yaml"),
+            "sandbox_restart": Path("/tmp/restart.yaml"),
+            "sandbox_validation": Path("/tmp/validation.yaml"),
+        }
+        progress = launcher.ExperimentProgress(
+            configured=True,
+            current_iteration=12,
+            objective_value=0.75,
+            checkpoint_error="the Parquet footer is missing",
+            worker_dir=Path("/tmp/outputs/run_worker"),
+        )
+
+        with self.assertRaises(launcher.ExperimentBlocked) as caught:
+            launcher.select_experiment_config(
+                paths,
+                progress,
+                max_iter=100,
+                stages=("calibration",),
+            )
+
+        message = str(caught.exception)
+        self.assertIn("the Parquet footer is missing", message)
+        self.assertIn("/tmp/outputs/run_worker", message)
+        self.assertIn("restart this experiment from iteration 0", message)
+
+    def blocked_campaign_context(self, gages, **overrides):
+        values = dict(
+            campaign_name="regime",
+            output_dir=Path("/tmp/outputs"),
+            log_dir=Path("/tmp/outputs/logs"),
+            launcher_config_file=Path("/tmp/launcher.yaml"),
+            sandbox_cfg={"simulation": {}},
+            metadata_index_dir_name="metadata",
+            stages=("calibration",),
+            local={"max_workers": 2, "startup_delay_seconds": 0},
+            slurm={
+                "max_active_jobs": 4,
+                "max_total_mpi_tasks": 16,
+                "max_total_allocated_cpus": 32,
+                "max_failed_attempts": 2,
+                "startup_delay_seconds": 0,
+            },
+            map_cfg={
+                "mapping": {gage_id: ["pet_cfe"] for gage_id in gages},
+                "formulations": {"pet_cfe": {"models": "PET,CFE"}},
+                "groups": {},
+            },
+            calibration_scenarios={
+                gage_id: (
+                    launcher.CalibrationScenario(name=None, calibration={}),
+                )
+                for gage_id in gages
+            },
+        )
+        values.update(overrides)
+        return SimpleNamespace(**values)
+
+    def test_unusable_checkpoint_does_not_stop_other_experiments(self):
+        gages = ("01109403", "08070500")
+        context = self.blocked_campaign_context(gages)
+        unusable = launcher.ExperimentProgress(
+            configured=True,
+            current_iteration=12,
+            objective_value=0.5,
+            checkpoint_error="the Parquet footer is missing",
+            worker_dir=Path("/tmp/outputs/run_worker"),
+        )
+
+        def progress(metadata_dir, gage_id, **kwargs):
+            if gage_id == gages[0]:
+                return unusable
+            return launcher.ExperimentProgress(configured=True)
+
+        with (
+            patch.object(launcher, "write_slurm_worker_script"),
+            patch.object(launcher, "get_active_slurm_jobs", return_value=[]),
+            patch.object(launcher, "submitted_worker_jobs", return_value={}),
+            patch.object(launcher, "get_slurm_failure_counts", return_value={}),
+            patch.object(launcher, "is_experiment_complete", return_value=False),
+            patch.object(
+                launcher, "get_experiment_progress", side_effect=progress
+            ),
+            patch.object(
+                launcher, "generated_configs_need_refresh", return_value=False
+            ),
+            patch.object(launcher, "get_max_iter", return_value=40),
+            patch.object(launcher, "get_num_cpus", return_value=4),
+            patch.object(
+                launcher,
+                "run_experiment",
+                return_value=launcher.ExperimentRun(
+                    Path("/tmp/main.yaml"),
+                    "200",
+                ),
+            ) as run,
+            patch("builtins.print") as output,
+        ):
+            result = launcher.runner(
+                context,
+                use_slurm=True,
+                schedule_followup=False,
+                quiet=True,
+            )
+
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(run.call_args.args[3], "pet_cfe_08070500")
+        self.assertTrue(result.incomplete)
+        self.assertEqual(result.blocked_jobs, ("pet_cfe_01109403",))
+        messages = "\n".join(
+            " ".join(str(value) for value in call.args)
+            for call in output.call_args_list
+        )
+        self.assertIn("BLOCKED 'pet_cfe_01109403'", messages)
+        self.assertIn("the Parquet footer is missing", messages)
+        self.assertIn(
+            "sandbox-launcher status --blocked --config /tmp/launcher.yaml",
+            messages,
+        )
+
+    def test_empty_best_params_does_not_stop_other_experiments(self):
+        gages = ("01109403", "08070500")
+        context = self.blocked_campaign_context(gages)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            metadata_dir = root / "metadata"
+            output_dir = root / "output"
+            self._write_launcher_metadata(metadata_dir, gages[0], output_dir)
+            worker_dir = output_dir / "202607180225_ngen_test_worker"
+            worker_dir.mkdir()
+            (worker_dir / "best_params.txt").write_text("")
+            real_progress = launcher.get_experiment_progress
+
+            def progress(metadata_index_dir, gage_id, **kwargs):
+                if gage_id == gages[0]:
+                    return real_progress(metadata_dir, gage_id, **kwargs)
+                return launcher.ExperimentProgress(configured=True)
+
+            with (
+                patch.object(launcher, "write_slurm_worker_script"),
+                patch.object(launcher, "get_active_slurm_jobs", return_value=[]),
+                patch.object(launcher, "submitted_worker_jobs", return_value={}),
+                patch.object(launcher, "get_slurm_failure_counts", return_value={}),
+                patch.object(launcher, "is_experiment_complete", return_value=False),
+                patch.object(launcher, "get_experiment_progress", side_effect=progress),
+                patch.object(launcher, "generated_configs_need_refresh", return_value=False),
+                patch.object(launcher, "get_max_iter", return_value=40),
+                patch.object(launcher, "get_num_cpus", return_value=4),
+                patch.object(
+                    launcher,
+                    "run_experiment",
+                    return_value=launcher.ExperimentRun(Path("/tmp/main.yaml"), "200"),
+                ) as run,
+                patch("builtins.print") as output,
+            ):
+                result = launcher.runner(
+                    context, use_slurm=True, schedule_followup=False, quiet=True
+                )
+
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(run.call_args.args[3], "pet_cfe_08070500")
+        self.assertEqual(result.blocked_jobs, ("pet_cfe_01109403",))
+        messages = "\n".join(
+            " ".join(str(value) for value in call.args) for call in output.call_args_list
+        )
+        self.assertIn("best_params.txt is empty", messages)
+
+    def test_runner_rebuilds_best_params_and_runs_the_experiment(self):
+        gages = ("01109403", "08070500")
+        context = self.blocked_campaign_context(gages)
+        with tempfile.TemporaryDirectory() as tmp:
+            metadata_dir, worker_dir = self.dds_worker(Path(tmp), "0, 0.9\n1, 0.5\n")
+            real_progress = launcher.get_experiment_progress
+
+            def progress(metadata_index_dir, gage_id, **kwargs):
+                if gage_id == gages[0]:
+                    return real_progress(metadata_dir, gage_id, **kwargs)
+                return launcher.ExperimentProgress(configured=True)
+
+            with (
+                patch.object(launcher, "write_slurm_worker_script"),
+                patch.object(launcher, "get_active_slurm_jobs", return_value=[]),
+                patch.object(launcher, "submitted_worker_jobs", return_value={}),
+                patch.object(launcher, "get_slurm_failure_counts", return_value={}),
+                patch.object(launcher, "is_experiment_complete", return_value=False),
+                patch.object(launcher, "get_experiment_progress", side_effect=progress),
+                patch.object(launcher, "generated_configs_need_refresh", return_value=False),
+                patch.object(launcher, "get_max_iter", return_value=40),
+                patch.object(launcher, "get_num_cpus", return_value=4),
+                patch.object(
+                    launcher,
+                    "run_experiment",
+                    return_value=launcher.ExperimentRun(Path("/tmp/main.yaml"), "200"),
+                ) as run,
+                patch("builtins.print") as output,
+            ):
+                result = launcher.runner(
+                    context, use_slurm=True, schedule_followup=False, quiet=True
+                )
+            rebuilt = (worker_dir / "best_params.txt").read_text()
+
+        self.assertEqual(rebuilt, "1\n1\n0.5\n")
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_args_list[0].args[3], "pet_cfe_01109403")
+        self.assertEqual(run.call_args_list[0].args[6].current_iteration, 1)
+        self.assertEqual(result.blocked_jobs, ())
+        messages = "\n".join(
+            " ".join(str(value) for value in call.args) for call in output.call_args_list
+        )
+        self.assertIn("Rebuilt", messages)
+        self.assertIn("iteration 1, best iteration 1 (score 0.5)", messages)
+        self.assertIn("The damaged file is kept as best_params.txt.damaged-", messages)
+
+    def test_local_runner_continues_when_a_run_leaves_an_unusable_checkpoint(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        gages = ("01109403", "08070500")
+        context = self.blocked_campaign_context(gages)
+        finished = []
+
+        def worker(job):
+            if job[2] == gages[0]:
+                raise launcher.ExperimentBlocked("checkpoint is unusable")
+            finished.append(job[3])
+
+        with (
+            patch.object(launcher, "is_experiment_complete", return_value=False),
+            patch.object(
+                launcher,
+                "get_experiment_progress",
+                return_value=launcher.ExperimentProgress(configured=True),
+            ),
+            patch.object(
+                launcher, "generated_configs_need_refresh", return_value=False
+            ),
+            patch.object(launcher, "ProcessPoolExecutor", ThreadPoolExecutor),
+            patch.object(launcher, "local_worker", side_effect=worker),
+            patch("builtins.print"),
+        ):
+            result = launcher.runner(context, use_slurm=False)
+
+        self.assertEqual(finished, ["pet_cfe_08070500"])
+        self.assertEqual(result.blocked_jobs, ("pet_cfe_01109403",))
+
+    def test_persistent_coordinator_keeps_running_past_blocked_experiment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            context = SimpleNamespace(
+                campaign_name="launcher_dds",
+                output_dir=Path(tmp),
+                launcher_config_file=Path("/tmp/launcher.yaml"),
+                slurm={"coordinator": {"poll_interval_seconds": 60}},
+            )
+            blocked = ("pet_cfe_01109403",)
+            with (
+                patch.dict(os.environ, {"SLURM_JOB_ID": "123"}, clear=True),
+                patch.object(
+                    launcher,
+                    "runner",
+                    side_effect=(
+                        launcher.LauncherCycleResult(
+                            True, blocked_jobs=blocked
+                        ),
+                        launcher.LauncherCycleResult(
+                            False, blocked_jobs=blocked
+                        ),
+                    ),
+                ) as runner,
+                patch.object(launcher.time, "sleep") as sleep,
+                redirect_stdout(StringIO()),
+            ):
+                launcher.run_persistent_coordinator(context)
+
+            self.assertEqual(runner.call_count, 2)
+            sleep.assert_called_once_with(60)
+            state = yaml.safe_load(
+                launcher.coordinator_state_path(context).read_text()
+            )
+            self.assertEqual(state["state"], "BLOCKED")
+            self.assertIn("pet_cfe_01109403", state["message"])
+            self.assertIn("status --blocked", state["message"])
+
+    def test_campaign_status_reports_blocked_experiment_and_recovery(self):
+        gage_id = "01109403"
+        context = self.blocked_campaign_context((gage_id,), slurm={})
+        unusable = launcher.ExperimentProgress(
+            configured=True,
+            current_iteration=12,
+            objective_value=0.5,
+            checkpoint_error="the Parquet footer is missing",
+            worker_dir=Path("/tmp/outputs/run_worker"),
+        )
+
+        with (
+            patch.object(
+                launcher, "get_experiment_progress", return_value=unusable
+            ),
+            patch.object(launcher, "get_max_iter", return_value=40),
+            patch.object(
+                launcher, "read_metadata_index_file", return_value=None
+            ),
+        ):
+            statuses, _ = launcher.collect_campaign_status(context)
+
+        self.assertEqual(statuses[0].state, "BLOCKED")
+        self.assertIn("iteration 0", statuses[0].note)
+
+        for state_filter, expected in (
+            ("BLOCKED", "the Parquet footer is missing"),
+            (None, "sandbox-launcher status --blocked --config"),
+        ):
+            output = StringIO()
+            with (
+                self.subTest(state_filter=state_filter),
+                patch.object(
+                    launcher,
+                    "collect_campaign_status",
+                    return_value=(statuses, None),
+                ),
+                redirect_stdout(output),
+            ):
+                launcher.check_status(
+                    SimpleNamespace(
+                        launcher_config_file=Path("/tmp/launcher.yaml")
+                    ),
+                    state_filter=state_filter,
+                )
+                self.assertIn(expected, output.getvalue())
 
     def test_pso_progress_uses_global_best_checkpoint(self):
         with tempfile.TemporaryDirectory() as tmp:

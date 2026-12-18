@@ -10,7 +10,7 @@ class TestSubsetFailureIsolation(unittest.TestCase):
     def setUpClass(cls):
         cls.rscript = shutil.which("Rscript")
         cls.failures_r = (
-            Path(__file__).resolve().parents[1] / "src" / "R" / "failures.R"
+            Path(__file__).resolve().parents[1] / "src" / "sandbox_subset" / "failures.R"
         )
 
     def run_r(self, expression: str, *args: Path) -> subprocess.CompletedProcess:

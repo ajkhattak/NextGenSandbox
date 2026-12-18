@@ -85,17 +85,30 @@ basin_workflow/ngen_cal_plugins/build
 .Rhistory
 .Rproj
 
+# pixi: per-checkout config and default environment location
+.pixi/
+
 # Sandbox runtime subdirs
 build/
+# Other top-level build folders, such as build_old/ or build_intel/
+/build*/
 data/
 *.sif
+/sandbox_settings*.sh
+# Profile copies made from configs/sandbox_profile.sh by earlier versions
 /sandbox_profile.sh
 
 #unit test
 # Ignore everything in test/
 test/*
 
-# Except .py, .yaml, .gpkg files
+# Except .py, .yaml, .gpkg files, and shell scripts directly in test/
 !test/**/*.py
 !test/**/*.yaml
 !test/**/*.gpkg
+!test/*.sh
+# The ngen-cal plugin tests
+!test/plugins/
+
+# Written by sandbox when it runs a Sandbox Launcher configuration
+.*.sandbox.yaml

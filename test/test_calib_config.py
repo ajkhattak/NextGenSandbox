@@ -1,3 +1,5 @@
+import contextlib
+import io
 from pathlib import Path
 from types import SimpleNamespace
 import tempfile
@@ -6,10 +8,10 @@ import unittest
 import pandas as pd
 import yaml
 
-from src.python.calibration_config import load_calibration_settings
-from src.python.configuration import ConfigurationCalib
-from src.python.context import SandboxContext
-from src.python.model_instances import build_model_instances
+from sandbox_workflow.calibration_config import load_calibration_settings
+from sandbox_workflow.configuration import ConfigurationCalib
+from sandbox_workflow.context import SandboxContext
+from sandbox_workflow.model_instances import build_model_instances
 
 
 def make_parameter_context(sandbox_dir, instances_by_model):
@@ -367,7 +369,7 @@ class TestCalibrationConfig(unittest.TestCase):
 
     def test_composite_objective_configuration_plugin_is_loaded(self):
         self.assertIn(
-            "ngen_cal_plugins.objective_plugin.ConfigureObjective",
+            "sandbox_plugins.objective_plugin.ConfigureObjective",
             ConfigurationCalib.DEFAULT_PLUGINS,
         )
 
@@ -477,7 +479,7 @@ class TestCalibrationConfig(unittest.TestCase):
         self.assertEqual(settings.iterations, 500)
         self.assertEqual(
             settings.objective,
-            "ngen_cal_plugins.objectives.kge_multi_variable",
+            "sandbox_plugins.objectives.kge_multi_variable",
         )
         self.assertEqual(settings.optimizer_settings, {})
 
@@ -501,7 +503,7 @@ class TestCalibrationConfig(unittest.TestCase):
 
         self.assertEqual(
             settings.objective,
-            "ngen_cal_plugins.objectives.composite_objective",
+            "sandbox_plugins.objectives.composite_objective",
         )
         self.assertEqual(
             settings.objective_metrics,
@@ -583,6 +585,22 @@ class TestCalibrationConfig(unittest.TestCase):
                 settings.optimizer_settings_file,
                 settings_file.resolve(),
             )
+
+    def test_old_plugin_package_name_is_translated_with_a_note(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            settings = load_calibration_settings(
+                {
+                    "calibration": {
+                        "optimizer": {"algorithm": "dds"},
+                        "objective": {"function": "ngen_cal_plugins.objectives.nse_multi_variable"},
+                    }
+                },
+                "/tmp/sandbox_config.yaml",
+                "/tmp/sandbox",
+            )
+        self.assertEqual(settings.objective, "sandbox_plugins.objectives.nse_multi_variable")
+        self.assertIn("is now 'sandbox_plugins.objectives.nse_multi_variable'", output.getvalue())
 
     def test_rejects_unknown_objective_alias(self):
         with self.assertRaisesRegex(ValueError, "custom objective import path"):

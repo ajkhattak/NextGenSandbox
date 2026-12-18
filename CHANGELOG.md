@@ -2,20 +2,314 @@ All notable changes to this project will be documented in this file.
 We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 
-## x.y.z - YYYY-MM-DD
+## Unreleased
+
+### Upgrade notes
+
+- **`launcher.regime_calibration` is replaced by
+  `launcher.calibration_scenarios`.** The new block calibrates each gage on
+  selected years for any labels, not only wet and dry, from one CSV for all
+  gages (`source.gage_column`) instead of one CSV per gage. Scenarios are
+  listed under `labels` (scenario name: label, or a list of labels); labels
+  that are not listed are ignored, so `exclude_labels` is gone. The `ref`
+  scenario is now optional, as `full_period: true`, and writes to
+  `<formulation>/full_period/` instead of `<formulation>/ref/`. New:
+  `min_years`, below which a gage skips a scenario and `sandbox-launcher check`
+  says why, and `year_selection: first | last | middle`. `execution` is
+  optional. A launcher file with `regime_calibration` stops with the renames;
+  see "Calibration Scenarios" in `docs/launcher.md`.
+- **`./bootstrap.sh` skips components that are already up to date.** ngen,
+  each model, t-route, and conda environments are rebuilt only when what they
+  are built from changed (a pinned commit, the compilers, the Sandbox Python
+  environment for ngen and t-route, local t-route edits, environment files).
+  Add `--rebuild` to build them anyway. Existing model builds are kept when
+  they match their pinned commit and the current compilers; ngen and t-route
+  are rebuilt once. `./bootstrap.sh --check` has a new **Build Status**
+  section. See "Rebuilding" in `docs/install.md`.
+- **`sandbox --subset` downloads the hydrofabric when `gpkg_path` is not
+  set.** `subsetting.hydrofabric.gpkg_path` is now optional. Without it,
+  `--subset` uses the NextGenSandbox CONUS hydrofabric
+  (https://zenodo.org/records/25265509), downloading it once (2.4 GB) into
+  `$SANDBOX_DATA_DIR/hydrofabric` before any parallel runs start.
+  `sandbox download hydrofabric` downloads it ahead of time. A configured
+  `gpkg_path` is used as before, and a missing one now stops `--subset` at
+  once. The smoke test no longer needs `--gpkg`. On HPC systems, set
+  `SANDBOX_DATA_DIR` to project or scratch storage in `sandbox_settings.sh`.
+  Each downloaded dataset keeps an empty hidden `.<name>.lock` file next to
+  it, so jobs and users that share the folder download it only once.
+- **`subsetting.hydrofabric.compute_divide_attributes` now defaults to
+  `false`.** The documented hydrofabric is now the NextGenSandbox CONUS
+  hydrofabric on Zenodo (https://zenodo.org/records/25265509), which already
+  contains the model attributes. If you subset from Lynker Spatial's original
+  geopackage, set `compute_divide_attributes: true` in your configuration;
+  otherwise `sandbox --conf` stops and names the missing attributes.
+- **Configuration files are now checked before every `sandbox` command.**
+  Unknown or misspelled keys, wrong types, values outside the allowed set, and
+  unreplaced `<...>` placeholders in `general` now stop the command with a list
+  of every problem and its line number; earlier versions ignored unknown keys.
+  After pulling, run `sandbox validate -i <your config>` on each project
+  configuration and fix what it reports. To keep an unused block, comment it
+  out or start its name with `_` (for example `_calibration_wet`). Sandbox
+  Launcher runs the same check before it submits jobs. Older flat time keys
+  (`calibration_time` and similar) still work, with a warning.
+  `general.input_dir` and `general.output_dir` must be full paths: a relative
+  path, `~`, or `$HOME` there is now an error, because the workflow uses them
+  as written and changes folders while it runs. Sandbox Launcher
+  configurations may still use paths relative to their own folder.
+
+- **New activation script: `source ./sandbox_activate.sh`.** It replaces the
+  `sandbox_profile.sh` copy that earlier versions asked you to make from
+  `configs/sandbox_profile.sh`. Your old copy keeps working after `git pull`,
+  but it no longer receives updates, and `./bootstrap.sh --check` warns about
+  it, listing the lines you added or changed in it. To switch, run
+  `source ./sandbox_activate.sh` (it creates `sandbox_settings.sh`), paste only
+  those listed lines into `sandbox_settings.sh`, and delete the old copy. See
+  "Switching From An Old sandbox_profile.sh" in `docs/diagnostics.md`.
+- **Python package renamed: `src.python` is now `sandbox_workflow`.** The
+  Python code moved from `src/python/` to `src/sandbox_workflow/`, and the R
+  subsetting scripts from `src/R/` to `src/sandbox_subset/`. After pulling, run
+  `./bootstrap.sh --sandbox` once so the environment installs the renamed
+  package (shown as `ngen-sandbox` by `pip list` and `pixi list`). The
+  `sandbox` and `sandbox-launcher` commands, configuration files, and outputs
+  are unchanged. Until you rebuild, both commands keep working and print a
+  reminder. In your own scripts, replace `src.python` with `sandbox_workflow`
+  in imports, for example `from sandbox_workflow.runner import Runner`; old
+  imports keep working for this release with a warning when the repository
+  folder is on the import path. R paths such as
+  `src/R/install_load_libs.R` become `src/sandbox_subset/install_load_libs.R`.
+- **Environments are built with pixi; conda is the alternative, and the
+  Python `venv` build was removed.** `./bootstrap.sh --sandbox` (and, on
+  Linux, `--subset`) installs the locked environments from `pixi.lock`. When
+  it finds no pixi, it downloads pixi 0.87.0 into `$SANDBOX_BUILD_DIR/pixi`,
+  checks its published checksum, and uses it; an existing pixi is used first.
+  After pulling, run `./bootstrap.sh --sandbox`, on Linux
+  `./bootstrap.sh --subset`, and then `./bootstrap.sh --ngen --models --troute`:
+  ngen and t-route are rebuilt because they depend on the Python environment,
+  and model builds that are still up to date are skipped. `SANDBOX_ENV_TOOL`
+  takes `auto` (the default: pixi, or conda on computers that `pixi.lock` does
+  not cover), `pixi`, or `conda`; a missing pixi no longer makes the build fall
+  back to conda. `SANDBOX_ENV_TOOL=legacy` stops with a message, so replace it
+  with `SANDBOX_ENV_TOOL=conda`. The conda build no longer needs a system
+  Python 3.11, and it replaces a link left by a pixi build instead of
+  installing into the pixi environment. An environment built earlier with
+  Python `venv` keeps working until you rebuild it with
+  `./bootstrap.sh --sandbox`, which moves it aside; `./bootstrap.sh --check`
+  reports it. The conda environment files moved from
+  `scripts/bootstrap/venv/` to `scripts/bootstrap/conda/`.
+- **Parallel subsetting and forcing moved into the `sandbox` command.**
+  `tools/batch/run_sandbox_resources_parallel.sh` was removed; add `--jobs`
+  to the step instead. For example,
+  `tools/batch/run_sandbox_resources_parallel.sh --step forc --config configs/my_project.yaml --jobs 4`
+  becomes `sandbox --forc -i configs/my_project.yaml --jobs 4`. `--resume`,
+  `--log-dir`, and `--allow-oversubscribe` work as before. The Slurm job
+  header is gone: both steps need internet access, which HPC compute nodes
+  usually lack, so run them on an interactive or login node.
+- **ngen-cal plugins moved: `ngen_cal_plugins` is now `sandbox_plugins`.** The
+  plugins moved from `plugins/ngen_cal_plugins/` to `src/sandbox_plugins/` and
+  are now part of the `ngen-sandbox` package; their tests moved to
+  `test/plugins/`. After pulling, run `./bootstrap.sh --sandbox` once so the
+  environment drops the separate `ngen-cal-plugins` package. Calibration,
+  restart, and validation write a fresh ngen-cal configuration that names
+  `sandbox_plugins`, so earlier output folders keep working. If you run
+  ngen-cal by hand on a configuration written by an earlier version, replace
+  `ngen_cal_plugins` with `sandbox_plugins` in it. An objective named by import
+  path in your calibration settings (`ngen_cal_plugins.objectives.<name>`) is
+  translated, with a note, for this release; replace it with
+  `sandbox_plugins.objectives.<name>`.
+- **USGS data now come from the USGS Water Data API.** USGS decommissions the
+  legacy NWIS WaterServices on February 22, 2027, with outages on January 27
+  and February 15-17. The new API limits requests per hour, so each user needs
+  their own free key: register at https://api.waterdata.usgs.gov/signup/ and add
+  `export API_USGS_PAT="your-key"` to `sandbox_settings.sh`. Without a key, only
+  a few requests per hour are allowed; the tools explain what to do when USGS
+  refuses a request. Calibration runs without local streamflow
+  observations now download them through the new API as well. For many gages,
+  download observations once with `utils/python/download_usgs_streamflow.py`
+  and configure them in the `observations` block. See "USGS Water Data API" in
+  `docs/observations.md`.
+- `./bootstrap.sh --subset` is no longer supported on macOS. Install the
+  subsetting R packages into your own R installation instead (see Step 4 in
+  `docs/install.md`).
 
 ### Added
 
-- Lorem ipsum dolor sit amet
+- `sandbox --conf` downloads dHBV's trained model (MHPI's dHBV 2.1 MTS,
+  `dhbv_2.1_mts.zip`) and divide attributes (`dhbv_attrs.parquet`, 164 MB) into
+  `$SANDBOX_DATA_DIR/dhbv2` the first time a dHBV formulation needs them, and
+  the LSTM divide attributes (`conus_div_attributes_hfv2.2_for_lstm.parquet`,
+  37 MB, from Zenodo) into `$SANDBOX_DATA_DIR/lstm`. `sandbox download dhbv`
+  and `sandbox download lstm` download them ahead of time, for example on a
+  login node. Before it generates any file, `--conf` also checks the LSTM and
+  dHBV files and stops with a message that names a missing file, where it
+  looked, and how to get it, instead of a traceback. See "Running LSTM" and
+  "Running dHBV" in `docs/model_configuration.md`.
+- `sandbox validate`, which checks a configuration file and lists every
+  problem with its line number.
+- `--jobs N` for `sandbox --subset` and `sandbox --forc`, which runs N gages at
+  a time, with `--resume` to skip gages that already succeeded.
+- A check before `sandbox --subset` and `sandbox --forc` that the data sources
+  they download from can be reached. Without internet access, for example on
+  an HPC compute node, the step now stops at once with one message naming each
+  unreachable source, instead of failing for every gage.
+  `SANDBOX_SKIP_NETWORK_CHECK=1` skips it.
+- `test/test_formulation_configs.py`, which runs `sandbox --conf` and
+  `sandbox --run --dryrun` for every supported formulation on the test basin
+  and checks the files they write, without an ngen build. GitHub Actions runs
+  it on every pull request, with model parameter tables downloaded by
+  `test/fetch_model_tables.sh` at the pinned model commits.
+- `configs/sandbox_config.schema.json`, generated from
+  `src/sandbox_workflow/config_schema.py`, for key completion and checking in
+  editors such as VS Code with the YAML extension.
 
-### Deprecated
+- `sandbox_plugins.usgs_observations_plugin.UsgsWaterDataObservations`, which
+  supplies USGS streamflow from the Water Data API when no local observations
+  are configured, in place of ngen-cal's built-in WaterServices provider. It
+  returns the same series as that provider.
+- `--skip-existing` for `download_usgs_streamflow.py`, to resume after the
+  hourly request limit without downloading finished gages again.
 
-- Nothing.
+- `sandbox_activate.sh`, a tracked activation script that is updated with the
+  repository, and the site settings file `sandbox_settings.sh` it creates on
+  first use from `configs/sandbox_settings.example.sh`. Select another settings
+  file with `SANDBOX_SETTINGS`, for example for a separate Intel build.
+- Locked Python and R environments (`pixi.toml`, `pixi.lock`) for the Sandbox,
+  forcing, and subset environments. The system no longer needs Python or conda.
+- Runtime-error lint check (`ruff.toml`) and ngen-cal plugin tests in CI.
+- `dataretrieval` and `s3fs` in the Sandbox environment, for
+  `utils/python/download_nwm_streamflow.py`.
+- pixi troubleshooting sections in `docs/diagnostics.md`.
+
+### Changed
+
+- Downloads say when they can take a while: a download of 10 MB or more, such
+  as the hydrofabric, asks for patience, its progress lines show the time
+  taken so far, and unpacking shows the size. `sandbox --forc` prints a line
+  as it starts downloading AORC forcing for each gage.
+- `configs/basefiles/config_aorc.yaml` and
+  `configs/basefiles/config_sacsma.namelist.input` use placeholders instead of
+  paths from one computer. Sandbox fills these paths in for each gage, so runs
+  are not affected.
+- Documentation: `docs/prerequisites.md` lists the compilers and libraries
+  ngen and the models are built with (MPI, CMake, NetCDF, Boost, UDUNITS2,
+  SQLite3) and their minimum versions; `docs/install.md` refers to it before
+  the ngen build. The basin drainage-area check moved from `docs/workflow.md`
+  to its own page, `docs/basin_area_check.md`. `docs/testing.md` no longer
+  claims that the smoke test runs every model; it runs PET, CFE, and t-route,
+  and the page explains how to check another formulation. `docs/launcher.md` has a
+  recovery table ("When Work Stops") for timeouts, node failures, out of
+  memory, blocked checkpoints, the retry limit, and a missing coordinator, and
+  says what `--reset` does and does not reset.
+- `download_usgs_streamflow.py` no longer averages discharge from different
+  USGS time series of one gage into the hourly values. When a gage reports
+  several series, the utility, like the calibration plugin, uses the series
+  USGS marks as primary (reviewed and approved) and joins series that follow
+  one another. If series overlap otherwise, the gage fails with a list of its
+  series, and the new `--time-series-id` option chooses one. See "Gages With
+  Several Discharge Series" in `docs/observations.md`.
+- dHBV (`extern/dhbv2`) moves from 0.5.3 to 0.6.3 and runs MHPI's dHBV 2.1 MTS
+  trained model, which replaces 2.0, so dHBV results change. dHBV 0.5.3 could
+  not load its model with the current dmg and hydrodl2 packages (`'Hbv_2_mts'
+  object has no attribute 'low_freq_model'`). 0.6.3 also fixes how the BMI
+  loads the model and the latitude units of the Hargreaves PET, and adds
+  warm-start and serialization for ngen. After updating, run
+  `git submodule update --init extern/dhbv2`.
+- `utils/python/download_usgs_streamflow.py`,
+  `utils/python/check_hydrofabric_basin_area.py`, and
+  `src/sandbox_subset/qaqc_model_attributes.R` read from the USGS Water Data API
+  instead of NWIS WaterServices. Command-line options and output files are
+  unchanged. `install_load_libs.R` updates `dataRetrieval` when the installed
+  version lacks the Water Data API functions.
+
+- ngen models (Noah-OWP-Modular, CFE, PET, SoilFreezeThaw,
+  SoilMoistureProfiles, CASAM/LGAR-C, Snow17, SAC-SMA), the hfsubsetR and zonal
+  R packages, and the NetCDF releases in `utils/setup_ec2.sh` are pinned to
+  fixed versions instead of following moving branches.
+- `bootstrap.sh --check` reports pixi, the activation script and settings file,
+  and profile copies made from the old template, listing the lines the user
+  added or changed by comparing the copy with the template in Git history.
+- The Python package is installed as `sandbox_workflow` (distribution
+  `ngen-sandbox`) from `src/sandbox_workflow/`; the R subsetting scripts live
+  in `src/sandbox_subset/`. Code no longer adds the repository folder to
+  `sys.path`. `bootstrap.sh --check` verifies that `sandbox_workflow` imports.
+- macOS setup recommends CRAN's R (`brew install --cask r-app`) or RStudio for
+  subsetting.
+- `configs/sandbox_config.yaml` runs 10 DDS iterations instead of 400, so a
+  first run finishes quickly. Raise `calibration.optimizer.iterations` for a
+  real calibration.
 
 ### Removed
 
-- Nothing.
+- `extern/ngen_cal_conf/` and `src/sandbox_subset/hf_basin_dem_twi.R`: unused
+  scripts with paths from one computer.
+- `utils/python/download_dhbv_attributes.py`: use `sandbox download dhbv`. It
+  saved the files in a folder `sandbox --conf` did not search.
+- `configs/sandbox_profile.sh`. Use `sandbox_activate.sh` with site settings in
+  `sandbox_settings.sh`.
 
 ### Fixed
 
-- Nothing.
+- The starter launcher configuration, `configs/launcher/launcher_config.yaml`,
+  stopped at once with `Regime source file not found`: it switched on regime
+  calibration, which needs per-gage year/regime CSVs that are not shipped. It
+  now runs ordinary calibration and validation, under the campaign name
+  `launcher_dds`. To calibrate on selected years, add a
+  `calibration_scenarios` block (see the upgrade note above).
+- One experiment with an unusable calibration checkpoint, or an unreadable
+  `best_params.txt` or `pso_progress.json`, no longer stops a launcher
+  campaign. The coordinator used to stop with state `FAILED` and
+  schedule nothing else. The launcher now marks that experiment `BLOCKED`,
+  prints how to recover it, and runs the rest of the campaign; it never
+  restarts it from iteration 0 on its own. An unreadable `best_params.txt` is
+  rebuilt automatically when it can be: for DDS from `objective_log.txt` and
+  the checkpoint, keeping the damaged file; a PSO run resumes from its saved
+  swarm in `pso_progress.json`. `sandbox-launcher status --blocked`
+  lists blocked experiments with the fix for each. Validation requested before
+  calibration finished is reported the same way. See "Blocked Experiments" in
+  `docs/launcher.md`.
+- `sandbox` runs a Sandbox Launcher configuration with one formulation, as the
+  documentation describes, so the campaign file can prepare resources or debug
+  one basin. It rejected the `launcher` block and each formulation's
+  `selection`; it now ignores them and takes relative paths from the file's
+  folder, as the launcher does, writing the resulting settings to
+  `.<name>.sandbox.yaml` next to the file for the workflow steps. Also,
+  `subsetting.hydrofabric` may be left out: it defaults to the NextGenSandbox
+  hydrofabric 2.2.
+- dHBV runs stopped when ngen started Python, with `undefined symbol:
+  XML_SetAllocTrackerActivationThreshold`: ngen's UDUNITS library from the HPC
+  modules had already loaded an older expat than the Sandbox Python needs.
+  `sandbox --run` and `sandbox_activate.sh` now preload the Sandbox
+  environment's `libexpat.so.1`, as they do its `libstdc++.so.6`.
+- `sandbox_activate.sh` removes other Sandbox environments from `PATH`,
+  `LD_LIBRARY_PATH`, `LIBRARY_PATH`, and `LD_PRELOAD`, and puts its own first.
+  After two checkouts were sourced in one shell, ngen could load Python from
+  one environment and libraries from the other, and stop with an
+  `undefined symbol` error when it started LSTM or dHBV. `sandbox` now stops
+  with an explanation when the library paths still name another environment.
+- `sandbox --conf` finds the trained LSTM that comes in the `extern/lstm`
+  submodule, which the default `configs/basefiles/config_lstm.yaml` names; it
+  looked only in `$SANDBOX_DATA_DIR/lstm` and the repository folder.
+- dHBV formulations now run as control runs, like LSTM: ML models are never
+  calibrated. Earlier versions sent a dHBV formulation with
+  `simulation.tasks: [calibration, validation]` to ngen-cal with no parameters
+  to adjust. Set `simulation.time.control` for these formulations.
+- `sandbox --conf` crashed for the `NOM, CFE, SMP, SFT` and
+  `NOM, CASAM, SMP, SFT` formulations. SMP again uses the conceptual soil
+  storage model with CFE and the layered one with CASAM, and SFT takes its ice
+  fraction scheme from the coupled CFE (Schaake without CFE).
+- The optional CFE spatial parameters (a `spatial:` section such as
+  `[refkdt]`, commented out in the shipped CFE basefiles) now stop
+  `sandbox --conf` with a message that the feature is not ready yet; they need
+  more work and testing. Earlier versions crashed with
+  `'SandboxContext' object has no attribute 'gdf'`. CFE configuration
+  generation without them is not affected.
+- Crashes from missing imports in the non-hourly observations plugin, the
+  landcover tiling ensemble path, and `download_nwm_streamflow.py`.
+- `ngen_cal_finish` hooks missing `self` in two plugins; the simulated and
+  observed CSV is still written after every run.
+- `download_nwm_streamflow.py` no longer imports `dataretrieval.nwis`, which
+  `dataretrieval` 1.5 removed.
+- Python could crash with `Segmentation fault` (exit code 139) when it exited
+  after reading or writing parquet files, for example at the end of an
+  ngen-cal run, even though the work had finished. pyarrow 11, pinned in the
+  Sandbox environment, never shut down its S3 client; the Sandbox packages now
+  shut it down before Python exits.

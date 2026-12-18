@@ -6,13 +6,13 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from src.python.configuration import ConfigurationCalib
-from src.python.observations import ObservationLoader
+from sandbox_workflow.configuration import ConfigurationCalib
+from sandbox_workflow.observations import ObservationLoader
 
 
 class TestObservationLoader(unittest.TestCase):
     def test_rejects_misplaced_per_formulation_nexus_output_setting(self):
-        from src.python.context import SandboxContext
+        from sandbox_workflow.context import SandboxContext
 
         context = SandboxContext.__new__(SandboxContext)
         context.sandbox_config = {
@@ -28,7 +28,7 @@ class TestObservationLoader(unittest.TestCase):
             context.load_simulation_config()
 
     def test_rejects_unknown_output_retention(self):
-        from src.python.context import SandboxContext
+        from sandbox_workflow.context import SandboxContext
 
         context = SandboxContext.__new__(SandboxContext)
         context.formulation = ""
@@ -49,7 +49,7 @@ class TestObservationLoader(unittest.TestCase):
             context.load_simulation_config()
 
     def test_divide_output_variables_require_units(self):
-        from src.python.context import SandboxContext
+        from sandbox_workflow.context import SandboxContext
 
         context = SandboxContext.__new__(SandboxContext)
         context.formulation = ""
@@ -73,7 +73,7 @@ class TestObservationLoader(unittest.TestCase):
             context.load_simulation_config()
 
     def test_metric_output_settings_must_be_a_mapping(self):
-        from src.python.context import SandboxContext
+        from sandbox_workflow.context import SandboxContext
 
         context = SandboxContext.__new__(SandboxContext)
         context.formulation = ""
@@ -93,7 +93,7 @@ class TestObservationLoader(unittest.TestCase):
             context.load_simulation_config()
 
     def test_loads_metric_output_settings(self):
-        from src.python.context import SandboxContext
+        from sandbox_workflow.context import SandboxContext
 
         context = SandboxContext.__new__(SandboxContext)
         context.formulation = ""
@@ -123,7 +123,7 @@ class TestObservationLoader(unittest.TestCase):
         )
 
     def test_loads_output_variable_units(self):
-        from src.python.context import SandboxContext
+        from sandbox_workflow.context import SandboxContext
 
         context = SandboxContext.__new__(SandboxContext)
         context.formulation = ""
@@ -154,7 +154,7 @@ class TestObservationLoader(unittest.TestCase):
         )
 
     def test_simulated_observation_requires_requested_output_variable(self):
-        from src.python.context import SandboxContext
+        from sandbox_workflow.context import SandboxContext
 
         context = SandboxContext.__new__(SandboxContext)
         context.observations = {
@@ -452,7 +452,7 @@ class TestObservationLoader(unittest.TestCase):
         )
         model_config = {
             "eval_params": {
-                "objective": "ngen_cal_plugins.objectives.multi_variable"
+                "objective": "sandbox_plugins.objectives.multi_variable"
             },
             "plugins": ["existing.Plugin"],
         }
@@ -535,7 +535,7 @@ class TestObservationLoader(unittest.TestCase):
 
         self.assertIn(generator.OBSERVATION_PLUGIN, model_config["plugins"])
 
-    def test_uses_ngen_cal_streamflow_when_local_observations_are_absent(self):
+    def test_downloads_usgs_streamflow_when_local_observations_are_absent(self):
         generator = ConfigurationCalib.__new__(ConfigurationCalib)
         generator.ctx = SimpleNamespace(observation_files={})
         model_config = {
@@ -551,10 +551,47 @@ class TestObservationLoader(unittest.TestCase):
 
         generator.configure_observations(model_config, "12345678")
 
-        self.assertEqual(model_config["plugins"], ["existing.Plugin"])
+        # The Water Data API plugin replaces ngen-cal's built-in provider,
+        # which used the decommissioned NWIS WaterServices.
+        self.assertEqual(
+            model_config["plugins"],
+            ["existing.Plugin", generator.USGS_OBSERVATION_PLUGIN],
+        )
         self.assertEqual(
             model_config["plugin_settings"],
             {"existing": {"enabled": True}},
+        )
+
+        generator.configure_observations(model_config, "12345678")
+        self.assertEqual(
+            model_config["plugins"].count(generator.USGS_OBSERVATION_PLUGIN), 1
+        )
+
+    def test_local_observations_replace_the_usgs_download_plugin(self):
+        generator = ConfigurationCalib.__new__(ConfigurationCalib)
+        generator.ctx = SimpleNamespace(
+            observation_files={
+                "streamflow": {
+                    "12345678": {
+                        "path": Path("/absolute/streamflow.csv"),
+                        "layout": "point",
+                        "time_column": "value_time",
+                        "value_column": "value",
+                        "id_column": None,
+                        "units": "m3/sec",
+                    }
+                },
+            }
+        )
+        model_config = {
+            "plugins": ["existing.Plugin", generator.USGS_OBSERVATION_PLUGIN],
+        }
+
+        generator.configure_observations(model_config, "12345678")
+
+        self.assertEqual(
+            model_config["plugins"],
+            ["existing.Plugin", generator.OBSERVATION_PLUGIN],
         )
 
 

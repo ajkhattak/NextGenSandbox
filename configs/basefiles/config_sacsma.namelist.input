@@ -6,7 +6,7 @@ main_id               = "HHWM8"     ! basin label or gage id
 n_hrus                = 1           ! number of sub-areas in model
 forcing_root          = "./data/bmi/forcing/cat-27.csv"
 output_root           = ""
-sac_param_file        = "/Users/ahmadjankhattak/Code/ngen/ngen/extern/sac-sma/sac-sma/test_cases/ex1/input/params/sac_params.HHWM8.txt"
+sac_param_file        = "<path_to_sac_params.txt>"
 output_hrus           = 0           ! output HRU results? (1=yes; 0=no)
 
 ! -- run period information

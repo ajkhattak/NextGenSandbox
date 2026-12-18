@@ -3,7 +3,7 @@ requires = ["setuptools>=64.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "sandbox"
+name = "ngen-sandbox"
 version = "0.9.0"
 description = "Workflow for setting up, running, calibrating, and evaluating NextGen models."
 readme = "README.md"
@@ -28,7 +28,13 @@ dependencies = [
     "requests",
     "aiohttp<3.14",
     "Cython>3,!=3.0.4",
-    "pycares==4.11.0"
+    "pycares==4.11.0",
+    "pydantic>=1.10,<3",
+    "dataretrieval>=1.5",
+    # Imported by the ngen-cal plugins in src/sandbox_plugins. Their other
+    # dependencies, ngen.cal and hypy, come from the ngen-cal submodule.
+    "hydrotools.metrics",
+    "scipy"
 ]
 
 [project.optional-dependencies]
@@ -45,18 +51,19 @@ Issues = "https://github.com/ajkhattak/NextGenSandbox/issues"
 
 
 [project.scripts]
-sandbox = "sandbox:main"
-sandbox-launcher = "src.python.launcher.cli:main"
+sandbox = "sandbox_workflow.cli:main"
+sandbox-launcher = "sandbox_workflow.launcher.cli:main"
 
 
-[tool.setuptools]
-py-modules = ["sandbox"]
-
+# The Python packages live in src/sandbox_workflow (the workflow) and
+# src/sandbox_plugins (the ngen-cal plugins); the R subsetting scripts in
+# src/sandbox_subset are not installed as Python code.
 [tool.setuptools.packages.find]
-include = ["src", "src.python", "src.python.*"]
+where = ["src"]
+include = ["sandbox_workflow", "sandbox_workflow.*", "sandbox_plugins"]
 
 [tool.setuptools.package-data]
-"src.python.launcher" = ["*.sh"]
+"sandbox_workflow.launcher" = ["*.sh"]
 
 [tool.pytest.ini_options]
 testpaths = ["test"]

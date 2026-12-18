@@ -6,9 +6,9 @@ from unittest.mock import patch
 
 import yaml
 
-from src.python.driver import Driver
-from src.python.helper import prepare_basin_partitioning
-from src.python.launcher.cli import get_num_cpus
+from sandbox_workflow.driver import Driver
+from sandbox_workflow.helper import prepare_basin_partitioning
+from sandbox_workflow.launcher.cli import get_num_cpus
 
 
 class TestDriverMetadata(unittest.TestCase):

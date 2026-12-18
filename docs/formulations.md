@@ -4,6 +4,9 @@ Formulations may omit `T-ROUTE` because the workflow appends it automatically.
 All other model components must match a registered formulation.
 Formulations marked *not yet tested* are registered and accepted by the
 workflow but have not completed the project's full formulation test sequence.
+Configuration generation for every registered formulation is checked
+automatically on each pull request; that check does not run the models (see
+[testing.md](./testing.md)).
 
 ## CFE
 

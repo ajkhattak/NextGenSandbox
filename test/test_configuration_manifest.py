@@ -3,8 +3,8 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from src.python import helper
-from src.python.driver import Driver
+from sandbox_workflow import helper
+from sandbox_workflow.driver import Driver
 
 
 class TestConfigurationManifest(unittest.TestCase):

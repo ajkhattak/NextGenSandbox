@@ -11,6 +11,7 @@ BUILD_NGEN=OFF
 BUILD_MODELS=OFF
 BUILD_TROUTE=OFF
 BUILD_CLEAN=false
+BUILD_REBUILD=false
 
 COLOR_RESET=""
 COLOR_GREEN=""
@@ -27,17 +28,20 @@ fi
 
 RECOMMENDED_NEXT_STEPS=()
 
+# Shared pixi discovery (find_pixi) used by --check and the build scripts.
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/scripts/bootstrap/pixi_envs.sh"
+
 usage() {
     cat <<'EOF'
 Usage:
   ./bootstrap.sh [OPTIONS]
 
-Common first-time sequence:
-  cp configs/sandbox_profile.sh sandbox_profile.sh
-  source ./sandbox_profile.sh
+Common first-time sequence (site settings, such as HPC modules, go in
+sandbox_settings.sh, which sandbox_activate.sh creates on first use):
+  source ./sandbox_activate.sh
   ./bootstrap.sh --check
   ./bootstrap.sh --sandbox
-  source ./sandbox_profile.sh
+  source ./sandbox_activate.sh
   ./bootstrap.sh --subset
   ./bootstrap.sh --ngen --models --troute
   ./bootstrap.sh --check
@@ -49,8 +53,14 @@ Options:
   --ngen      Build ngen
   --models    Build model libraries
   --troute    Build/install t-route
-  --clean     Clean build artifacts where supported
+  --rebuild   Build the requested components even when they are up to date
+  --clean     Delete build folders where supported, then rebuild
   -h, --help  Show this help message
+
+Components that are already up to date are skipped: ngen, each model, and
+t-route are rebuilt only when their pinned commit, the compilers, or (for
+t-route) local source edits changed; pixi environments are checked against
+pixi.lock; conda environments against their environment files.
 EOF
 }
 
@@ -65,6 +75,7 @@ for arg in "$@"; do
       --models)  BUILD_MODELS=ON ;;
       --troute)  BUILD_TROUTE=ON ;;
       --clean)   BUILD_CLEAN=true ;;
+      --rebuild) BUILD_REBUILD=true ;;
       *) echo "Unknown option: $arg"; exit 1 ;;
   esac
 done
@@ -78,6 +89,19 @@ echo "  NGEN     : $BUILD_NGEN"
 echo "  MODELS   : $BUILD_MODELS"
 echo "  TROUTE   : $BUILD_TROUTE"
 echo "========================================="
+
+# --subset is Linux-only (macOS uses the system R). Stop before any step runs,
+# so a combined request does not fail partway through a long build.
+if [ "$BUILD_SUBSET" = "ON" ] && [ "$(uname -s)" = "Darwin" ]; then
+    echo ""
+    "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/scripts/bootstrap/build_venv_subset.sh" || true
+    if [ "$RUN_CHECK" = "ON" ] || [ "$BUILD_SANDBOX" = "ON" ] || [ "$BUILD_NGEN" = "ON" ] \
+        || [ "$BUILD_MODELS" = "ON" ] || [ "$BUILD_TROUTE" = "ON" ]; then
+        echo "" >&2
+        echo "No steps were run. Rerun the other options without --subset." >&2
+    fi
+    exit 1
+fi
 
 status_ok() {
     printf "  %b%-9s%b %s\n" "$COLOR_GREEN" "[OK]" "$COLOR_RESET" "$1"
@@ -109,11 +133,12 @@ add_recommendation() {
 
 recommendation_priority() {
     case "$1" in
-        *"Install Python >= 3.11"*) echo 5 ;;
-        *"sandbox_profile.sh"*) echo 10 ;;
+        *"SANDBOX_ENV_TOOL"*) echo 5 ;;
+        *"sandbox_activate.sh"*|*"sandbox_settings.sh"*) echo 10 ;;
+        *"Install pixi"*) echo 15 ;;
         *"--sandbox"*) echo 20 ;;
         *"conda activate"*|*"bin/activate"*) echo 25 ;;
-        *"--subset"*|*"Install R packages"*) echo 30 ;;
+        *"--subset"*|*"Install R packages"*|*"Install R and"*) echo 30 ;;
         *"Set MPI compiler wrappers"*) echo 35 ;;
         *"--ngen"*) echo 40 ;;
         *"--models"*) echo 50 ;;
@@ -136,7 +161,7 @@ print_recommended_next_steps() {
         return
     fi
 
-    for priority in 5 10 20 25 30 35 40 50 60 70 80; do
+    for priority in 5 10 15 20 25 30 35 40 50 60 70 80; do
         for recommendation in "${RECOMMENDED_NEXT_STEPS[@]}"; do
             recommendation_order="$(recommendation_priority "$recommendation")"
             if [ "$recommendation_order" -eq "$priority" ]; then
@@ -214,26 +239,6 @@ check_expected_dir() {
             echo "           Run: $setup_hint"
             add_recommendation "Run: $setup_hint"
         fi
-    fi
-}
-
-check_python_version() {
-    local py_cmd=""
-
-    for cmd in python3 python; do
-        if command -v "$cmd" >/dev/null 2>&1; then
-            if "$cmd" -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)" >/dev/null 2>&1; then
-                py_cmd="$cmd"
-                break
-            fi
-        fi
-    done
-
-    if [ -n "$py_cmd" ]; then
-        status_ok "Python >= 3.11: $($py_cmd -c 'import sys; print(sys.executable, sys.version.split()[0])')"
-    else
-        status_fail "Python >= 3.11 not found in PATH"
-        add_recommendation "Install Python >= 3.11, then rerun: ./bootstrap.sh --check"
     fi
 }
 
@@ -399,6 +404,62 @@ check_r_package() {
     fi
 }
 
+show_old_profile_changes() {
+    # List the lines a user added or changed in a copy of the old
+    # configs/sandbox_profile.sh template, by comparing the copy with the
+    # template version in Git history that it differs from least.
+    local copy="$1" repo="$2" commit best_commit="" best_count="" count template best lines
+    OLD_PROFILE_UNCHANGED=0
+    if ! command -v git >/dev/null 2>&1 || ! git -C "$repo" rev-parse --git-dir >/dev/null 2>&1; then
+        echo "           This folder is not a Git clone (or Git is not installed), so your"
+        echo "           changes cannot be listed."
+        echo "           Move the lines you added or changed yourself: module loads and any"
+        echo "           SANDBOX_BUILD_DIR, CC, CXX, FC, NETCDF_ROOT, BOOST_ROOT or PIXI_HOME"
+        echo "           settings."
+        return 0
+    fi
+    template="$(mktemp)" || return 0
+    best="$(mktemp)" || { rm -f "$template"; return 0; }
+    for commit in $(git -C "$repo" log --format=%h -- configs/sandbox_profile.sh 2>/dev/null); do
+        git -C "$repo" show "$commit:configs/sandbox_profile.sh" >"$template" 2>/dev/null || continue
+        count="$(diff -b "$template" "$copy" | grep -c '^[<>]' || true)"
+        if [ -z "$best_count" ] || [ "$count" -lt "$best_count" ]; then
+            best_count="$count"
+            best_commit="$commit"
+            cp "$template" "$best"
+        fi
+        if [ "$count" -eq 0 ]; then
+            break
+        fi
+    done
+    if [ -z "$best_commit" ]; then
+        echo "           The old template is not in this clone's Git history (for example, a"
+        echo "           shallow clone), so your changes cannot be listed. Move the lines you"
+        echo "           added or changed yourself: module loads and any SANDBOX_BUILD_DIR, CC,"
+        echo "           CXX, FC, NETCDF_ROOT, BOOST_ROOT or PIXI_HOME settings."
+    elif [ "$best_count" -eq 0 ]; then
+        OLD_PROFILE_UNCHANGED=1
+        echo "           This copy is the unchanged template from commit $best_commit, so there is"
+        echo "           nothing to move. Delete it."
+    else
+        lines="$(diff -b "$best" "$copy" | sed -n 's/^> //p' | grep -v -e '^[[:space:]]*$' -e '^[[:space:]]*#' || true)"
+        if [ -n "$lines" ]; then
+            echo "           Lines you added or changed (compared with the template from commit"
+            echo "           $best_commit). Move these into sandbox_settings.sh:"
+            printf '%s\n' "$lines" | head -n 40 | sed 's/^/             /'
+            if [ "$(printf '%s\n' "$lines" | wc -l)" -gt 40 ]; then
+                echo "             ... (more lines; see the full comparison below)"
+            fi
+        else
+            echo "           You only changed comments or removed lines from the template (commit"
+            echo "           $best_commit); there are no settings to move."
+        fi
+        echo "           Full comparison:"
+        echo "             git show $best_commit:configs/sandbox_profile.sh | diff - $copy"
+    fi
+    rm -f "$template" "$best"
+}
+
 run_check() {
     local script_dir
     local sandbox_dir
@@ -436,7 +497,7 @@ run_check() {
     if [ "$sandbox_dir" != "$script_dir" ]; then
         status_warn "SANDBOX_DIR points to a different repository: $sandbox_dir"
         echo "           Current repository: $script_dir"
-        add_recommendation "Load the profile for this repository: source ./sandbox_profile.sh"
+        add_recommendation "Load the environment for this repository: source ./sandbox_activate.sh"
     fi
     show_path_value "SANDBOX_DIR" "$sandbox_dir"
     show_path_value "SANDBOX_BUILD_DIR" "$sandbox_build_dir"
@@ -459,14 +520,36 @@ run_check() {
     check_expected_dir "$ngen_dir" "NGEN_DIR build root" "./bootstrap.sh --ngen"
     echo ""
 
-    echo "Environment Profile"
+    echo "Environment Setup"
+    local repo_profile="$script_dir/sandbox_activate.sh"
     if [ -n "${SANDBOX_PROFILE:-}" ] && [ -r "$SANDBOX_PROFILE" ]; then
-        status_ok "Loaded profile: $SANDBOX_PROFILE"
+        if [ "$(cd "$(dirname "$SANDBOX_PROFILE")" && pwd -P)/$(basename "$SANDBOX_PROFILE")" = "$repo_profile" ]; then
+            status_ok "Activation script: $SANDBOX_PROFILE"
+        else
+            status_warn "Loaded an old profile copy: $SANDBOX_PROFILE"
+            echo "           Copies made from the old configs/sandbox_profile.sh template no longer"
+            echo "           receive updates. To switch, run: source ./sandbox_activate.sh (it"
+            echo "           creates sandbox_settings.sh), move only the lines you added or changed"
+            echo "           into sandbox_settings.sh, then delete the old copy. See \"Switching"
+            echo "           From An Old sandbox_profile.sh\" in docs/diagnostics.md."
+            show_old_profile_changes "$SANDBOX_PROFILE" "$script_dir"
+            if [ "$OLD_PROFILE_UNCHANGED" -eq 1 ]; then
+                add_recommendation "Delete your unchanged old profile copy ($SANDBOX_PROFILE) and use: source ./sandbox_activate.sh"
+            else
+                add_recommendation "Switch from your old profile copy: source ./sandbox_activate.sh, move the lines listed under Environment Setup into sandbox_settings.sh, then delete the copy (docs/diagnostics.md)"
+            fi
+        fi
+        if [ -n "${SANDBOX_SETTINGS:-}" ] && [ -r "$SANDBOX_SETTINGS" ]; then
+            status_ok "Settings file: $SANDBOX_SETTINGS"
+        else
+            status_warn "No settings file is loaded; defaults are used"
+            echo "           Site settings such as HPC modules go in sandbox_settings.sh."
+        fi
     else
-        status_warn "No Sandbox environment profile is loaded"
-        echo "           First copy the template: cp configs/sandbox_profile.sh sandbox_profile.sh"
-        echo "           Then load it: source ./sandbox_profile.sh"
-        add_recommendation "Load the Sandbox environment profile: source ./sandbox_profile.sh"
+        status_warn "The Sandbox environment is not loaded"
+        echo "           Load it: source ./sandbox_activate.sh"
+        echo "           Site settings such as HPC modules go in sandbox_settings.sh."
+        add_recommendation "Load the Sandbox environment: source ./sandbox_activate.sh"
     fi
 
     for var in SANDBOX_DIR SANDBOX_BUILD_DIR SANDBOX_DATA_DIR SANDBOX_ENV FORCING_ENV NGEN_DIR; do
@@ -474,53 +557,90 @@ run_check() {
             status_ok "$var is set: ${!var}"
         else
             status_warn "$var is not set in the current shell"
-            add_recommendation "Load the Sandbox environment profile: source ./sandbox_profile.sh"
+            add_recommendation "Load the Sandbox environment: source ./sandbox_activate.sh"
         fi
     done
     echo ""
 
     echo "System Tools"
     check_command git "git"
-    check_python_version
-    if command -v conda >/dev/null 2>&1; then
-        status_ok "conda: $(command -v conda)"
-    elif [ -n "${CONDA_EXE:-}" ] && [ -x "$CONDA_EXE" ]; then
-        status_ok "conda: $CONDA_EXE (from CONDA_EXE)"
+    local pixi_bin=""
+    local env_tool=""
+    if env_tool="$(sandbox_env_tool 2>/dev/null)"; then
+        status_ok "Environment build tool: $env_tool (SANDBOX_ENV_TOOL=${SANDBOX_ENV_TOOL:-auto})"
     else
-        status_warn "conda not found; Python venv fallback can build the sandbox env, but --subset requires conda"
+        status_fail "SANDBOX_ENV_TOOL=${SANDBOX_ENV_TOOL:-} is not supported; use auto, pixi, or conda"
+        add_recommendation "Set SANDBOX_ENV_TOOL to auto, pixi, or conda in sandbox_settings.sh, or remove it"
     fi
-    if command -v mamba >/dev/null 2>&1; then
-        status_ok "mamba: $(command -v mamba)"
-    else
-        status_warn "mamba not found; conda will be used where possible"
+    if pixi_bin="$(find_pixi)"; then
+        status_ok "pixi: $pixi_bin ($("$pixi_bin" --version 2>/dev/null || echo "version unknown"))"
+    elif [ "$env_tool" = "pixi" ]; then
+        if pixi_lock_covers_this_computer; then
+            status_ok "pixi: not installed yet; ./bootstrap.sh --sandbox installs pixi $SANDBOX_PIXI_VERSION into $(sandbox_pixi_dir)"
+        else
+            status_fail "pixi not found, and Sandbox cannot install it on $(uname -s) $(uname -m)"
+            add_recommendation "Build with conda instead: set SANDBOX_ENV_TOOL=conda in sandbox_settings.sh"
+        fi
+    fi
+    if ! pixi_lock_covers_this_computer; then
+        if [ "$env_tool" = "conda" ] && [ "${SANDBOX_ENV_TOOL:-auto}" != "conda" ]; then
+            status_warn "pixi.lock has no environments for this computer; environments will be built with conda"
+        elif [ "$env_tool" = "pixi" ] && [ -n "$pixi_bin" ]; then
+            status_warn "pixi.lock has no environments for this computer; the locked pixi install may fail (SANDBOX_ENV_TOOL=pixi)"
+            add_recommendation "Unless you added this computer to pixi.lock, build with conda: remove SANDBOX_ENV_TOOL=pixi or set it to conda"
+        fi
+    fi
+    if [ "$env_tool" = "conda" ]; then
+        if command -v conda >/dev/null 2>&1; then
+            status_ok "conda: $(command -v conda)"
+        elif [ -n "${CONDA_EXE:-}" ] && [ -x "$CONDA_EXE" ]; then
+            status_ok "conda: $CONDA_EXE (from CONDA_EXE)"
+        else
+            status_fail "conda not found; building without pixi requires conda"
+            add_recommendation "Load or install conda (for example Miniforge), or unset SANDBOX_ENV_TOOL to use pixi"
+        fi
+        if command -v mamba >/dev/null 2>&1; then
+            status_ok "mamba: $(command -v mamba)"
+        else
+            status_warn "mamba not found; conda solves the environments, which is slower"
+        fi
+    fi
+    if [ -f "${SANDBOX_ENV:-}/pyvenv.cfg" ] && [ ! -d "${SANDBOX_ENV:-}/conda-meta" ]; then
+        status_warn "The Sandbox environment was built with Python venv, which is no longer supported"
+        echo "           Rebuild it with pixi or conda: ./bootstrap.sh --sandbox"
+        add_recommendation "Rebuild the Sandbox environment with pixi or conda: ./bootstrap.sh --sandbox"
     fi
     if command -v Rscript >/dev/null 2>&1; then
         status_ok "Rscript: $(command -v Rscript)"
     else
-        status_warn "Rscript not found in PATH; this is OK if using the subset conda env"
+        if [ "$(uname -s)" = "Darwin" ]; then
+            status_warn "Rscript not found in PATH; subsetting on macOS needs the system R"
+        else
+            status_warn "Rscript not found in PATH; this is OK on Linux, where --subset builds its own R environment"
+        fi
     fi
     echo ""
 
     echo "Build Toolchain"
     if ! check_command cmake "cmake"; then
-        add_recommendation "Install or load CMake in sandbox_profile.sh"
+        add_recommendation "Install or load CMake in sandbox_settings.sh"
     fi
     if command -v nf-config >/dev/null 2>&1; then
         status_ok "NetCDF Fortran config: $(command -v nf-config)"
     else
         status_fail "NetCDF Fortran config 'nf-config' not found"
-        add_recommendation "Load NetCDF Fortran in sandbox_profile.sh"
+        add_recommendation "Load NetCDF Fortran in sandbox_settings.sh"
     fi
     if [ -n "${NETCDF_ROOT:-}" ]; then
         if [ -d "$NETCDF_ROOT" ]; then
             status_ok "NETCDF_ROOT: $NETCDF_ROOT"
         else
             status_fail "NETCDF_ROOT does not exist: $NETCDF_ROOT"
-            add_recommendation "Set a valid NETCDF_ROOT in sandbox_profile.sh"
+            add_recommendation "Set a valid NETCDF_ROOT in sandbox_settings.sh"
         fi
     else
         status_fail "NETCDF_ROOT is not set"
-        add_recommendation "Set NETCDF_ROOT in sandbox_profile.sh"
+        add_recommendation "Set NETCDF_ROOT in sandbox_settings.sh"
     fi
 
     local mpi_c=""
@@ -632,7 +752,9 @@ run_check() {
             status_warn "Sandbox environment is not active"
             echo "           Expected: $expected_env"
             echo "           Current : ${active_env:-<none>}"
-            if [ -d "$sandbox_env/conda-meta" ]; then
+            if [ -f "$sandbox_env/conda-meta/pixi" ]; then
+                activate_command="source ./sandbox_activate.sh"
+            elif [ -d "$sandbox_env/conda-meta" ]; then
                 activate_command="conda activate \"$sandbox_env\""
             else
                 activate_command="source \"$sandbox_env/bin/activate\""
@@ -665,42 +787,43 @@ run_check() {
         echo "           Run: ./bootstrap.sh --sandbox"
         add_recommendation "Run: ./bootstrap.sh --sandbox"
     fi
-    if [ -x "$subset_env/bin/Rscript" ]; then
+    if [ "$os_name" = "Darwin" ]; then
+        # macOS subsetting uses the system R; there is no managed environment.
+        if command -v Rscript >/dev/null 2>&1; then
+            status_ok "Subset Rscript (system R on macOS): $(command -v Rscript)"
+        else
+            status_warn "Rscript not found; subsetting on macOS uses the system R"
+            echo "           Install R (brew install --cask r-app, or https://cran.r-project.org/bin/macosx/), then run:"
+            echo "             Rscript \$SANDBOX_DIR/src/sandbox_subset/install_load_libs.R --install"
+            echo "           or, in RStudio, open src/sandbox_subset/install_load_libs.R and click Source."
+            add_recommendation "Install R and the subset R packages: brew install --cask r-app (or https://cran.r-project.org/bin/macosx/), then run: Rscript \$SANDBOX_DIR/src/sandbox_subset/install_load_libs.R --install"
+        fi
+    elif [ -x "$subset_env/bin/Rscript" ]; then
         status_ok "Subset Rscript: $subset_env/bin/Rscript"
     elif command -v Rscript >/dev/null 2>&1; then
-        status_warn "Subset conda R env not found: $subset_env"
+        status_warn "Subset R env not found: $subset_env"
         echo "           System Rscript is available and will be checked below."
-        if [ "$os_name" = "Darwin" ]; then
-            echo "           On macOS, prefer installing subset R packages with:"
-            echo "             Rscript \$SANDBOX_DIR/src/R/install_load_libs.R --install"
-        else
-            echo "           On HPC/Linux, run ./bootstrap.sh --subset if you want the managed subset R env."
-            echo "           A loaded R module is OK only if the same module is loaded for sandbox --subset."
-        fi
+        echo "           On HPC/Linux, run ./bootstrap.sh --subset if you want the managed subset R env."
+        echo "           A loaded R module is OK only if the same module is loaded for sandbox --subset."
     else
         status_warn "Subset R env not found: $subset_env"
-        if [ "$os_name" = "Darwin" ]; then
-            echo "           Install R, then run:"
-            echo "             Rscript \$SANDBOX_DIR/src/R/install_load_libs.R --install"
-            add_recommendation "Install R packages: Rscript \$SANDBOX_DIR/src/R/install_load_libs.R --install"
-        else
-            echo "           Run: ./bootstrap.sh --subset"
-            add_recommendation "Run: ./bootstrap.sh --subset"
-        fi
+        echo "           Run: ./bootstrap.sh --subset"
+        add_recommendation "Run: ./bootstrap.sh --subset"
     fi
     echo ""
 
     echo "Python Packages"
+    check_python_import "$sandbox_env/bin/python" "sandbox_workflow" "sandbox_workflow import (Sandbox package)"
     check_python_import "$sandbox_env/bin/python" "ngen.cal" "ngen.cal import"
     check_python_import "$sandbox_env/bin/python" "ngen.config" "ngen.config import"
-    check_python_import "$sandbox_env/bin/python" "ngen_cal_plugins" "ngen_cal_plugins import"
+    check_python_import "$sandbox_env/bin/python" "sandbox_plugins" "sandbox_plugins import (ngen-cal plugins)"
     check_python_import "$sandbox_env/bin/python" "nwm_routing" "nwm_routing import (t-route)" "./bootstrap.sh --troute"
     check_python_import "$sandbox_env/bin/python" "pytest" "pytest import"
     check_aiohttp_version "$sandbox_env/bin/python"
     echo ""
 
     echo "R Packages"
-    if [ -x "$subset_env/bin/Rscript" ]; then
+    if [ "$os_name" != "Darwin" ] && [ -x "$subset_env/bin/Rscript" ]; then
         check_r_package "$subset_env/bin/Rscript" "sf" "subset R"
         check_r_package "$subset_env/bin/Rscript" "terra" "subset R"
         check_r_package "$subset_env/bin/Rscript" "hfsubsetR" "subset R"
@@ -715,7 +838,7 @@ run_check() {
     fi
     if [ "$R_PACKAGE_CHECK_FAILED" -ne 0 ]; then
         if [ "$os_name" = "Darwin" ]; then
-            add_recommendation "Install R packages: Rscript \$SANDBOX_DIR/src/R/install_load_libs.R --install"
+            add_recommendation "Install R packages: Rscript \$SANDBOX_DIR/src/sandbox_subset/install_load_libs.R --install"
         else
             add_recommendation "Run: ./bootstrap.sh --subset"
         fi
@@ -756,6 +879,28 @@ run_check() {
     fi
     echo ""
 
+    # Whether ngen, each model, and t-route match what they would be built from
+    # now (scripts/bootstrap/build_records.sh).
+    echo "Build Status"
+    local status_line status_kind status_text
+    while IFS= read -r status_line; do
+        [ -n "$status_line" ] || continue
+        status_kind="${status_line%%$'\t'*}"
+        status_text="${status_line#*$'\t'}"
+        if [ "$status_kind" = "OK" ]; then
+            status_ok "$status_text"
+        else
+            status_warn "$status_text"
+            case "$status_text" in
+                *"(./bootstrap.sh "*")")
+                    status_text="${status_text##*\(}"
+                    add_recommendation "Run: ${status_text%\)}"
+                    ;;
+            esac
+        fi
+    done < <(STATUS=ON bash "$sandbox_dir/scripts/bootstrap/build_models.sh" 2>/dev/null)
+    echo ""
+
     echo "Submodules"
     if git -C "$sandbox_dir" submodule status >/dev/null 2>&1; then
         while read -r line; do
@@ -788,6 +933,12 @@ fi
 
 
 # Run steps
+# --clean deletes build folders first, so it always rebuilds.
+if [ "$BUILD_CLEAN" = true ]; then
+    BUILD_REBUILD=true
+fi
+export SANDBOX_REBUILD="$BUILD_REBUILD"
+
 if [ "$BUILD_SANDBOX" = "ON" ]; then
     source ./scripts/bootstrap/build_sandbox.sh
 fi
@@ -801,5 +952,6 @@ if [ "$BUILD_NGEN" = "ON" ] || [ "$BUILD_MODELS" = "ON" ] || [ "$BUILD_TROUTE" =
         NGEN="$BUILD_NGEN" \
         MODELS="$BUILD_MODELS" \
         TROUTE="$BUILD_TROUTE" \
-        CLEAN="$BUILD_CLEAN"
+        CLEAN="$BUILD_CLEAN" \
+        REBUILD="$BUILD_REBUILD"
 fi

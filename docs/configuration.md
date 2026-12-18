@@ -1,10 +1,251 @@
-# Configure NextGenSandbox
+# Configure a Project
 
-This guide is the reference for the configuration files read by
-NextGenSandbox. It introduces their structure, explains what each setting
-controls, and points to focused guides for advanced examples.
+Each NextGenSandbox project is described by one file, `sandbox_config.yaml`.
+It sets where inputs and results go, which USGS gages (basins) to model, which
+models to run, and over which periods. Every `sandbox` command reads it.
 
-## Configuration Files
+- Use the [Quick Setup](#quick-setup) to create your first configuration. It
+  follows the blocks of `configs/sandbox_config.yaml` from top to bottom.
+- Use the [Details](#details) sections to learn what each setting does and how
+  to change the defaults.
+
+When the configuration is ready, continue to [Run a Project](workflow.md).
+
+## Before You Begin
+
+Finish the [installation](install.md): the final `./bootstrap.sh --check` and
+the smoke test should pass.
+
+Most settings in the starter file can stay as they are. For a first project,
+you set these:
+
+| Block | Setting | What to set |
+|---|---|---|
+| `general` | `input_dir`, `output_dir` | Folders for inputs and for results |
+| `general` | `gages.ids` | Your USGS gage IDs |
+| `forcings` | `time.start`, `time.end` | The forcing period |
+| `observations` | `streamflow` | Only when calibration runs without internet access, as on most HPC compute nodes |
+| `calibration` | `optimizer.iterations` | For a real calibration, more than the starter's 10 |
+| `simulation` | `time` | The calibration and validation periods |
+| `simulation` | `partitioning.max_procs` | How many processes ngen may use |
+
+The other files under `configs/`, such as calibration parameter ranges and
+model templates, work as shipped; you do not need to edit them.
+
+## Quick Setup
+
+Run the commands from the repository folder with the Sandbox environment
+loaded (`source ./sandbox_activate.sh`).
+
+### 1. Copy the starter configuration
+
+```bash
+cp configs/sandbox_config.yaml configs/my_project.yaml
+```
+
+Steps 2 to 8 edit `configs/my_project.yaml` one block (top-level section) at a
+time, in the order of the file. Each snippet shows the part of the block to
+edit. Keep the indentation, using spaces, not tabs.
+
+Keep the copy in `configs/`: editors such as VS Code then check it as you type
+(see [Editor completion and checking](#editor-completion-and-checking)).
+
+### 2. `general`: folders and gages
+
+```yaml
+general:
+  input_dir: "/path/to/my_project/input"
+  output_dir: "/path/to/my_project/output"
+  resource_layout: gage
+  domain: conus
+  gages:
+    option: ids
+    ids: ["01308000"]
+```
+
+- Replace the two `<...>` placeholders. `input_dir` holds each gage's
+  hydrofabric and forcing files; `output_dir` holds model files and results.
+  Write full paths, starting with `/`; `~` and `$HOME` are not expanded.
+  Sandbox creates the folders when it needs them. On HPC systems, use project
+  or scratch storage.
+- List your USGS gage IDs under `ids`, each in quotes, for example
+  `ids: ["01308000", "01491000"]`.
+- Keep `resource_layout: gage` and `domain: conus`. The NextGenSandbox
+  hydrofabric covers the contiguous United States (CONUS).
+
+To read gage IDs from a CSV file or use geopackages you already have, see
+[`general`](#general).
+
+### 3. `subsetting`: hydrofabric
+
+No change needed. `sandbox --subset` cuts each gage's basin out of the
+NextGenSandbox CONUS hydrofabric. It downloads the hydrofabric (2.4 GB) into
+`$SANDBOX_DATA_DIR/hydrofabric` the first time; if you ran the smoke test, it
+is already there.
+
+To use your own hydrofabric file, Lynker Spatial's hydrofabric, or geopackages
+you already have, see [`subsetting`](#subsetting).
+
+### 4. `forcings`: forcing period
+
+```yaml
+forcings:
+  time:
+    start: "2016-10-01"
+    end: "2020-09-30 23:00:00"
+```
+
+Set `start` and `end` to cover every period you set in step 8, from the
+earliest `start` to the end of the last period. `sandbox --forc` prepares the
+forcing data for this period. Keep the other settings.
+
+See [`forcings`](#forcings) to use forcing files you already have.
+
+### 5. `observations`: observed data
+
+Keep `observations: {}` only when calibration can reach the internet:
+calibration then downloads each gage's streamflow from the USGS Water Data API.
+
+When calibration runs without internet access, as on most HPC compute nodes
+(for example in Slurm jobs, including those Sandbox Launcher submits), this
+block is required. First, on a login node or another computer with internet
+access, download the streamflow for the forcing period from step 4:
+
+```bash
+python utils/python/download_usgs_streamflow.py \
+  --gages 01308000 \
+  --start "2016-10-01 00:00:00" \
+  --end "2020-09-30 23:00:00" \
+  --output-dir /path/to/my_project/observations/streamflow
+```
+
+It writes one file per gage, `gage_<gage_id>_hourly_streamflow.csv`. For more
+than a few gages, set a USGS API key first; see
+[API key](observations.md#api-key). To read the gage IDs from a CSV file or
+check data coverage, see
+[Download Local USGS Streamflow](observations.md#download-local-usgs-streamflow).
+
+Then point the block to the downloaded files:
+
+```yaml
+observations:
+  streamflow:
+    layout: point
+    path: "/path/to/my_project/observations/streamflow/*<gage_id>*.csv"
+    time_column: value_time
+    value_column: value
+    units: "m3/s"
+```
+
+To calibrate against your own streamflow, ET, or other data files, see
+[`observations`](#observations).
+
+### 6. `calibration`: optimizer and objective
+
+No change needed to try the workflow. The starter searches the model
+parameters with DDS for 10 iterations, enough for a quick test, and scores
+each run with KGE. For a real calibration, raise `iterations`, for example to
+`400`.
+
+For PSO, other objectives, or several weighted objectives, see
+[`calibration`](#calibration).
+
+### 7. `formulations`: models
+
+```yaml
+formulations:
+  pet_cfe:
+    models: "PET, CFE, T-ROUTE"
+```
+
+Keep `"PET, CFE, T-ROUTE"`, or choose another formulation from the list that
+`sandbox --formulations` prints; [formulations.md](formulations.md) describes
+them. Keep one formulation in the file. Its name, `pet_cfe`, is the folder
+under `output_dir` that holds the results; you can rename it.
+
+!!! note "LSTM and dHBV need trained-model files"
+    LSTM and dHBV are trained machine-learning models. Besides this file, they
+    read a trained model and a table of divide attributes:
+
+    - **dHBV:** `sandbox --conf` downloads both into
+      `$SANDBOX_DATA_DIR/dhbv2` the first time (165 MB).
+    - **LSTM:** its trained model comes with NextGenSandbox, and
+      `sandbox --conf` downloads its attributes into `$SANDBOX_DATA_DIR/lstm`
+      the first time (37 MB).
+
+    Where `--conf` runs without internet access, as on most HPC compute
+    nodes, first run `sandbox download dhbv` or `sandbox download lstm` on a
+    login node.
+
+    They are not calibrated: they run as control runs, so also set
+    `simulation.time.control` (see [Time periods](#time-periods)). See
+    [Running LSTM](model_configuration.md#running-lstm) and
+    [Running dHBV](model_configuration.md#running-dhbv).
+
+To change model settings or parameter files, see
+[`formulations`](#formulations).
+
+### 8. `simulation`: tasks, periods, and processes
+
+```yaml
+simulation:
+  tasks: [calibration, validation]
+  time:
+    calibration:
+      start: "2016-10-01 00:00:00"
+      spinup: "12 months"
+      evaluation: "1 year"
+    validations:
+      - name: validation
+        start: "2018-10-01 00:00:00"
+        spinup: "12 months"
+        evaluation: "1 year"
+  partitioning:
+    mode: parallel
+    max_nexus_per_proc: 25
+    max_procs: 3
+```
+
+- `tasks: [calibration, validation]` calibrates the model, then runs it with
+  the calibrated parameters over the validation period. To run the model once
+  without calibration, see [Time periods](#time-periods).
+- Each period starts at `start`, warms up the model for `spinup`, then is
+  scored over `evaluation`. In the starter, calibration runs from October 2016
+  to September 2018 and validation from October 2018 to September 2020. Keep
+  your periods inside the forcing period from step 4.
+- Set `max_procs` to the number of processes ngen may use for a gage, no more
+  than the CPU cores you have.
+
+Results go to `<output_dir>/pet_cfe/<gage_id>_pet_cfe`, named after the
+formulation and `simulation.label`. For output and other options, see
+[`simulation`](#simulation).
+
+### 9. Check the file
+
+```bash
+sandbox validate -i configs/my_project.yaml
+```
+
+A ready file reports:
+
+```text
+Checked configs/my_project.yaml: no problems found.
+```
+
+Otherwise the check lists each problem with its line number. Fix the errors
+and run it again; warnings and notes do not stop a run. Before the first
+`sandbox --subset`, a note that `input_dir` does not exist yet is expected. See
+[Check a configuration](#check-a-configuration).
+
+The configuration is ready. Continue to [Run a Project](workflow.md).
+
+## Details
+
+These sections describe every setting in the order of the configuration file,
+then the configuration check, Sandbox Launcher configurations, and the files
+Sandbox generates from the configuration.
+
+### Configuration files
 
 NextGenSandbox provides two project configuration samples:
 
@@ -13,7 +254,7 @@ NextGenSandbox provides two project configuration samples:
 | `configs/sandbox_config.yaml` | Minimal starter configuration for a typical project. |
 | `configs/sandbox_config_reference.yaml` | Complete, correctly indented reference with optional fields and alternative input methods ready to uncomment. |
 
-Two supporting directories provide model defaults:
+Supporting directories provide model defaults:
 
 | Location | Purpose |
 |---|---|
@@ -25,14 +266,13 @@ The supporting files work without modification for their default model
 instances. Edit them only when you need different parameter ranges, initial
 conditions, model switches, static attributes, or trained-model paths.
 
-For a custom project, make a project-specific copy of the relevant top-level
-configuration file rather than repeatedly changing the distributed sample.
+Edit a copy of a sample, not the sample itself (see
+[Quick Setup](#quick-setup), step 1).
 
-## First Look at `sandbox_config.yaml`
+### How the file is organized
 
-Start with
-[configs/sandbox_config.yaml](https://github.com/ajkhattak/NextGenSandbox/blob/main/configs/sandbox_config.yaml).
-When you need another gage source, observation layout, optimizer, model
+[configs/sandbox_config.yaml](https://github.com/ajkhattak/NextGenSandbox/blob/main/configs/sandbox_config.yaml)
+holds the common settings. When you need another gage source, observation layout, optimizer, model
 instance, or task type, copy the prepared structure from
 [configs/sandbox_config_reference.yaml](https://github.com/ajkhattak/NextGenSandbox/blob/main/configs/sandbox_config_reference.yaml).
 Both files use the same seven top-level sections:
@@ -67,46 +307,7 @@ field in the `general` block and may be referred to as `general.input_dir`.
 YAML indentation defines which fields belong to a block. Use spaces rather than
 tabs and preserve the indentation shown in the distributed sample.
 
-## Formulations and Launcher Configuration
-
-Every configuration uses `formulations` and `simulation.tasks`. A regular
-`sandbox` command requires exactly one named formulation. Sandbox Launcher can
-use multiple named formulations and adds a `launcher` block for scheduling:
-
-```yaml
-formulations:
-  nom_cfe_s:
-    models: "NOM, CFE, T-ROUTE"
-    selection: all
-
-launcher:
-  local:
-    max_workers: 2
-```
-
-Each launcher formulation also includes a `selection` that assigns gages to
-that model setup. When a launcher configuration contains exactly one named
-formulation, it can also be passed directly to `sandbox`; Sandbox ignores
-`selection` and uses `general.gages` plus `simulation.gages`. A configuration
-with multiple formulations must use `sandbox-launcher`.
-
-Both Sandbox and Sandbox Launcher write each simulation beneath its named
-formulation: `<output_dir>/<formulation>/<gage_id>`. An optional
-`simulation.label` changes the final directory to `<gage_id>_<label>`.
-Launcher regime scenarios add one level between the formulation and gage:
-`<output_dir>/<formulation>/<scenario>/<gage_id>`.
-
-`simulation.tasks` accepts `[control]`, `[calibration]`,
-`[validation]`, `[restart]`, or `[calibration, validation]`; Launcher supports
-the calibration and validation choices. It translates each selected
-formulation and task into a per-gage Sandbox configuration it executes.
-
-Start from
-[configs/launcher/launcher_config.yaml](https://github.com/ajkhattak/NextGenSandbox/blob/main/configs/launcher/launcher_config.yaml)
-and see the [Sandbox Launcher guide](launcher.md) for selection rules, Slurm
-settings, regime calibration, and campaign status.
-
-## Which Settings Each Command Uses
+#### Which settings each command uses
 
 NextGenSandbox runs in stages. Each command reads the sections relevant to that
 stage; it does not use every setting in the file.
@@ -119,8 +320,6 @@ stage; it does not use every setting in the file.
 | `sandbox --dryrun` | Show the prepared run without executing it. | `general`, `forcings`, `observations`, `calibration`, `formulations`, `simulation` |
 | `sandbox --run` | Execute the configured simulation or calibration. | `general`, `forcings`, `observations`, `calibration`, `formulations`, `simulation` |
 
-## Sandbox Configuration Reference
-
 ### `general`
 
 The `general` block defines project-wide paths, resource organization, and the
@@ -128,8 +327,8 @@ full set of gages available to workflow steps.
 
 | Field | Meaning |
 |---|---|
-| `input_dir` | Root directory for reusable resources, including hydrofabric and forcing files. |
-| `output_dir` | Root directory for generated configurations, realizations, simulation outputs, and calibration artifacts. |
+| `input_dir` | Root directory for reusable resources, including hydrofabric and forcing files. Use a full path, starting with `/`; `sandbox --subset` creates the folder if it does not exist. |
+| `output_dir` | Root directory for generated configurations, realizations, simulation outputs, and calibration artifacts. Use a full path, starting with `/`. |
 | `resource_layout` | Resource organization. Options: `gage` or `resource`. Use one layout consistently within a project. |
 | `domain` | Common project domain: `conus`, `hi`, `ak`, or `prvi`. `pr` and `vi` are accepted as aliases for `prvi`. Set this for batch subsetting to avoid a USGS metadata request for every gage. |
 | `gages.option` | How the project gage set is defined. Options: `ids`, `file`, or `gpkg`. |
@@ -138,6 +337,13 @@ full set of gages available to workflow steps.
 | `gages.file.column` | CSV column containing gage IDs. |
 | `gages.gpkg.dir` | Existing geopackage directory, individual geopackage, or path template used with `option: gpkg`. A custom template must contain `<gage_id>`, for example `/path/to/*_<gage_id>_*.gpkg`. If omitted, Sandbox searches `input_dir` using `resource_layout`. |
 | `gages.gpkg.select` | Optional subset selected from the discovered geopackages. |
+
+`sandbox` uses `input_dir` and `output_dir` exactly as written and changes
+folders while it runs, so `sandbox validate` reports a relative path, `~`, or
+`$HOME` there as an error. Sandbox Launcher configurations are the exception:
+the launcher, and `sandbox` when it runs a launcher file, take relative paths
+from the file's folder (see
+[Formulations and Launcher configuration](#formulations-and-launcher-configuration)).
 
 `general.gages` is the authoritative project gage set. The `gages` fields under
 `subsetting`, `forcings`, and `simulation` only filter that set for an
@@ -186,10 +392,10 @@ and vegetation attributes.
 
 | Field | Meaning |
 |---|---|
-| `hydrofabric.version` | Source hydrofabric version. NextGenSandbox supports `"2.2"` only. |
-| `hydrofabric.gpkg_path` | Source hydrofabric geopackage. Its version must match `hydrofabric.version`. |
-| `hydrofabric.compute_divide_attributes` | Compute divide attributes locally. Set to `FALSE` when the source geopackage already contains the required attributes. |
-| `dem.input_file` | Optional DEM file or VRT. When omitted and divide attributes are requested, Sandbox uses its default DEM source. |
+| `hydrofabric.version` | Source hydrofabric version. NextGenSandbox supports `"2.2"` only, the default. Leave the `hydrofabric` block out to subset from the NextGenSandbox hydrofabric. |
+| `hydrofabric.gpkg_path` | Source hydrofabric geopackage. Its version must match `hydrofabric.version`. Leave it out to use the [NextGenSandbox hydrofabric](https://zenodo.org/records/25265509), which `sandbox --subset` downloads to `$SANDBOX_DATA_DIR/hydrofabric` the first time. |
+| `hydrofabric.compute_divide_attributes` | Compute DEM-derived divide attributes during subsetting. Default `false`, for a geopackage that already contains them, such as the [NextGenSandbox hydrofabric](https://zenodo.org/records/25265509). Set `true` to subset from Lynker Spatial's hydrofabric; the attributes are then computed from `dem` (and `vegetation`, if enabled), which needs internet access. |
+| `dem.input_file` | Your own DEM file or VRT, used when `compute_divide_attributes` is `true`. When omitted, Sandbox uses Lynker Spatial's USGS 3DEP DEM, `s3://lynker-spatial/gridded/3DEP/USGS_seamless_DEM_13.vrt`. |
 | `dem.output_dir` | Retained DEM output location. Use `dem` for the project resource layout or an explicit path; use null/empty to remove temporary DEM files. |
 | `dem.aggregate_factor` | Integer greater than or equal to 1 used to coarsen DEM resolution. |
 | `vegetation.enabled` | Enable vegetation attribute calculation. |
@@ -373,8 +579,17 @@ formulations:
     model_instances: {}
 ```
 
+LSTM and dHBV, the machine-learning models, also read a trained model and a
+table of divide attributes, set in `configs/basefiles/config_lstm.yaml` and
+`config_dhbv.yaml`. Before it generates any file, `sandbox --conf` checks that
+these files exist, downloads the default ones the first time, and otherwise
+stops with a message that names the missing file and where it looked. These formulations
+run as control runs, even when `simulation.tasks` asks for calibration.
+
 See [model_configuration.md](./model_configuration.md) for instance fields,
-variant validation, basefiles, shared libraries, LSTM, and dHBV.
+variant validation, basefiles, shared libraries,
+[LSTM](./model_configuration.md#running-lstm), and
+[dHBV](./model_configuration.md#running-dhbv).
 
 ### `simulation`
 
@@ -440,6 +655,28 @@ simulation:
 Sandbox assumes hourly model timesteps when converting durations to inclusive
 end timestamps.
 
+Required periods depend on `tasks`:
+
+| Task | Required settings |
+|---|---|
+| `[control]` | `time.control` |
+| `[calibration]` | `time.calibration` |
+| `[validation]` | One or more `time.validations` entries |
+| `[calibration, validation]` | `time.calibration` and one or more `time.validations` entries |
+| `[restart]` | `time.calibration` and `restart_dir` |
+
+To run the model once, without calibration, use a control run:
+
+```yaml
+simulation:
+  tasks: [control]
+  time:
+    control:
+      start: "2016-10-01"
+      spinup: "12 months"
+      evaluation: "3 years"
+```
+
 #### Selected calibration evaluation years
 
 Calibration can run continuously over a long period while calculating its
@@ -469,16 +706,6 @@ contribute to the objective.
 contained in the post-spinup calibration evaluation interval. Selected-year
 evaluation supports the bundled `kge`, `nse`, and `nnse` objectives and weighted
 metric mappings.
-
-Required periods depend on `tasks`:
-
-| Task | Required settings |
-|---|---|
-| `[control]` | `time.control` |
-| `[calibration]` | `time.calibration` |
-| `[validation]` | One or more `time.validations` entries |
-| `[calibration, validation]` | `time.calibration` and one or more `time.validations` entries |
-| `[restart]` | `time.calibration` and `restart_dir` |
 
 #### Validation periods from a CSV file
 
@@ -514,7 +741,135 @@ During calibration or validation, `sandbox --run` writes `run_index.yml` under
 the gage output directory. It maps each named calibration or validation to its
 timestamped ngen-cal worker directory.
 
-## Generated ngen-cal Configuration
+### Check a configuration
+
+`sandbox validate -i configs/my_project.yaml` lists every problem at once, each
+with its line number:
+
+```text
+Checked configs/my_project.yaml: 2 errors, 1 warning
+  ERROR   line 49: formulations.pet_cfe.verbosty: unknown key in formulations.pet_cfe. Did you mean 'verbosity'?
+  ERROR   line 58: simulation.time.calibration.spinnup: unknown key in simulation.time.calibration. Did you mean 'spinup'?
+  WARNING line 18: subsetting.hydrofabric.gpkg_path: still contains the placeholder <path_to>; replace it before running the step that uses it
+```
+
+It checks two things, in order:
+
+1. **Keys, types, and values:** unknown or misspelled keys, missing required
+   keys, values of the wrong type (for example `rechunk: yes please`), values
+   outside the allowed set (for example `retention: some`), unreplaced `<...>`
+   placeholders, `general.input_dir` or `general.output_dir` written as a
+   relative path or with `~` or `$HOME`, gage IDs written as numbers, and keys
+   from older versions with what to use instead.
+2. **Settings that depend on each other or on small files:** time periods,
+   gage lists and gage files, calibration settings, and the formulation. This
+   part stops at its first problem and runs only when the first part passes.
+
+Errors stop a run; warnings do not. Notes, such as an unused `general.gages.file`
+block when `option` is `ids`, or a `general.input_dir` that does not exist yet,
+appear only in `sandbox validate`. Every `sandbox`
+command also runs the first part before it starts, so a misspelled key stops the
+command at once instead of being ignored. Sandbox Launcher runs the same check on
+its configuration before it submits any job. Add `--schema-only` to
+`sandbox validate` to run only the first part.
+
+To keep an unused block in the file, for example an alternative calibration
+period, comment it out or start its name with `_`; the check ignores such keys:
+
+```yaml
+simulation:
+  time:
+    calibration:
+      start: "2016-10-01 00:00:00"
+      spinup: "12 months"
+      evaluation: "1 year"
+    _calibration_wet:          # kept for later; ignored
+      start: "2013-10-01 00:00:00"
+      spinup: "12 months"
+      evaluation: "2 years"
+```
+
+Formulation names are the exception: every entry under `formulations` counts,
+so comment out a formulation you are not running.
+
+!!! note "Quote gage IDs"
+    YAML reads an unquoted ID made only of the digits 0-7 with a leading zero,
+    such as `01234567`, as an octal number, so the ID silently changes. Always
+    quote gage IDs: `ids: ["01234567"]`. The check reports unquoted numeric IDs.
+
+#### Editor completion and checking
+
+`configs/sandbox_config.schema.json` describes every key, so editors can
+complete keys and underline mistakes as you type. In VS Code, install the
+**YAML** extension (Red Hat). Configuration files that start with this line
+use the schema automatically:
+
+```yaml
+# yaml-language-server: $schema=./sandbox_config.schema.json
+```
+
+The path is relative to the configuration file. The distributed samples already
+have the line, so a copy in `configs/` works as it is. For a copy in another
+folder, point the line to the schema with a full path:
+
+```yaml
+# yaml-language-server: $schema=/path/to/NextGenSandbox/configs/sandbox_config.schema.json
+```
+
+The schema is generated from `src/sandbox_workflow/config_schema.py`; a test
+keeps the two in step.
+
+### Formulations and Launcher configuration
+
+Every configuration uses `formulations` and `simulation.tasks`. A regular
+`sandbox` command requires exactly one named formulation. Sandbox Launcher can
+use multiple named formulations and adds a `launcher` block for scheduling:
+
+```yaml
+formulations:
+  nom_cfe_s:
+    models: "NOM, CFE, T-ROUTE"
+    selection: all
+
+launcher:
+  local:
+    max_workers: 2
+```
+
+Each launcher formulation also includes a `selection` that assigns gages to
+that model setup. When a launcher configuration contains exactly one named
+formulation, it can also be passed directly to `sandbox`, for example to
+prepare resources or to debug one basin with the campaign file. Sandbox reads
+it the way the launcher does:
+
+- it ignores the `launcher` block and `selection`, and uses `general.gages`
+  plus `simulation.gages`;
+- it takes relative paths from the file's folder: `general.input_dir`,
+  `general.output_dir`, the gage list file, `forcings.forcing_dir`, and the
+  observation files.
+
+The workflow steps read these settings from `.<name>.sandbox.yaml`, which
+`sandbox` writes next to the launcher file `<name>.yaml` on each run; edit the
+launcher file, not that one. A configuration with multiple formulations must
+use `sandbox-launcher`.
+
+Both Sandbox and Sandbox Launcher write each simulation beneath its named
+formulation: `<output_dir>/<formulation>/<gage_id>`. An optional
+`simulation.label` changes the final directory to `<gage_id>_<label>`.
+Launcher calibration scenarios add one level between the formulation and gage:
+`<output_dir>/<formulation>/<scenario>/<gage_id>`.
+
+`simulation.tasks` accepts `[control]`, `[calibration]`,
+`[validation]`, `[restart]`, or `[calibration, validation]`; Launcher supports
+the calibration and validation choices. It translates each selected
+formulation and task into a per-gage Sandbox configuration it executes.
+
+Start from
+[configs/launcher/launcher_config.yaml](https://github.com/ajkhattak/NextGenSandbox/blob/main/configs/launcher/launcher_config.yaml)
+and see the [Sandbox Launcher guide](launcher.md) for selection rules, Slurm
+settings, calibration scenarios, and campaign status.
+
+### Generated ngen-cal configuration
 
 For calibration, Sandbox translates the project settings into
 `<gage_output>/configs/calibration/ngen-cal_calib_config.yaml`. Each named
@@ -531,9 +886,9 @@ time window, formulation, hydrofabric, and forcing file still match the active
 project settings. The generated files are run artifacts for inspection and
 reproducibility, not additional user configuration files.
 
-## Supporting Model Defaults
+### Supporting model defaults
 
-### Calibration parameter files
+#### Calibration parameter files
 
 Files under `configs/calibration/` define parameter names, physical bounds,
 initial values, and optional scales. For `scale: log10`, keep `min`, `max`, and
@@ -544,7 +899,7 @@ without calibratable parameters do not require a file.
 
 See [calibration.md](./calibration.md#model-calibration-parameter-files).
 
-### Model basefiles
+#### Model basefiles
 
 Files under `configs/basefiles/` are templates for generated model
 configuration files. Edit them when a run needs different model initialization
@@ -552,7 +907,7 @@ values, switches, static attributes, or trained-model locations.
 
 See [model_configuration.md](./model_configuration.md#model-basefiles).
 
-## Reference Guides
+### Reference guides
 
 | Topic | Guide |
 |---|---|

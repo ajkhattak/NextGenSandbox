@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.python.gages import (
+from sandbox_workflow.gages import (
     load_general_gages,
     load_gpkg_resources,
     resolve_step_gages,

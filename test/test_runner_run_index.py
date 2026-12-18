@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 
 import yaml
 
-from src.python.runner import Runner
+from sandbox_workflow.runner import Runner
 
 
 class TestRunnerRunIndex(unittest.TestCase):

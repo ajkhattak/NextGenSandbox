@@ -1,0 +1,5 @@
+{
+  "pip": "pip",
+  "setuptools": "setuptools",
+  "wheel": "wheel"
+}

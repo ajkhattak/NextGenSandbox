@@ -1,3 +1,6 @@
+import argparse
+import sys
+
 import xarray as xr
 import requests
 import pandas as pd
@@ -6,7 +9,7 @@ from matplotlib import pyplot as plt
 import matplotlib.dates as mdates
 from pathlib import Path
 
-from dataretrieval import nwis, utils, codes, nldi
+from dataretrieval import nldi
 import s3fs
 import fsspec
 

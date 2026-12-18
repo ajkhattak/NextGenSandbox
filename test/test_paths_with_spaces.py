@@ -1,12 +1,14 @@
+import contextlib
+import io
 from pathlib import Path
 from types import SimpleNamespace
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from src.python.configuration import ConfigurationGenerator
-from src.python.forcing import ForcingProcessor
-from src.python.runner import Runner
+from sandbox_workflow.configuration import ConfigurationGenerator
+from sandbox_workflow.forcing import ForcingProcessor
+from sandbox_workflow.runner import Runner
 
 
 class TestPathsWithSpaces(unittest.TestCase):
@@ -67,13 +69,13 @@ class TestPathsWithSpaces(unittest.TestCase):
             runner.mpirun_exists = False
 
             with patch(
-                "src.python.runner.helper.prepare_basin_partitioning",
+                "sandbox_workflow.runner.helper.prepare_basin_partitioning",
                 return_value=(None, 1),
-            ), patch("src.python.runner.os.chdir"), patch(
-                "src.python.runner.os.getcwd",
+            ), patch("sandbox_workflow.runner.os.chdir"), patch(
+                "sandbox_workflow.runner.os.getcwd",
                 return_value=str(output_dir),
             ), patch(
-                "src.python.runner.subprocess.run",
+                "sandbox_workflow.runner.subprocess.run",
                 return_value=SimpleNamespace(returncode=0),
             ) as run, patch.object(
                 runner,
@@ -106,24 +108,31 @@ class TestPathsWithSpaces(unittest.TestCase):
             processor.forcing_venv_dir = root / "forcing env"
             processor.forcing_dir = str(root / "forcing output" / "<gage_id>")
             processor.forcing_format = ".csv"
+            processor.forcing_time = {"start_time": "2010-10-01 00:00:00", "end_time": "2011-09-30 23:00:00"}
             processor.write_forcing_input_files = lambda forcing_dir: forcing_config
 
-            with patch("src.python.forcing.os.chdir"), patch(
-                "src.python.forcing.has_gpkg_file",
+            with patch("sandbox_workflow.forcing.os.chdir"), patch(
+                "sandbox_workflow.forcing.has_gpkg_file",
                 return_value=True,
             ), patch(
-                "src.python.forcing.find_gpkg_file",
+                "sandbox_workflow.forcing.find_gpkg_file",
                 return_value=resource,
             ), patch(
-                "src.python.forcing.resource_id",
+                "sandbox_workflow.forcing.resource_id",
                 return_value="12345678",
             ), patch(
-                "src.python.forcing.subprocess.run",
+                "sandbox_workflow.forcing.subprocess.run",
                 return_value=SimpleNamespace(returncode=0),
-            ) as run:
+            ) as run, contextlib.redirect_stdout(io.StringIO()) as printed:
                 failed = processor.forcing_generate_catchment(resource)
 
             self.assertFalse(failed)
+            self.assertIn(
+                "Preparing AORC forcing for gage 12345678, 2010-10-01 00:00:00 to "
+                "2011-09-30 23:00:00. Downloading the AORC data can take a while; "
+                "please be patient.",
+                printed.getvalue(),
+            )
             command = run.call_args.args[0]
             self.assertEqual(command[0], str(forcing_python))
             self.assertEqual(
