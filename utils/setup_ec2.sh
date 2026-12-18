@@ -165,9 +165,10 @@ fi
 GET_BOOST=OFF
 get_boost()
 {
-    BOOST_VERSION=1.82.0
+    # ngen needs Boost 1.86 or newer; the same release as sandbox_settings.example.sh.
+    BOOST_VERSION=1.88.0
     mkdir boost
-    curl -L -o boost/boost_tarball.blob https://sourceforge.net/projects/boost/files/boost/${BOOST_VERSION}/boost_${BOOST_VERSION//./_}.tar.bz2/download ; 
+    curl -L -o boost/boost_tarball.blob "https://archives.boost.io/release/${BOOST_VERSION}/source/boost_${BOOST_VERSION//./_}.tar.bz2" ; 
     pushd boost
     tar -xf boost_tarball.blob --strip 1
     rm boost_tarball.blob

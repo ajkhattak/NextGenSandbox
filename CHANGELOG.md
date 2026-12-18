@@ -181,13 +181,13 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Changed
 
-- Documentation: `docs/install.md` lists the native prerequisites (compilers,
-  MPI, CMake, NetCDF, Boost, UDUNITS2, SQLite3), with install commands for
-  macOS and Ubuntu/Debian and how to check them before building. The basin
-  drainage-area check moved from `docs/workflow.md` to its own page,
-  `docs/basin_area_check.md`. `docs/testing.md` no longer claims that the
-  smoke test runs every model; it runs PET, CFE, and t-route, and the page
-  explains how to check another formulation. `docs/launcher.md` has a
+- Documentation: `docs/prerequisites.md` lists the compilers and libraries
+  ngen and the models are built with (MPI, CMake, NetCDF, Boost, UDUNITS2,
+  SQLite3) and their minimum versions; `docs/install.md` refers to it before
+  the ngen build. The basin drainage-area check moved from `docs/workflow.md`
+  to its own page, `docs/basin_area_check.md`. `docs/testing.md` no longer
+  claims that the smoke test runs every model; it runs PET, CFE, and t-route,
+  and the page explains how to check another formulation. `docs/launcher.md` has a
   recovery table ("When Work Stops") for timeouts, node failures, out of
   memory, blocked checkpoints, the retry limit, and a missing coordinator, and
   says what `--reset` does and does not reset.

@@ -52,8 +52,8 @@ bash utils/check_hydrofabric_basin_area.sh \
   --overwrite-cleaned-gpkg
 ```
 
-See the [hydrofabric verification section](../docs/workflow.md#prepare-the-hydrofabric)
-for classifications, thresholds, and cleanup behavior. Run
+See [Check Subset Basins](../docs/basin_area_check.md) for classifications,
+thresholds, and cleanup behavior. Run
 `bash utils/check_hydrofabric_basin_area.sh --help` for the wrapper defaults.
 
 ## Optional Data Utilities
@@ -65,7 +65,9 @@ script with `--help` to see its inputs and options.
 
 ## Platform Setup Templates
 
-`setup_hpc.sh` and `setup_ec2.sh` are optional platform references. For a
+`setup_hpc.sh` and `setup_ec2.sh` are optional platform references for the
+[build prerequisites](../docs/prerequisites.md): an HPC module set and the
+packages for a dnf-based Linux system such as Amazon Linux. For a
 reusable compiler/MPI environment that is also used by Sandbox Launcher jobs,
 put the module loads in `sandbox_settings.sh` (see
 `configs/sandbox_settings.example.sh`).

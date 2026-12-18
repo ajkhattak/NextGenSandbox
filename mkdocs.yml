@@ -23,6 +23,7 @@ nav:
   - Home: index.md
   - Getting Started:
       - Installation: install.md
+      - Build Prerequisites: prerequisites.md
       - Configuration: configuration.md
       - Run a Project: workflow.md
       - Scale with Launcher: launcher.md
