@@ -49,9 +49,9 @@ registered; the test needs no changes.
 The test does not run ngen and needs no build, network access, or saved
 expected outputs: shared libraries, the forcing file, and trained LSTM and dHBV
 models are stand-ins created in a temporary folder. LSTM and dHBV formulations
-are checked as control runs, the only way the workflow runs ML models. Whether
-the models run is checked by the workflow smoke test in
-[install.md](./install.md).
+are checked as control runs, the only way the workflow runs ML models. The test
+therefore shows that Sandbox writes complete configurations for every
+formulation, not that every model runs.
 
 Configuration generation reads three model parameter tables: Noah-OWP-Modular's
 `SOILPARM.TBL` and `MPTABLE.TBL`, and CASAM's `vG_params_stat_nom_ordered.dat`.
@@ -67,6 +67,17 @@ SANDBOX_TEST_MODEL_TABLES=/tmp/model_tables python -m pytest test/test_formulati
 
 Without the tables, the test is skipped with these instructions. GitHub Actions
 downloads the tables and runs the test on every pull request.
+
+## Check That a Model Runs
+
+No automated test runs every model. The workflow smoke test in
+[install.md](./install.md#step-7-run-the-workflow-smoke-test) runs one
+formulation, PET, CFE, and t-route. Before relying on another formulation,
+especially LSTM or dHBV, run it once on your installation: a short control run
+(`simulation.tasks: [control]`) of one gage, with `sandbox --conf` and
+`sandbox --run` (see [Run a Project](./workflow.md)). For LSTM and dHBV, first
+follow [Running LSTM](./model_configuration.md#running-lstm) or
+[Running dHBV](./model_configuration.md#running-dhbv).
 
 ## Check For Runtime Errors
 

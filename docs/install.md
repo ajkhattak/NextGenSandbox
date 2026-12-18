@@ -17,16 +17,96 @@ You need Linux, an HPC system, or macOS, with:
 
 - Git, Bash, and `curl` or `wget`
 - internet access while installing
-- C, C++, and Fortran compilers, CMake, MPI, and NetCDF (on HPC, loaded as
-  modules)
+- the native libraries and compilers that ngen and the models are built with
+  (see [Native Prerequisites](#native-prerequisites))
 
 You don't need Python or conda: [pixi](https://pixi.sh) installs the locked
 environments without administrator rights.
 
 Your site settings, such as HPC modules, compilers, and the build folder, go in
 `sandbox_settings.sh`. Running `source ./sandbox_activate.sh` creates it the
-first time. A local installation can keep the defaults; on HPC, see
-[Step 2](#step-2-review-your-site-settings).
+first time. A local installation with the native prerequisites installed can
+keep the defaults; on HPC, see [Step 2](#step-2-review-your-site-settings).
+
+### Native Prerequisites
+
+`./bootstrap.sh` builds ngen, the models, and t-route against these, so install
+them, or on HPC load them as modules, before you start:
+
+| Component | Version | Needed by |
+| --- | --- | --- |
+| C and C++ compilers | GCC 11 or newer, or Apple Clang | ngen (C++20) |
+| Fortran compiler | gfortran, or Intel Fortran on HPC | models, t-route |
+| MPI, with `mpicc`, `mpicxx`, and `mpifort` | OpenMPI recommended | ngen, models, t-route |
+| CMake | 3.17 or newer | ngen, models |
+| NetCDF C and Fortran, with `nf-config` | 4.7.4 or newer | ngen, models, t-route |
+| Boost headers | 1.86 or newer | ngen |
+| UDUNITS2, with development files | 2.0 or newer | ngen |
+| SQLite3, with development files | any recent | ngen (GeoPackage input) |
+
+**macOS.** Install Apple's command-line tools, which include the C and C++
+compilers and SQLite, and the rest with [Homebrew](https://brew.sh):
+
+```bash
+xcode-select --install
+brew install gcc open-mpi cmake netcdf netcdf-fortran boost udunits pkgconf
+```
+
+Homebrew's MPI compiles C and C++ with Apple Clang and Fortran with Homebrew's
+`gfortran`, and its Boost is new enough. The defaults in `sandbox_settings.sh`
+find all of these. R, for hydrofabric subsetting, is installed in
+[Step 4](#macos).
+
+**Ubuntu and Debian.** Install the packages (on Ubuntu, several come from the
+`universe` repository):
+
+```bash
+sudo apt-get update
+sudo apt-get install build-essential gfortran cmake pkg-config \
+  openmpi-bin libopenmpi-dev libnetcdf-dev libnetcdff-dev \
+  libudunits2-dev libsqlite3-dev
+```
+
+Their Boost is older than 1.86 (Ubuntu 24.04 has 1.83), so download Boost
+instead. ngen uses only its headers, so nothing needs to be built. Use either
+command, in a folder where Boost can stay:
+
+```bash
+curl -L -O https://archives.boost.io/release/1.88.0/source/boost_1_88_0.tar.gz
+```
+
+```bash
+wget https://archives.boost.io/release/1.88.0/source/boost_1_88_0.tar.gz
+```
+
+```bash
+tar -xzf boost_1_88_0.tar.gz
+```
+
+Then set `BOOST_ROOT` to the extracted folder in `sandbox_settings.sh`, for
+example `export BOOST_ROOT="$HOME/boost/boost_1_88_0"` (see
+[Step 2](#step-2-review-your-site-settings)).
+
+**Other Linux distributions.** Install the same components from your
+distribution's development packages (often named `-devel`), with GCC 11 or
+newer.
+
+**HPC systems.** Load a matching compiler, MPI, NetCDF, CMake, UDUNITS, and
+SQLite module stack, and Boost or `BOOST_ROOT`, in `sandbox_settings.sh` (see
+[Step 2](#step-2-review-your-site-settings)).
+
+To verify the compilers and tools before building, run:
+
+```bash
+mpicxx --version     # GCC 11 or newer, or Apple Clang
+mpifort --version    # gfortran or Intel Fortran
+cmake --version      # 3.17 or newer
+nf-config --version  # NetCDF Fortran
+```
+
+`./bootstrap.sh --check` reports the same tools. Boost, UDUNITS2, and SQLite3
+are checked when `./bootstrap.sh --ngen` configures ngen; a missing one stops
+the build with its name.
 
 ## Quick Path
 
@@ -47,7 +127,9 @@ source ./sandbox_activate.sh
 ```
 
 The first `source` creates `sandbox_settings.sh` in the repository folder. Its
-defaults are suitable for a local installation. On HPC systems, open
+defaults are suitable for a local installation with the
+[native prerequisites](#native-prerequisites) installed; on Ubuntu or Debian,
+also set `BOOST_ROOT`. On HPC systems, open
 `sandbox_settings.sh` and set the items in its "HPC: set these" section:
 
 - uncomment and adjust the module commands;
@@ -185,8 +267,9 @@ the repository and is replaced by updates, while your settings file is ignored
 by Git and never changed. It loads your settings first, so the rest of
 the setup sees your modules and compilers.
 
-Local users can keep the defaults. The file has two parts. HPC users set the
-items in **HPC: set these**:
+Local users with the [native prerequisites](#native-prerequisites) installed
+can keep the defaults, apart from `BOOST_ROOT` when their Boost is older than
+1.86. The file has two parts. HPC users set the items in **HPC: set these**:
 
 - load a consistent compiler, MPI, NetCDF, and CMake module stack;
 - load a Boost module, or set `BOOST_ROOT` (ngen needs Boost 1.86 or newer;
@@ -662,7 +745,10 @@ or see [diagnostics.md](./diagnostics.md).
 
 The smoke test verifies more than package installation. It exercises
 hydrofabric subsetting, forcing preparation, configuration generation, and a
-short ngen simulation. Run it from the active Sandbox environment:
+short ngen simulation, with one formulation: PET, CFE, and t-route. It does not
+run the other models; see
+[Check That a Model Runs](./testing.md#check-that-a-model-runs) before relying
+on one, especially LSTM or dHBV. Run it from the active Sandbox environment:
 
 ```bash
 python test/sandbox_test.py --all

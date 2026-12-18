@@ -28,6 +28,7 @@ nav:
       - Scale with Launcher: launcher.md
   - Resources:
       - Directory Layout: directory_layout.md
+      - Check Subset Basins: basin_area_check.md
       - Forcing Data: forcing.md
       - OpenET Data: openet.md
       - Workflow Schematic: schematic.md

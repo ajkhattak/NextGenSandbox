@@ -467,6 +467,54 @@ policy or the policy of workers already submitted.
 For DDS, the coordinator uses the existing restart path to pass the selected
 checkpoint's worker directory to ngen-cal.
 
+### When Work Stops
+
+`sandbox-launcher status --summary` shows how many experiments are in each
+state and whether the coordinator is running; `--detailed`, or a filter such as
+`--out-of-memory`, shows which experiments they are. Worker logs are
+`<output_dir>/logs/<worker_job_name>_<job_id>.out` and `.err`.
+
+| Status shows | What happened | What the launcher does | What to do |
+| --- | --- | --- | --- |
+| `TIMEOUT` | The worker reached its walltime. | Submits it again; the calibration continues from its checkpoint. Timeouts do not count toward `max_failed_attempts`. | Nothing. If it times out again without finishing more iterations, increase `slurm.calibration.time` (or `slurm.validation.time`) and [submit again](#submit-again-with-new-settings). |
+| `FAILED`, after a node failure | Slurm lost the node (`NODE_FAIL` or `BOOT_FAIL`). | Submits it again and counts one failed attempt. | Nothing, unless the retry limit is reached (below). |
+| `FAILED`, other | The model or workflow stopped with an error. | Submits it again and counts one failed attempt. | Read the worker's `.err` log and fix the cause before the retry limit is reached. |
+| `OUT_OF_MEMORY` | The worker needed more memory than it requested. | Submits it again with the same memory and counts one failed attempt. | Increase `slurm.calibration.memory` or `mem_per_cpu` (or the validation ones) and [submit again](#submit-again-with-new-settings). |
+| `BLOCKED` | Its checkpoint is unusable or missing, or validation was requested before calibration finished. | Skips it and runs the rest; never restarts it from iteration 0. | Restore the checkpoint, or deliberately restart it from iteration 0 by moving its worker directory aside (see [Blocked Experiments](#blocked-experiments)). |
+| Coordinator heartbeat `BLOCKED`, "Automatic retry limits reached" | An experiment failed `max_failed_attempts` times since its last successful job. | Stops submitting that experiment; the coordinator ends when nothing else is left. | Fix the cause from its logs, then `sandbox-launcher submit --reset`. |
+| `Coordinator status: MISSING while campaign work remains` | The coordinator ended: it was cancelled, failed, or stopped as `BLOCKED`. | Nothing; no new workers are submitted. | Check its log, `<output_dir>/logs/<campaign>_launcher_<job_id>.out`, and its state file, `<output_dir>/launcher/<campaign>_coordinator_state.yaml`, then `sandbox-launcher submit`. |
+
+#### Submit Again With New Settings
+
+A running coordinator keeps the settings it started with. To apply changed
+memory or walltime, cancel the coordinator (status shows its job ID), then
+submit again:
+
+```bash
+scancel <coordinator_job_id>
+sandbox-launcher submit --config launcher_dds.yaml
+```
+
+Completed experiments are left alone, and incomplete calibrations continue
+from their checkpoints. Add `--reset` only when the retry limit was reached.
+
+#### What --reset Does
+
+`--reset` clears the campaign's history: past submissions, failure and
+cancellation counts, and the coordinator heartbeat. **It does not reset model
+outputs**: logs, generated configurations, checkpoints, and model outputs are
+kept, completed experiments stay complete, and calibrations continue from
+their checkpoints instead of starting over. It only makes failed or cancelled
+experiments eligible for automatic retries again.
+
+```bash
+sandbox-launcher submit --reset --config launcher_dds.yaml
+```
+
+Reset refuses to run while a worker or coordinator for the campaign is active.
+It archives the history below `<output_dir>/launcher/archive/`. To start an
+experiment over from iteration 0, move its worker directory aside instead.
+
 ### Blocked Experiments
 
 An experiment is `BLOCKED` when the launcher cannot use its saved state: its
@@ -488,20 +536,6 @@ directory aside. A running coordinator picks up the fixed experiment at its
 next poll. When only blocked or retry-limited experiments remain, the
 coordinator stops with state `BLOCKED`; submit the campaign again after fixing
 them.
-
-To forget previous Slurm failures, cancellations, and retry counts before
-submitting incomplete work again, reset the campaign history:
-
-```bash
-sandbox-launcher submit --reset --config launcher_dds.yaml
-```
-
-Reset refuses to run while a worker or coordinator for the campaign is active.
-It archives the submission history and coordinator heartbeat below
-`<output_dir>/launcher/archive/`, but preserves logs, generated configurations,
-checkpoints, and model outputs. Completed experiments therefore remain
-complete, while failed or cancelled experiments become eligible for another
-submission.
 
 Launcher artifacts are written below `general.output_dir`:
 
