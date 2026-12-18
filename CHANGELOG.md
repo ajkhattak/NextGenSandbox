@@ -181,6 +181,10 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Changed
 
+- `configs/basefiles/config_aorc.yaml` and
+  `configs/basefiles/config_sacsma.namelist.input` use placeholders instead of
+  paths from one computer. Sandbox fills these paths in for each gage, so runs
+  are not affected.
 - Documentation: `docs/prerequisites.md` lists the compilers and libraries
   ngen and the models are built with (MPI, CMake, NetCDF, Boost, UDUNITS2,
   SQLite3) and their minimum versions; `docs/install.md` refers to it before
@@ -231,6 +235,8 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Removed
 
+- `extern/ngen_cal_conf/` and `src/sandbox_subset/hf_basin_dem_twi.R`: unused
+  scripts with paths from one computer.
 - `utils/python/download_dhbv_attributes.py`: use `sandbox download dhbv`. It
   saved the files in a folder `sandbox --conf` did not search.
 - `configs/sandbox_profile.sh`. Use `sandbox_activate.sh` with site settings in
