@@ -480,7 +480,7 @@ state and whether the coordinator is running; `--detailed`, or a filter such as
 | `FAILED`, after a node failure | Slurm lost the node (`NODE_FAIL` or `BOOT_FAIL`). | Submits it again and counts one failed attempt. | Nothing, unless the retry limit is reached (below). |
 | `FAILED`, other | The model or workflow stopped with an error. | Submits it again and counts one failed attempt. | Read the worker's `.err` log and fix the cause before the retry limit is reached. |
 | `OUT_OF_MEMORY` | The worker needed more memory than it requested. | Submits it again with the same memory and counts one failed attempt. | Increase `slurm.calibration.memory` or `mem_per_cpu` (or the validation ones) and [submit again](#submit-again-with-new-settings). |
-| `BLOCKED` | Its checkpoint or a progress file is unusable or missing, or validation was requested before calibration finished. | Skips it and runs the rest; never restarts it from iteration 0. | Restore the file, or deliberately restart it from iteration 0 by moving its worker directory aside (see [Blocked Experiments](#blocked-experiments)). |
+| `BLOCKED` | Its checkpoint or a progress file is unusable or missing, or validation was requested before calibration finished. | Skips it and runs the rest; never restarts it from iteration 0. Rebuilds an unreadable `best_params.txt` by itself when it can. | Unless status says the file will be rebuilt: restore the file, or deliberately restart it from iteration 0 by moving its worker directory aside (see [Blocked Experiments](#blocked-experiments)). |
 | Coordinator heartbeat `BLOCKED`, "Automatic retry limits reached" | An experiment failed `max_failed_attempts` times since its last successful job. | Stops submitting that experiment; the coordinator ends when nothing else is left. | Fix the cause from its logs, then `sandbox-launcher submit --reset`. |
 | `Coordinator status: MISSING while campaign work remains` | The coordinator ended: it was cancelled, failed, or stopped as `BLOCKED`. | Nothing; no new workers are submitted. | Check its log, `<output_dir>/logs/<campaign>_launcher_<job_id>.out`, and its state file, `<output_dir>/launcher/<campaign>_coordinator_state.yaml`, then `sandbox-launcher submit`. |
 
@@ -520,10 +520,29 @@ experiment over from iteration 0, move its worker directory aside instead.
 An experiment is `BLOCKED` when the launcher cannot use its saved state: its
 calibration checkpoint (`*_parameter_df_state.parquet`) is unreadable or
 missing, a progress file (`best_params.txt`, or `pso_progress.json` for PSO)
-cannot be read, for example because it is empty, or validation was requested
+cannot be read and cannot be rebuilt (see below), or validation was requested
 before its calibration finished. The launcher skips that experiment, prints
 why and how to fix it, and keeps running the rest of the campaign. It never
 restarts a blocked experiment from iteration 0 on its own.
+
+**An unreadable `best_params.txt` is rebuilt automatically** when the files
+ngen-cal writes beside it agree:
+
+- DDS: from `objective_log.txt`, which holds every iteration's score, checked
+  against the checkpoint's iteration columns. The rebuilt file names the last
+  logged iteration and the best one by the calibration's target. A last log
+  line cut off while it was written is ignored.
+- PSO during the run: no rebuild is needed; the restart resumes from the saved
+  swarm in `pso_progress.json`, and the launcher takes the progress from there.
+- PSO after the run: from `pso_progress.json`, as ngen-cal writes the file at
+  the end.
+
+The launcher rebuilds the file the next time it runs or polls, keeps the
+damaged one beside it as `best_params.txt.damaged-<time>`, prints what it
+rebuilt, and continues the experiment. Until then, status lists it as
+`BLOCKED` with that note. This is the only file in a calibration worker
+directory that the launcher writes. When the files do not agree, for example
+because `objective_log.txt` is missing, the experiment stays `BLOCKED`.
 
 List blocked experiments with the fix for each:
 
@@ -533,7 +552,7 @@ sandbox-launcher status --blocked --config launcher_dds.yaml
 
 To continue a blocked calibration, restore the file that status names: a valid
 `*_parameter_df_state.parquet` checkpoint in the worker directory, or a valid
-copy of the unreadable progress file. Do not delete an unreadable
+copy of the unreadable progress file, or the files it is rebuilt from. Do not delete an unreadable
 `best_params.txt`: without it, the launcher would treat the experiment as not
 started. To start that experiment over from iteration 0, move its worker
 directory aside. A running coordinator picks up the fixed experiment at its

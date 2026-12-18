@@ -11,6 +11,7 @@ import multiprocessing
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -164,6 +165,10 @@ class ExperimentProgress:
     worker_dir: Path | None = None
     # A progress file (best_params.txt, pso_progress.json) that cannot be read.
     progress_error: str | None = None
+    # How the launcher rebuilds an unreadable best_params.txt, when it can.
+    repair: "ProgressRepair | None" = None
+    # Progress taken from another file, worth telling the user.
+    progress_note: str | None = None
 
     @property
     def started(self) -> bool:
@@ -2187,6 +2192,196 @@ def pso_completed_generations(output_dir: Path, current_iteration: int) -> int:
     return completed
 
 
+@dataclass(frozen=True)
+class ProgressRepair:
+    """A rebuilt best_params.txt, to replace an unreadable one."""
+
+    path: Path
+    content: str
+    source: str
+    summary: str
+
+
+@dataclass(frozen=True)
+class BestParamsRecovery:
+    """What can be done about an unreadable best_params.txt."""
+
+    current_iteration: int | None = None
+    objective_value: float | None = None
+    repair: ProgressRepair | None = None
+    note: str | None = None
+
+
+def _checkpoint_columns(worker_dir: Path) -> dict[Path, set[str]]:
+    """The column names of each checkpoint in a worker directory."""
+    try:
+        import pyarrow.parquet as parquet
+    except ImportError as error:
+        raise ValueError(f"pyarrow is needed to read checkpoints ({error})") from error
+
+    state_files = sorted(worker_dir.glob("*_parameter_df_state.parquet"))
+    if not state_files:
+        raise ValueError(f"{worker_dir} has no *_parameter_df_state.parquet checkpoint")
+    columns = {}
+    for state_file in state_files:
+        try:
+            columns[state_file] = set(parquet.read_schema(state_file).names)
+        except Exception as error:  # pyarrow raises several error types
+            raise ValueError(f"{state_file} cannot be read ({error})") from error
+    return columns
+
+
+def _calibration_target(output_dir: Path) -> str | float:
+    """The calibration target (min, max, or a value); Sandbox writes min."""
+    config_file = output_dir / "configs" / "calibration" / "ngen-cal_calib_config.yaml"
+    target: Any = "min"
+    if config_file.is_file():
+        config = load_yaml(config_file) or {}
+        target = ((config.get("model") or {}).get("eval_params") or {}).get("target", "min")
+    if target in ("min", "max"):
+        return target
+    if isinstance(target, (int, float)) and not isinstance(target, bool):
+        return float(target)
+    raise ValueError(f"unsupported calibration target {target!r} in {config_file}")
+
+
+def _objective_log_scores(objective_log: Path) -> dict[int, float]:
+    """Each logged iteration's score; a cut-off last line is ignored."""
+    if not objective_log.is_file():
+        raise ValueError(f"{objective_log} is missing")
+    text = objective_log.read_text()
+    lines = text.splitlines()
+    if text and not text.endswith("\n"):
+        # ngen-cal ends each line with a newline: the last line was cut off
+        # while it was written, and its score may be incomplete.
+        lines = lines[:-1]
+    scores: dict[int, float] = {}
+    for number, line in enumerate(lines, start=1):
+        if not line.strip():
+            continue
+        fields = [field.strip() for field in line.split(",")]
+        try:
+            if len(fields) != 2:
+                raise ValueError(line)
+            scores[int(fields[0])] = float(fields[1])
+        except ValueError:
+            raise ValueError(f"{objective_log} line {number} is malformed: {line!r}") from None
+    if not scores:
+        raise ValueError(f"{objective_log} has no complete iterations")
+    return scores
+
+
+def _best_iteration(scores: dict[int, float], target: str | float) -> tuple[int, float]:
+    """The best iteration as ngen-cal chooses it: the latest of equal scores."""
+    best_iteration: int | None = None
+    best_score = float("-inf") if target == "max" else float("inf")
+    for iteration in sorted(scores):
+        score = scores[iteration]
+        if target == "min":
+            better = score <= best_score
+        elif target == "max":
+            better = score >= best_score
+        else:
+            better = abs(score - target) <= abs(best_score - target)
+        if better:
+            best_iteration, best_score = iteration, score
+    if best_iteration is None:
+        raise ValueError("the objective log has no finite scores")
+    return best_iteration, best_score
+
+
+def recover_best_params(
+    best_params: Path,
+    output_dir: Path,
+    algorithm: str | None,
+) -> BestParamsRecovery:
+    """Rebuild an unreadable best_params.txt from what ngen-cal writes alongside it.
+
+    DDS logs every iteration's score in objective_log.txt and keeps every
+    iteration's parameters in the checkpoint, so best_params.txt can be
+    rebuilt from them. A PSO run in progress resumes from the saved swarm in
+    pso_progress.json and does not read best_params.txt; a finished PSO run's
+    file is rebuilt in the form ngen-cal writes at the end. Raises ValueError
+    when the other files cannot support a rebuild.
+    """
+    worker_dir = best_params.parent
+    if algorithm == "pso":
+        progress_file = output_dir / "pso_progress.json"
+        try:
+            progress = json.loads(progress_file.read_text())
+            completed = progress["completed_generations"]
+            score = float(progress["global_best"]["score"])
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            raise ValueError(f"{progress_file} cannot be used ({error})") from error
+        if isinstance(completed, bool) or not isinstance(completed, int) or completed < 0:
+            raise ValueError(f"{progress_file} has no valid completed_generations")
+        columns = _checkpoint_columns(worker_dir)
+        if all("global_best" in names for names in columns.values()):
+            return BestParamsRecovery(
+                current_iteration=completed,
+                objective_value=round(score, 3),
+                repair=ProgressRepair(
+                    path=best_params,
+                    content=f"{completed}\nglobal_best\n{score}\n",
+                    source=progress_file.name,
+                    summary=f"generation {completed}, best score {score}",
+                ),
+            )
+        if not progress.get("optimizer_state"):
+            raise ValueError(
+                f"{progress_file} has no saved swarm, so a restart would need "
+                f"{best_params.name}"
+            )
+        return BestParamsRecovery(
+            current_iteration=completed,
+            objective_value=round(score, 3),
+            note=(
+                f"{best_params} cannot be read; the PSO run resumes from the "
+                f"saved swarm in {progress_file.name}"
+            ),
+        )
+
+    objective_log = worker_dir / "objective_log.txt"
+    scores = _objective_log_scores(objective_log)
+    last_iteration = max(scores)
+    best_iteration, best_score = _best_iteration(scores, _calibration_target(output_dir))
+    for state_file, names in _checkpoint_columns(worker_dir).items():
+        for iteration in (last_iteration, best_iteration):
+            if str(iteration) not in names:
+                raise ValueError(f"{state_file.name} has no column for iteration {iteration}")
+    return BestParamsRecovery(
+        repair=ProgressRepair(
+            path=best_params,
+            content=f"{last_iteration}\n{best_iteration}\n{best_score}\n",
+            source=objective_log.name,
+            summary=(
+                f"iteration {last_iteration}, best iteration {best_iteration} "
+                f"(score {best_score})"
+            ),
+        ),
+    )
+
+
+def apply_progress_repair(repair: ProgressRepair) -> Path:
+    """Write a rebuilt file, keeping the damaged one beside it.
+
+    The damaged file is copied first and the rebuilt one then renamed into
+    place, so the experiment never lacks a best_params.txt, whose absence
+    would make it look unstarted. This is the one file in a calibration
+    worker directory that the launcher writes.
+    """
+    stamp = time.strftime("%Y%m%d%H%M%S")
+    backup = repair.path.with_name(f"{repair.path.name}.damaged-{stamp}")
+    shutil.copy2(repair.path, backup)
+    temporary = repair.path.with_name(f".{repair.path.name}.rebuilt")
+    with temporary.open("w") as stream:
+        stream.write(repair.content)
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(temporary, repair.path)
+    return backup
+
+
 def get_experiment_progress(
     metadata_index_dir: Path,
     gage_id: str,
@@ -2227,17 +2422,33 @@ def get_experiment_progress(
         )
 
     best_params = best_param_files[0]
+    progress_note = None
     try:
         current_iteration, objective_value = parse_best_params(best_params)
     except (OSError, ValueError) as error:
-        # Progress exists but cannot be read: block the experiment rather than
-        # treat it as unstarted, which would restart it from iteration 0.
-        return ExperimentProgress(
-            configured=True,
-            algorithm=algorithm,
-            worker_dir=best_params.parent,
-            progress_error=str(error),
-        )
+        # Progress exists but cannot be read. Never treat the experiment as
+        # unstarted, which would restart it from iteration 0: rebuild the file
+        # from what ngen-cal writes alongside it, or block the experiment.
+        try:
+            recovery = recover_best_params(best_params, output_dir, algorithm)
+        except (OSError, ValueError) as reason:
+            return ExperimentProgress(
+                configured=True,
+                algorithm=algorithm,
+                worker_dir=best_params.parent,
+                progress_error=f"{error}; it cannot be rebuilt automatically: {reason}",
+            )
+        if recovery.repair is not None:
+            return ExperimentProgress(
+                configured=True,
+                algorithm=algorithm,
+                worker_dir=best_params.parent,
+                progress_error=str(error),
+                repair=recovery.repair,
+            )
+        current_iteration = recovery.current_iteration
+        objective_value = recovery.objective_value
+        progress_note = recovery.note
     state_files = sorted(
         best_params.parent.glob("*_parameter_df_state.parquet"),
         key=lambda path: path.stat().st_mtime,
@@ -2270,6 +2481,7 @@ def get_experiment_progress(
         algorithm=algorithm,
         worker_dir=best_params.parent,
         progress_error=progress_error,
+        progress_note=progress_note,
     )
 
 
@@ -3010,6 +3222,13 @@ def experiment_blocking_problem(
         else "the experiment's worker directory"
     )
     if progress.progress_error:
+        if progress.repair is not None:
+            return (
+                "Calibration progress was found, but a progress file cannot be "
+                f"read: {progress.progress_error}. The launcher rebuilds it "
+                f"from {progress.repair.source} the next time it runs "
+                f"({progress.repair.summary}), keeping the damaged file."
+            )
         return (
             "Calibration progress was found, but a progress file cannot be "
             f"read: {progress.progress_error}. To continue, replace it with a "
@@ -4614,6 +4833,26 @@ def runner(
                     metadata_index_dir,
                     gage_id,
                 )
+
+        if progress.repair is not None:
+            repair = progress.repair
+            try:
+                backup = apply_progress_repair(repair)
+            except OSError as error:
+                report_blocked_experiment(
+                    gage_id,
+                    job_name,
+                    f"{repair.path} cannot be read, and rebuilding it failed: {error}.",
+                )
+                blocked_jobs.append(job_name)
+                continue
+            print(
+                f"[{gage_id}] Rebuilt {repair.path} from {repair.source}: "
+                f"{repair.summary}. The damaged file is kept as {backup.name}."
+            )
+            progress = get_experiment_progress(metadata_index_dir, gage_id)
+        elif progress.progress_note and not quiet:
+            print(f"[{gage_id}] {progress.progress_note}.")
 
         # One experiment whose saved state cannot be used must not stop the
         # campaign: skip it, explain the fix, and never restart it from zero.

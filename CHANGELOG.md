@@ -249,7 +249,10 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   campaign. The coordinator used to stop with state `FAILED` and
   schedule nothing else. The launcher now marks that experiment `BLOCKED`,
   prints how to recover it, and runs the rest of the campaign; it never
-  restarts it from iteration 0 on its own. `sandbox-launcher status --blocked`
+  restarts it from iteration 0 on its own. An unreadable `best_params.txt` is
+  rebuilt automatically when it can be: for DDS from `objective_log.txt` and
+  the checkpoint, keeping the damaged file; a PSO run resumes from its saved
+  swarm in `pso_progress.json`. `sandbox-launcher status --blocked`
   lists blocked experiments with the fix for each. Validation requested before
   calibration finished is reported the same way. See "Blocked Experiments" in
   `docs/launcher.md`.

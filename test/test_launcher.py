@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -3096,6 +3097,137 @@ class TestLauncherSelection(unittest.TestCase):
                 self.assertIn("a progress file cannot be read", problem)
                 self.assertIn("pso_progress.json", problem)
 
+    @staticmethod
+    def write_checkpoint(path: Path, columns) -> None:
+        import pandas as pd
+
+        frame = pd.DataFrame({"param": ["a", "b"], "model": ["CFE", "CFE"]})
+        for column in columns:
+            frame[str(column)] = [0.1, 0.2]
+        frame.to_parquet(path)
+
+    def dds_worker(self, root: Path, log: str, columns=range(6)) -> tuple[Path, Path]:
+        metadata_dir = root / "metadata"
+        output_dir = root / "output"
+        self._write_launcher_metadata(metadata_dir, "01109403", output_dir)
+        worker_dir = output_dir / "202607180225_ngen_test_worker"
+        worker_dir.mkdir()
+        (worker_dir / "best_params.txt").write_text("")
+        (worker_dir / "objective_log.txt").write_text(log)
+        self.write_checkpoint(worker_dir / "ngen_cal_nex-1_parameter_df_state.parquet", columns)
+        return metadata_dir, worker_dir
+
+    def test_dds_best_params_is_rebuilt_from_the_objective_log(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # Iteration 5's line was cut off while it was written; read as a
+            # number, it would be the lowest score.
+            metadata_dir, worker_dir = self.dds_worker(
+                Path(tmp), "0, 0.9\n1, 0.5\n2, 0.7\n3, 0.5\n4, 0.6\n5, 0."
+            )
+
+            progress = launcher.get_experiment_progress(metadata_dir, "01109403", status=True)
+
+            self.assertFalse(progress.started)
+            self.assertIn("is empty", progress.progress_error)
+            # ngen-cal keeps the latest of equal scores, as here iteration 3.
+            self.assertEqual(progress.repair.content, "4\n3\n0.5\n")
+            problem = launcher.experiment_blocking_problem(progress, 40, ("calibration",))
+            self.assertIn("The launcher rebuilds it from objective_log.txt", problem)
+            self.assertIn("iteration 4, best iteration 3 (score 0.5)", problem)
+
+            backup = launcher.apply_progress_repair(progress.repair)
+
+            self.assertEqual((worker_dir / "best_params.txt").read_text(), "4\n3\n0.5\n")
+            self.assertEqual(backup.read_text(), "")
+            self.assertTrue(backup.name.startswith("best_params.txt.damaged-"))
+            repaired = launcher.get_experiment_progress(metadata_dir, "01109403", status=True)
+            self.assertEqual((repaired.current_iteration, repaired.objective_value), (4, 0.5))
+            self.assertIsNone(repaired.progress_error)
+            self.assertIsNone(
+                launcher.experiment_blocking_problem(repaired, 40, ("calibration",))
+            )
+
+    def test_best_params_follows_the_calibration_target(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            metadata_dir, worker_dir = self.dds_worker(Path(tmp), "0, 0.2\n1, 0.9\n2, 0.4\n")
+            config = worker_dir.parent / "configs" / "calibration" / "ngen-cal_calib_config.yaml"
+            for target, content in (("max", "2\n1\n0.9\n"), (0.45, "2\n2\n0.4\n")):
+                with self.subTest(target=target):
+                    config.write_text(yaml.safe_dump({"model": {"eval_params": {"target": target}}}))
+                    progress = launcher.get_experiment_progress(metadata_dir, "01109403", status=True)
+                    self.assertEqual(progress.repair.content, content)
+
+    def test_best_params_is_not_rebuilt_from_files_that_disagree(self):
+        cases = (
+            (None, range(6), "objective_log.txt is missing"),
+            ("0, 0.9\n1, 0.5\n2, 0.7\n", range(2), "has no column for iteration 2"),
+            ("0, 0.9\nnot a line\n2, 0.7\n", range(6), "line 2 is malformed"),
+            ("0, nan\n", range(6), "has no finite scores"),
+        )
+        for log, columns, reason in cases:
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as tmp:
+                metadata_dir, worker_dir = self.dds_worker(Path(tmp), log or "", columns)
+                if log is None:
+                    (worker_dir / "objective_log.txt").unlink()
+
+                progress = launcher.get_experiment_progress(metadata_dir, "01109403", status=True)
+
+                self.assertIsNone(progress.repair)
+                self.assertIn("cannot be rebuilt automatically", progress.progress_error)
+                self.assertIn(reason, progress.progress_error)
+                problem = launcher.experiment_blocking_problem(progress, 40, ("calibration",))
+                self.assertIn(f"move {worker_dir} aside", problem)
+
+    def test_unreadable_pso_best_params_uses_pso_progress(self):
+        def pso_run(root: Path, columns, progress: dict) -> tuple[Path, Path]:
+            metadata_dir = root / "metadata"
+            output_dir = root / "output"
+            output_dir.mkdir()
+            sandbox_config = root / "sandbox_config.yaml"
+            sandbox_config.write_text(
+                yaml.safe_dump({"calibration": {"optimizer": {"algorithm": "pso"}}})
+            )
+            metadata_dir.mkdir()
+            (metadata_dir / "run_01109403.yml").write_text(
+                yaml.safe_dump({"output_dir": str(output_dir), "sandbox_config": str(sandbox_config)})
+            )
+            global_best = output_dir / "pso_global_best"
+            global_best.mkdir()
+            (global_best / "best_params.txt").write_text("")
+            self.write_checkpoint(global_best / "global_parameter_df_state.parquet", columns)
+            (output_dir / "pso_progress.json").write_text(json.dumps(progress))
+            return metadata_dir, global_best
+
+        saved_swarm = {
+            "completed_generations": 12,
+            "global_best": {"score": 0.25},
+            "optimizer_state": {"iterations": 40},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            # During the run: the restart resumes from the saved swarm.
+            metadata_dir, _ = pso_run(Path(tmp), range(13), saved_swarm)
+            progress = launcher.get_experiment_progress(metadata_dir, "01109403", status=True)
+            self.assertEqual((progress.current_iteration, progress.objective_value), (12, 0.25))
+            self.assertIsNone(progress.progress_error)
+            self.assertIn("resumes from the saved swarm", progress.progress_note)
+            self.assertIsNone(launcher.experiment_blocking_problem(progress, 40, ("calibration",)))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # A finished run: rewritten as ngen-cal writes it at the end.
+            metadata_dir, _ = pso_run(
+                Path(tmp), [*range(41), "global_best"], {**saved_swarm, "completed_generations": 40}
+            )
+            progress = launcher.get_experiment_progress(metadata_dir, "01109403", status=True)
+            self.assertEqual(progress.repair.content, "40\nglobal_best\n0.25\n")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # No saved swarm: the restart would need best_params.txt.
+            metadata_dir, _ = pso_run(
+                Path(tmp), range(13), {"completed_generations": 12, "global_best": {"score": 0.25}}
+            )
+            progress = launcher.get_experiment_progress(metadata_dir, "01109403", status=True)
+            self.assertIn("has no saved swarm", progress.progress_error)
+
     def test_metadata_without_calibration_manifest_is_not_configured(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -3375,6 +3507,52 @@ class TestLauncherSelection(unittest.TestCase):
             " ".join(str(value) for value in call.args) for call in output.call_args_list
         )
         self.assertIn("best_params.txt is empty", messages)
+
+    def test_runner_rebuilds_best_params_and_runs_the_experiment(self):
+        gages = ("01109403", "08070500")
+        context = self.blocked_campaign_context(gages)
+        with tempfile.TemporaryDirectory() as tmp:
+            metadata_dir, worker_dir = self.dds_worker(Path(tmp), "0, 0.9\n1, 0.5\n")
+            real_progress = launcher.get_experiment_progress
+
+            def progress(metadata_index_dir, gage_id, **kwargs):
+                if gage_id == gages[0]:
+                    return real_progress(metadata_dir, gage_id, **kwargs)
+                return launcher.ExperimentProgress(configured=True)
+
+            with (
+                patch.object(launcher, "write_slurm_worker_script"),
+                patch.object(launcher, "get_active_slurm_jobs", return_value=[]),
+                patch.object(launcher, "submitted_worker_jobs", return_value={}),
+                patch.object(launcher, "get_slurm_failure_counts", return_value={}),
+                patch.object(launcher, "is_experiment_complete", return_value=False),
+                patch.object(launcher, "get_experiment_progress", side_effect=progress),
+                patch.object(launcher, "generated_configs_need_refresh", return_value=False),
+                patch.object(launcher, "get_max_iter", return_value=40),
+                patch.object(launcher, "get_num_cpus", return_value=4),
+                patch.object(
+                    launcher,
+                    "run_experiment",
+                    return_value=launcher.ExperimentRun(Path("/tmp/main.yaml"), "200"),
+                ) as run,
+                patch("builtins.print") as output,
+            ):
+                result = launcher.runner(
+                    context, use_slurm=True, schedule_followup=False, quiet=True
+                )
+            rebuilt = (worker_dir / "best_params.txt").read_text()
+
+        self.assertEqual(rebuilt, "1\n1\n0.5\n")
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_args_list[0].args[3], "pet_cfe_01109403")
+        self.assertEqual(run.call_args_list[0].args[6].current_iteration, 1)
+        self.assertEqual(result.blocked_jobs, ())
+        messages = "\n".join(
+            " ".join(str(value) for value in call.args) for call in output.call_args_list
+        )
+        self.assertIn("Rebuilt", messages)
+        self.assertIn("iteration 1, best iteration 1 (score 0.5)", messages)
+        self.assertIn("The damaged file is kept as best_params.txt.damaged-", messages)
 
     def test_local_runner_continues_when_a_run_leaves_an_unusable_checkpoint(self):
         from concurrent.futures import ThreadPoolExecutor
