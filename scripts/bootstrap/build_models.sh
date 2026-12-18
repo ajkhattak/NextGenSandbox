@@ -516,9 +516,15 @@ build_models() {
     popd >/dev/null || return 1
 }
 
+# Stop at the first component that does not build, with an error status, so
+# ./bootstrap.sh (and --all) can tell. build_models stops by itself: it runs
+# with set -e, which does not work inside an if or || test.
 if [ "$BUILD_NGEN" == "ON" ]; then
     echo "Building ngen..."
-    build_ngen
+    if ! build_ngen; then
+        echo "Error: ngen did not build; see the messages above." >&2
+        exit 1
+    fi
 fi
 if [ "$BUILD_MODELS" == "ON" ]; then
     echo "Building models..."
@@ -526,5 +532,8 @@ if [ "$BUILD_MODELS" == "ON" ]; then
 fi
 if [ "$BUILD_TROUTE" == "ON" ]; then
     echo "Building troute..."
-    build_troute
+    if ! build_troute; then
+        echo "Error: t-route did not build; see the messages above." >&2
+        exit 1
+    fi
 fi

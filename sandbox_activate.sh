@@ -44,77 +44,83 @@ if [ ! -f "$SANDBOX_REPO/scripts/bootstrap/sandbox_env.sh" ]; then
     return 1
 fi
 
-# Site settings: sandbox_settings.sh, or the file named by SANDBOX_SETTINGS.
-# A relative SANDBOX_SETTINGS path is resolved from the repository folder.
-SANDBOX_SETTINGS="${SANDBOX_SETTINGS:-$SANDBOX_REPO/sandbox_settings.sh}"
-case "$SANDBOX_SETTINGS" in
-    /*) ;;
-    *) SANDBOX_SETTINGS="$SANDBOX_REPO/$SANDBOX_SETTINGS" ;;
-esac
+# ./bootstrap.sh --all sets SANDBOX_ACTIVATE_ENV_ONLY=1 to activate the
+# environment it has just built. The settings file and compilers are then left
+# as they are: the shell that started ./bootstrap.sh has already loaded them,
+# and module commands may not work in its child process.
+if [ "${SANDBOX_ACTIVATE_ENV_ONLY:-}" != "1" ]; then
+    # Site settings: sandbox_settings.sh, or the file named by SANDBOX_SETTINGS.
+    # A relative SANDBOX_SETTINGS path is resolved from the repository folder.
+    SANDBOX_SETTINGS="${SANDBOX_SETTINGS:-$SANDBOX_REPO/sandbox_settings.sh}"
+    case "$SANDBOX_SETTINGS" in
+        /*) ;;
+        *) SANDBOX_SETTINGS="$SANDBOX_REPO/$SANDBOX_SETTINGS" ;;
+    esac
 
-if [ ! -f "$SANDBOX_SETTINGS" ]; then
-    if [ "$SANDBOX_SETTINGS" = "$SANDBOX_REPO/sandbox_settings.sh" ]; then
-        if cp "$SANDBOX_REPO/configs/sandbox_settings.example.sh" "$SANDBOX_SETTINGS" 2>/dev/null; then
-            echo "Created $SANDBOX_SETTINGS"
-            echo "  Edit it to load modules or set compilers for this system, if needed,"
-            echo "  then source sandbox_activate.sh again."
+    if [ ! -f "$SANDBOX_SETTINGS" ]; then
+        if [ "$SANDBOX_SETTINGS" = "$SANDBOX_REPO/sandbox_settings.sh" ]; then
+            if cp "$SANDBOX_REPO/configs/sandbox_settings.example.sh" "$SANDBOX_SETTINGS" 2>/dev/null; then
+                echo "Created $SANDBOX_SETTINGS"
+                echo "  Edit it to load modules or set compilers for this system, if needed,"
+                echo "  then source sandbox_activate.sh again."
+            else
+                echo "WARNING: Could not create $SANDBOX_SETTINGS; continuing without site settings."
+            fi
         else
-            echo "WARNING: Could not create $SANDBOX_SETTINGS; continuing without site settings."
+            echo "ERROR: Settings file not found: $SANDBOX_SETTINGS"
+            echo "  Create it from configs/sandbox_settings.example.sh, or unset SANDBOX_SETTINGS"
+            echo "  to use sandbox_settings.sh."
+            return 1
         fi
+    fi
+
+    # Note compiler values inherited from the shell, so the MPI defaults below
+    # replace them but never replace values chosen in the settings file.
+    SANDBOX_INHERITED_CC="${CC-__unset__}"
+    SANDBOX_INHERITED_CXX="${CXX-__unset__}"
+    SANDBOX_INHERITED_FC="${FC-__unset__}"
+    SANDBOX_INHERITED_F90="${F90-__unset__}"
+    SANDBOX_INHERITED_F77="${F77-__unset__}"
+
+    if [ -f "$SANDBOX_SETTINGS" ]; then
+        . "$SANDBOX_SETTINGS"
+        export SANDBOX_SETTINGS
     else
-        echo "ERROR: Settings file not found: $SANDBOX_SETTINGS"
-        echo "  Create it from configs/sandbox_settings.example.sh, or unset SANDBOX_SETTINGS"
-        echo "  to use sandbox_settings.sh."
-        return 1
+        unset SANDBOX_SETTINGS
     fi
-fi
 
-# Note compiler values inherited from the shell, so the MPI defaults below
-# replace them but never replace values chosen in the settings file.
-SANDBOX_INHERITED_CC="${CC-__unset__}"
-SANDBOX_INHERITED_CXX="${CXX-__unset__}"
-SANDBOX_INHERITED_FC="${FC-__unset__}"
-SANDBOX_INHERITED_F90="${F90-__unset__}"
-SANDBOX_INHERITED_F77="${F77-__unset__}"
-
-if [ -f "$SANDBOX_SETTINGS" ]; then
-    . "$SANDBOX_SETTINGS"
-    export SANDBOX_SETTINGS
-else
-    unset SANDBOX_SETTINGS
-fi
-
-# Use the loaded MPI wrappers by default, replacing unrelated compiler values
-# inherited from the parent shell. Compilers set in the settings file are kept.
-if [ "${CC-__unset__}" = "$SANDBOX_INHERITED_CC" ] && command -v mpicc >/dev/null 2>&1; then
-    export CC="$(command -v mpicc)"
-fi
-if [ "${CXX-__unset__}" = "$SANDBOX_INHERITED_CXX" ]; then
-    if command -v mpicxx >/dev/null 2>&1; then
-        export CXX="$(command -v mpicxx)"
-    elif command -v mpic++ >/dev/null 2>&1; then
-        export CXX="$(command -v mpic++)"
+    # Use the loaded MPI wrappers by default, replacing unrelated compiler values
+    # inherited from the parent shell. Compilers set in the settings file are kept.
+    if [ "${CC-__unset__}" = "$SANDBOX_INHERITED_CC" ] && command -v mpicc >/dev/null 2>&1; then
+        export CC="$(command -v mpicc)"
     fi
-fi
-if [ "${FC-__unset__}" = "$SANDBOX_INHERITED_FC" ]; then
-    if command -v mpifort >/dev/null 2>&1; then
-        export FC="$(command -v mpifort)"
-    elif command -v mpif90 >/dev/null 2>&1; then
-        export FC="$(command -v mpif90)"
+    if [ "${CXX-__unset__}" = "$SANDBOX_INHERITED_CXX" ]; then
+        if command -v mpicxx >/dev/null 2>&1; then
+            export CXX="$(command -v mpicxx)"
+        elif command -v mpic++ >/dev/null 2>&1; then
+            export CXX="$(command -v mpic++)"
+        fi
     fi
-fi
-if [ -n "${FC:-}" ]; then
-    if [ "${F90-__unset__}" = "$SANDBOX_INHERITED_F90" ]; then
-        export F90="$FC"
+    if [ "${FC-__unset__}" = "$SANDBOX_INHERITED_FC" ]; then
+        if command -v mpifort >/dev/null 2>&1; then
+            export FC="$(command -v mpifort)"
+        elif command -v mpif90 >/dev/null 2>&1; then
+            export FC="$(command -v mpif90)"
+        fi
     fi
-    if [ "${F77-__unset__}" = "$SANDBOX_INHERITED_F77" ]; then
-        export F77="$FC"
+    if [ -n "${FC:-}" ]; then
+        if [ "${F90-__unset__}" = "$SANDBOX_INHERITED_F90" ]; then
+            export F90="$FC"
+        fi
+        if [ "${F77-__unset__}" = "$SANDBOX_INHERITED_F77" ]; then
+            export F77="$FC"
+        fi
     fi
-fi
-unset SANDBOX_INHERITED_CC SANDBOX_INHERITED_CXX SANDBOX_INHERITED_FC \
-    SANDBOX_INHERITED_F90 SANDBOX_INHERITED_F77
-if [ -z "${NETCDF_ROOT:-}" ] && command -v nf-config >/dev/null 2>&1; then
-    export NETCDF_ROOT="$(nf-config --prefix)"
+    unset SANDBOX_INHERITED_CC SANDBOX_INHERITED_CXX SANDBOX_INHERITED_FC \
+        SANDBOX_INHERITED_F90 SANDBOX_INHERITED_F77
+    if [ -z "${NETCDF_ROOT:-}" ] && command -v nf-config >/dev/null 2>&1; then
+        export NETCDF_ROOT="$(nf-config --prefix)"
+    fi
 fi
 
 export SANDBOX_REPO

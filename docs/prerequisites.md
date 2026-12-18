@@ -9,7 +9,7 @@ those.
 
 | Component | Version | Needed by |
 | --- | --- | --- |
-| C and C++ compilers | GCC 11 or newer, or Apple Clang | ngen (C++20) |
+| C and C++ compilers | C++17 support, such as GCC or Apple Clang | ngen (C++17) |
 | Fortran compiler | gfortran, or Intel Fortran | models, t-route |
 | MPI, with `mpicc`, `mpicxx`, and `mpifort` | OpenMPI recommended | ngen, models, t-route |
 | CMake | 3.17 or newer | ngen, models |
@@ -37,7 +37,15 @@ libraries.
 
 ## Check Them
 
+`./bootstrap.sh --all` checks all of them before it builds anything. It builds
+a small test program with each compiler, checks that the Fortran compiler can
+use NetCDF-Fortran's `netcdf` module, and looks for MPI, Boost, SQLite3,
+UDUNITS2, and NetCDF the way ngen's build looks for them. It lists each problem
+with a hint, and builds nothing until all are fixed (see
+[Install With One Command](install.md#install-with-one-command)).
+
 `./bootstrap.sh --check` reports the MPI compiler wrappers, the compilers they
-use, and NetCDF (`nf-config` and `NETCDF_ROOT`). CMake, Boost, UDUNITS2, and
-SQLite3 are checked when `./bootstrap.sh --ngen` configures ngen; a missing or
-too old one stops the build with its name.
+use, and NetCDF (`nf-config` and `NETCDF_ROOT`). When you build one step at a
+time, CMake, Boost, UDUNITS2, and SQLite3 are checked when
+`./bootstrap.sh --ngen` configures ngen; a missing or too old one stops the
+build with its name.

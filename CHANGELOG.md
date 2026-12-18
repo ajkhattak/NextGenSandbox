@@ -133,6 +133,17 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Added
 
+- `./bootstrap.sh --all` installs everything with one command: the Python
+  environments, the subsetting environment, ngen, the models, and t-route, in
+  that order. Before building, it checks what the build needs and lists every
+  problem with a hint: `sandbox_activate.sh` loaded, writable build folders,
+  submodules, pixi or conda, internet access, the MPI wrappers, the C, C++17,
+  and Fortran compilers (each builds a small test program), CMake, the
+  libraries ngen needs (found the way ngen's build finds them), and
+  NetCDF-Fortran's `netcdf` module. It stops at the first build step that
+  fails, with hints and the step's log in `$SANDBOX_BUILD_DIR/logs/`; running
+  it again continues with that step. The step-by-step commands are unchanged;
+  see "Install With One Command" in `docs/install.md`.
 - `sandbox --conf` downloads dHBV's trained model (MHPI's dHBV 2.1 MTS,
   `dhbv_2.1_mts.zip`) and divide attributes (`dhbv_attrs.parquet`, 164 MB) into
   `$SANDBOX_DATA_DIR/dhbv2` the first time a dHBV formulation needs them, and
@@ -181,6 +192,8 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Changed
 
+- `docs/prerequisites.md` asks for a C++17 compiler, which is what ngen's build
+  requires, instead of C++20 and GCC 11.
 - Downloads say when they can take a while: a download of 10 MB or more, such
   as the hydrofabric, asks for patience, its progress lines show the time
   taken so far, and unpacking shows the size. `sandbox --forc` prints a line
@@ -248,6 +261,8 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
+- `./bootstrap.sh --ngen` and `--troute` end with an error status when the
+  build fails. A failed ngen build could end with a success status before.
 - The starter launcher configuration, `configs/launcher/launcher_config.yaml`,
   stopped at once with `Regime source file not found`: it switched on regime
   calibration, which needs per-gage year/regime CSVs that are not shipped. It
