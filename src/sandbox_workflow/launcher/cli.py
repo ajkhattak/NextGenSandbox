@@ -162,6 +162,8 @@ class ExperimentProgress:
     checkpoint_error: str | None = None
     algorithm: str | None = None
     worker_dir: Path | None = None
+    # A progress file (best_params.txt, pso_progress.json) that cannot be read.
+    progress_error: str | None = None
 
     @property
     def started(self) -> bool:
@@ -2123,14 +2125,22 @@ def read_metadata_index_file(metadata_index_dir: Path, gage_id: str) -> dict[str
 
 
 def parse_best_params(path: Path) -> tuple[int, float]:
+    """The iteration and objective value in ngen-cal's best_params.txt."""
     lines = [line.strip() for line in path.read_text().splitlines() if line.strip()]
+    if not lines:
+        raise ValueError(f"{path} is empty")
     if len(lines) < 3:
-        raise ValueError(f"Expected at least 3 lines in {path}")
+        raise ValueError(f"{path} has {len(lines)} line(s); expected at least 3")
 
     def value(line: str) -> str:
         return line.split("=", 1)[1].strip() if "=" in line else line.strip()
 
-    return int(float(value(lines[0]))), round(float(value(lines[2])), 3)
+    try:
+        return int(float(value(lines[0]))), round(float(value(lines[2])), 3)
+    except ValueError as error:
+        raise ValueError(
+            f"{path} does not hold an iteration and an objective value ({error})"
+        ) from error
 
 
 def calibration_algorithm(metadata: dict[str, Any]) -> str | None:
@@ -2165,11 +2175,14 @@ def pso_completed_generations(output_dir: Path, current_iteration: int) -> int:
     if not progress_file.is_file():
         return current_iteration + 1
 
-    progress = json.loads(progress_file.read_text())
-    completed = progress.get("completed_generations")
+    try:
+        progress = json.loads(progress_file.read_text())
+    except json.JSONDecodeError as error:
+        raise ValueError(f"{progress_file} is not valid JSON ({error})") from error
+    completed = progress.get("completed_generations") if isinstance(progress, dict) else None
     if isinstance(completed, bool) or not isinstance(completed, int) or completed < 0:
         raise ValueError(
-            f"Invalid completed_generations in PSO progress file: {progress_file}"
+            f"{progress_file} has no valid completed_generations"
         )
     return completed
 
@@ -2214,7 +2227,17 @@ def get_experiment_progress(
         )
 
     best_params = best_param_files[0]
-    current_iteration, objective_value = parse_best_params(best_params)
+    try:
+        current_iteration, objective_value = parse_best_params(best_params)
+    except (OSError, ValueError) as error:
+        # Progress exists but cannot be read: block the experiment rather than
+        # treat it as unstarted, which would restart it from iteration 0.
+        return ExperimentProgress(
+            configured=True,
+            algorithm=algorithm,
+            worker_dir=best_params.parent,
+            progress_error=str(error),
+        )
     state_files = sorted(
         best_params.parent.glob("*_parameter_df_state.parquet"),
         key=lambda path: path.stat().st_mtime,
@@ -2228,11 +2251,14 @@ def get_experiment_progress(
     )
     if checkpoint_error is not None:
         checkpoint_file = None
-    completed_iterations = (
-        pso_completed_generations(output_dir, current_iteration)
-        if algorithm == "pso"
-        else current_iteration
-    )
+    completed_iterations = current_iteration
+    progress_error = None
+    if algorithm == "pso":
+        try:
+            completed_iterations = pso_completed_generations(output_dir, current_iteration)
+        except (OSError, ValueError) as error:
+            completed_iterations = None
+            progress_error = str(error)
 
     return ExperimentProgress(
         configured=True,
@@ -2243,6 +2269,7 @@ def get_experiment_progress(
         checkpoint_error=checkpoint_error,
         algorithm=algorithm,
         worker_dir=best_params.parent,
+        progress_error=progress_error,
     )
 
 
@@ -2977,6 +3004,18 @@ def experiment_blocking_problem(
 ) -> str | None:
     """Explain why an experiment cannot run until someone fixes it, or None."""
     calibration_requested = "calibration" in stages
+    worker = (
+        str(progress.worker_dir)
+        if progress.worker_dir is not None
+        else "the experiment's worker directory"
+    )
+    if progress.progress_error:
+        return (
+            "Calibration progress was found, but a progress file cannot be "
+            f"read: {progress.progress_error}. To continue, replace it with a "
+            "valid copy; to restart this experiment from iteration 0, move "
+            f"{worker} aside."
+        )
     if not progress.started:
         if not calibration_requested:
             return (
@@ -2986,11 +3025,6 @@ def experiment_blocking_problem(
             )
         return None
 
-    worker = (
-        str(progress.worker_dir)
-        if progress.worker_dir is not None
-        else "the experiment's worker directory"
-    )
     recovery = (
         f"To continue, restore a valid *_parameter_df_state.parquet "
         f"checkpoint in {worker}; to restart this experiment from iteration "
@@ -3370,7 +3404,7 @@ def calibration_is_complete(
     progress: ExperimentProgress,
     max_iterations: int,
 ) -> bool:
-    if not progress.started:
+    if not progress.started or progress.progress_error:
         return False
     completed = (
         progress.completed_iterations

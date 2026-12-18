@@ -244,8 +244,9 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   now runs ordinary calibration and validation, under the campaign name
   `launcher_dds`. To calibrate on selected years, add a
   `calibration_scenarios` block (see the upgrade note above).
-- One experiment with an unusable calibration checkpoint no longer stops a
-  launcher campaign. The coordinator used to stop with state `FAILED` and
+- One experiment with an unusable calibration checkpoint, or an unreadable
+  `best_params.txt` or `pso_progress.json`, no longer stops a launcher
+  campaign. The coordinator used to stop with state `FAILED` and
   schedule nothing else. The launcher now marks that experiment `BLOCKED`,
   prints how to recover it, and runs the rest of the campaign; it never
   restarts it from iteration 0 on its own. `sandbox-launcher status --blocked`

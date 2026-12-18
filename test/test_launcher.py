@@ -3033,6 +3033,69 @@ class TestLauncherSelection(unittest.TestCase):
             self.assertEqual(started.objective_value, 0.75)
             self.assertEqual(started.checkpoint_file, checkpoint)
 
+    def test_unreadable_best_params_blocks_the_experiment(self):
+        for content, expected in (
+            ("", "is empty"),
+            ("12\n", "has 1 line(s); expected at least 3"),
+            ("iteration\n12\nobjective\n", "does not hold an iteration and an objective value"),
+        ):
+            with self.subTest(content=content), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                metadata_dir = root / "metadata"
+                output_dir = root / "output"
+                self._write_launcher_metadata(metadata_dir, "01109403", output_dir)
+                worker_dir = output_dir / "202607180225_ngen_test_worker"
+                worker_dir.mkdir()
+                (worker_dir / "best_params.txt").write_text(content)
+                (worker_dir / "ngen_cal_nex-1_parameter_df_state.parquet").write_bytes(b"PAR1PAR1")
+
+                progress = launcher.get_experiment_progress(metadata_dir, "01109403", status=True)
+
+                self.assertTrue(progress.configured)
+                self.assertFalse(progress.started)
+                self.assertIn(expected, progress.progress_error)
+                self.assertFalse(launcher.calibration_is_complete(progress, 0))
+                for stages in (("calibration",), ("validation",)):
+                    problem = launcher.experiment_blocking_problem(progress, 40, stages)
+                    self.assertIn("a progress file cannot be read", problem)
+                    self.assertIn(expected, problem)
+                    self.assertIn(f"move {worker_dir} aside", problem)
+
+    def test_unreadable_pso_progress_blocks_the_experiment(self):
+        for content, expected in (
+            ("{not json", "is not valid JSON"),
+            ("[]", "has no valid completed_generations"),
+            ('{"completed_generations": -1}', "has no valid completed_generations"),
+        ):
+            with self.subTest(content=content), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                metadata_dir = root / "metadata"
+                output_dir = root / "output"
+                output_dir.mkdir()
+                sandbox_config = root / "sandbox_config.yaml"
+                sandbox_config.write_text(
+                    yaml.safe_dump({"calibration": {"optimizer": {"algorithm": "pso"}}})
+                )
+                metadata_dir.mkdir()
+                (metadata_dir / "run_01109403.yml").write_text(
+                    yaml.safe_dump({"output_dir": str(output_dir), "sandbox_config": str(sandbox_config)})
+                )
+                global_best = output_dir / "pso_global_best"
+                global_best.mkdir()
+                (global_best / "best_params.txt").write_text("40\n40\n0.25\n")
+                (global_best / "global_parameter_df_state.parquet").write_bytes(b"PAR1PAR1")
+                (output_dir / "pso_progress.json").write_text(content)
+
+                progress = launcher.get_experiment_progress(metadata_dir, "01109403", status=True)
+
+                self.assertTrue(progress.started)
+                self.assertIn(expected, progress.progress_error)
+                # The best iteration alone does not make the run complete.
+                self.assertFalse(launcher.calibration_is_complete(progress, 40))
+                problem = launcher.experiment_blocking_problem(progress, 40, ("calibration",))
+                self.assertIn("a progress file cannot be read", problem)
+                self.assertIn("pso_progress.json", problem)
+
     def test_metadata_without_calibration_manifest_is_not_configured(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -3265,6 +3328,53 @@ class TestLauncherSelection(unittest.TestCase):
             "sandbox-launcher status --blocked --config /tmp/launcher.yaml",
             messages,
         )
+
+    def test_empty_best_params_does_not_stop_other_experiments(self):
+        gages = ("01109403", "08070500")
+        context = self.blocked_campaign_context(gages)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            metadata_dir = root / "metadata"
+            output_dir = root / "output"
+            self._write_launcher_metadata(metadata_dir, gages[0], output_dir)
+            worker_dir = output_dir / "202607180225_ngen_test_worker"
+            worker_dir.mkdir()
+            (worker_dir / "best_params.txt").write_text("")
+            real_progress = launcher.get_experiment_progress
+
+            def progress(metadata_index_dir, gage_id, **kwargs):
+                if gage_id == gages[0]:
+                    return real_progress(metadata_dir, gage_id, **kwargs)
+                return launcher.ExperimentProgress(configured=True)
+
+            with (
+                patch.object(launcher, "write_slurm_worker_script"),
+                patch.object(launcher, "get_active_slurm_jobs", return_value=[]),
+                patch.object(launcher, "submitted_worker_jobs", return_value={}),
+                patch.object(launcher, "get_slurm_failure_counts", return_value={}),
+                patch.object(launcher, "is_experiment_complete", return_value=False),
+                patch.object(launcher, "get_experiment_progress", side_effect=progress),
+                patch.object(launcher, "generated_configs_need_refresh", return_value=False),
+                patch.object(launcher, "get_max_iter", return_value=40),
+                patch.object(launcher, "get_num_cpus", return_value=4),
+                patch.object(
+                    launcher,
+                    "run_experiment",
+                    return_value=launcher.ExperimentRun(Path("/tmp/main.yaml"), "200"),
+                ) as run,
+                patch("builtins.print") as output,
+            ):
+                result = launcher.runner(
+                    context, use_slurm=True, schedule_followup=False, quiet=True
+                )
+
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(run.call_args.args[3], "pet_cfe_08070500")
+        self.assertEqual(result.blocked_jobs, ("pet_cfe_01109403",))
+        messages = "\n".join(
+            " ".join(str(value) for value in call.args) for call in output.call_args_list
+        )
+        self.assertIn("best_params.txt is empty", messages)
 
     def test_local_runner_continues_when_a_run_leaves_an_unusable_checkpoint(self):
         from concurrent.futures import ThreadPoolExecutor

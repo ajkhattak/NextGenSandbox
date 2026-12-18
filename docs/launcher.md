@@ -480,7 +480,7 @@ state and whether the coordinator is running; `--detailed`, or a filter such as
 | `FAILED`, after a node failure | Slurm lost the node (`NODE_FAIL` or `BOOT_FAIL`). | Submits it again and counts one failed attempt. | Nothing, unless the retry limit is reached (below). |
 | `FAILED`, other | The model or workflow stopped with an error. | Submits it again and counts one failed attempt. | Read the worker's `.err` log and fix the cause before the retry limit is reached. |
 | `OUT_OF_MEMORY` | The worker needed more memory than it requested. | Submits it again with the same memory and counts one failed attempt. | Increase `slurm.calibration.memory` or `mem_per_cpu` (or the validation ones) and [submit again](#submit-again-with-new-settings). |
-| `BLOCKED` | Its checkpoint is unusable or missing, or validation was requested before calibration finished. | Skips it and runs the rest; never restarts it from iteration 0. | Restore the checkpoint, or deliberately restart it from iteration 0 by moving its worker directory aside (see [Blocked Experiments](#blocked-experiments)). |
+| `BLOCKED` | Its checkpoint or a progress file is unusable or missing, or validation was requested before calibration finished. | Skips it and runs the rest; never restarts it from iteration 0. | Restore the file, or deliberately restart it from iteration 0 by moving its worker directory aside (see [Blocked Experiments](#blocked-experiments)). |
 | Coordinator heartbeat `BLOCKED`, "Automatic retry limits reached" | An experiment failed `max_failed_attempts` times since its last successful job. | Stops submitting that experiment; the coordinator ends when nothing else is left. | Fix the cause from its logs, then `sandbox-launcher submit --reset`. |
 | `Coordinator status: MISSING while campaign work remains` | The coordinator ended: it was cancelled, failed, or stopped as `BLOCKED`. | Nothing; no new workers are submitted. | Check its log, `<output_dir>/logs/<campaign>_launcher_<job_id>.out`, and its state file, `<output_dir>/launcher/<campaign>_coordinator_state.yaml`, then `sandbox-launcher submit`. |
 
@@ -518,7 +518,9 @@ experiment over from iteration 0, move its worker directory aside instead.
 ### Blocked Experiments
 
 An experiment is `BLOCKED` when the launcher cannot use its saved state: its
-calibration checkpoint is unreadable or missing, or validation was requested
+calibration checkpoint (`*_parameter_df_state.parquet`) is unreadable or
+missing, a progress file (`best_params.txt`, or `pso_progress.json` for PSO)
+cannot be read, for example because it is empty, or validation was requested
 before its calibration finished. The launcher skips that experiment, prints
 why and how to fix it, and keeps running the rest of the campaign. It never
 restarts a blocked experiment from iteration 0 on its own.
@@ -529,9 +531,11 @@ List blocked experiments with the fix for each:
 sandbox-launcher status --blocked --config launcher_dds.yaml
 ```
 
-To continue a blocked calibration, restore a valid
-`*_parameter_df_state.parquet` checkpoint in the worker directory that status
-names. To start that experiment over from iteration 0, move its worker
+To continue a blocked calibration, restore the file that status names: a valid
+`*_parameter_df_state.parquet` checkpoint in the worker directory, or a valid
+copy of the unreadable progress file. Do not delete an unreadable
+`best_params.txt`: without it, the launcher would treat the experiment as not
+started. To start that experiment over from iteration 0, move its worker
 directory aside. A running coordinator picks up the fixed experiment at its
 next poll. When only blocked or retry-limited experiments remain, the
 coordinator stops with state `BLOCKED`; submit the campaign again after fixing
