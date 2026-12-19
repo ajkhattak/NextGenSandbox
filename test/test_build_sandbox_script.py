@@ -1038,6 +1038,56 @@ class TestBuildSandboxScript(unittest.TestCase):
             self.assertIn("ngen is up to date; skipping. Use --rebuild to build it again.", result.stdout)
             self.assertNotIn("Checking out pinned ngen commit", result.stdout)
 
+    def test_checking_out_ngen_forgets_its_submodule_models(self):
+        # Checking out ngen moves the models in its submodules to ngen's own
+        # commits (and its build rebuilds some there), so their records go and
+        # the models step builds them again at their pinned commits.
+        script = (self.repo_root / "scripts" / "bootstrap" / "build_models.sh").read_text()
+        submodule_models = re.search(r'NGEN_SUBMODULE_MODELS="([^"]+)"', script).group(1).split()
+        self.assertEqual(
+            submodule_models,
+            ["noah-owp-modular", "cfe", "evapotranspiration", "SoilFreezeThaw", "SoilMoistureProfiles"],
+        )
+        build_ngen = script[script.index("build_ngen()"):script.index("build_troute()")]
+        checkout = build_ngen.index('checkout_pinned_ngen "ngen"')
+        forget = build_ngen.index('remove_build_record "models/$model"')
+        self.assertLess(checkout, forget)
+        self.assertLess(forget, build_ngen.index("cmake -DCMAKE_BUILD_TYPE"))
+        self.assertIn("Build them again at their pinned versions: ./bootstrap.sh --models", script)
+
+    def test_build_status_warns_about_a_model_off_its_pinned_commit(self):
+        script = self.repo_root / "scripts" / "bootstrap" / "build_models.sh"
+        pinned = re.search(r'CFE_COMMIT="([0-9a-f]+)"', script.read_text()).group(1)
+        with tempfile.TemporaryDirectory() as tmp:
+            build, env_dir = self._fake_ngen_build(Path(tmp))
+            cfe = build / "ngen" / "extern" / "cfe" / "cfe"
+            (cfe / "cmake_build").mkdir(parents=True)
+            (cfe / "cmake_build" / "libcfebmi.dylib").write_text("")
+            git = ["git", "-C", str(cfe), "-c", "user.name=t", "-c", "user.email=t@t"]
+            subprocess.run(["git", "init", "-q", str(cfe)], check=True)
+            subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "ngen's cfe"], check=True)
+            env = {
+                "PATH": os.environ["PATH"], "HOME": tmp, "STATUS": "ON",
+                "SANDBOX_DIR": str(self.repo_root), "SANDBOX_BUILD_DIR": str(build),
+                "NGEN_DIR": str(build / "ngen"), "SANDBOX_ENV": str(env_dir),
+            }
+            output = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True).stdout
+            self.assertIn("WARN\tcfe: not at its pinned commit (./bootstrap.sh --models)", output)
+
+            # At its pinned commit, an unrecorded build is adopted by the next --models:
+            # pin CFE to the checkout's commit in a copy of the scripts.
+            head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+            self.assertNotEqual(head, pinned)
+            copy = Path(tmp) / "bootstrap"
+            copy.mkdir()
+            for name in ("build_models.sh", "build_records.sh"):
+                text = (script.parent / name).read_text()
+                (copy / name).write_text(text.replace(pinned, head))
+            output = subprocess.run(
+                ["bash", str(copy / "build_models.sh")], env=env, capture_output=True, text=True
+            ).stdout
+            self.assertIn("OK\tcfe: built (recorded at the next ./bootstrap.sh --models)", output)
+
     def test_bootstrap_offers_rebuild_and_reports_build_status(self):
         bootstrap = (self.repo_root / "bootstrap.sh").read_text()
         self.assertIn("--rebuild) BUILD_REBUILD=true", bootstrap)

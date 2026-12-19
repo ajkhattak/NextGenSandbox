@@ -440,7 +440,7 @@ when that changes:
 | Component | Rebuilt when |
 |---|---|
 | ngen | its pinned commit, the compilers (`CC`, `CXX`, `FC`), `NETCDF_ROOT`, `BOOST_ROOT`, or the Sandbox Python environment changed |
-| each model | its pinned commit or the compilers changed |
+| each model | its pinned commit or the compilers changed, and for the models in ngen's submodules (Noah-OWP-Modular, CFE, PET, SoilFreezeThaw, SoilMoistureProfiles) whenever ngen is checked out again |
 | t-route | its submodule commit, local edits to its source, the compilers, `NETCDF_ROOT`, or the Sandbox Python environment changed |
 | conda environments | their environment files, `pyproject.toml`, or the ngen-cal commit changed |
 | pixi environments | `pixi.lock` changed (pixi checks this itself) |
@@ -457,6 +457,13 @@ its Python minor version or NumPy major version changes. To build anyway, add `-
 `--rebuild` applies to the components named on the same command line. To
 rebuild only one of several, run it on its own. `--clean` deletes the build
 folders first and always rebuilds.
+
+Building ngen moves the models in its submodules to ngen's own commits of them,
+and rebuilds some of them there. So after an ngen build, run
+`./bootstrap.sh --models` to build those models again at their pinned commits;
+`./bootstrap.sh --all` does it in its next step, and `./bootstrap.sh --ngen`
+on its own says so when it finishes. Until then, `./bootstrap.sh --check`
+reports them as not at their pinned commit.
 
 `./bootstrap.sh --check` reports each component as up to date, out of date
 (with what changed), or not built yet. Model builds made before build records

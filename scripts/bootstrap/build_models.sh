@@ -36,7 +36,7 @@ fi
 # the new version. Model commits were taken from the tip of each repository's
 # main/master branch when they were pinned.
 readonly NGEN_REPOSITORY="https://github.com/NOAA-OWP/ngen"
-readonly NGEN_COMMIT="cdf43350f6be911dd59ba68e82ac212c6deefc14"
+readonly NGEN_COMMIT="dabd796f9f1f3a50e8e2ad2f085bbd06f5ef5584"
 readonly TROUTE_SUBMODULE="$SANDBOX_DIR/extern/t-route"
 
 # Models built from ngen's extern/ submodules. These commits replace the
@@ -84,6 +84,10 @@ export SANDBOX_REBUILD
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/build_records.sh"
 
 readonly MODEL_NAMES="noah-owp-modular cfe evapotranspiration SoilFreezeThaw SoilMoistureProfiles CASAM snow17 sac-sma"
+# Models whose source is one of ngen's submodules. Checking out ngen moves them to
+# ngen's submodule commits, and building ngen (NGEN_WITH_EXTERN_ALL) rebuilds
+# some of them there, so they are built again at their pinned commits afterwards.
+readonly NGEN_SUBMODULE_MODELS="noah-owp-modular cfe evapotranspiration SoilFreezeThaw SoilMoistureProfiles"
 
 # Pinned commit for each model.
 pinned_model_commit() {
@@ -151,6 +155,10 @@ report_component() {
     changes="$(build_record_changes "$name" "$expected")"
     if [ -z "$changes" ]; then
         printf "OK\t%s: up to date\n" "$label"
+    elif [ "$changes" = "no record of an earlier build" ] && [ "$step" = --models ] \
+        && [ "$(git -C "$(model_dir "$label")" rev-parse HEAD 2>/dev/null)" != "$(pinned_model_commit "$label")" ]; then
+        # For example, after ngen was checked out again (NGEN_SUBMODULE_MODELS).
+        printf "WARN\t%s: not at its pinned commit (./bootstrap.sh %s)\n" "$label" "$step"
     elif [ "$changes" = "no record of an earlier build" ] && [ "$step" = --models ]; then
         printf "OK\t%s: built (recorded at the next ./bootstrap.sh %s)\n" "$label" "$step"
     elif [ "$changes" = "no record of an earlier build" ]; then
@@ -323,6 +331,13 @@ build_ngen()
         popd >/dev/null || true
         return 1
     }
+    # The checkout moved these models off their pinned commits: forget their
+    # builds, so the models step (next in --all) builds them again.
+    local model
+    for model in $NGEN_SUBMODULE_MODELS; do
+        remove_build_record "models/$model"
+    done
+    NGEN_MOVED_MODELS=true
 
     cd ngen || return 1
 
@@ -524,6 +539,12 @@ if [ "$BUILD_NGEN" == "ON" ]; then
     if ! build_ngen; then
         echo "Error: ngen did not build; see the messages above." >&2
         exit 1
+    fi
+    if [ "${NGEN_MOVED_MODELS:-false}" = true ] && [ "$BUILD_MODELS" != "ON" ]; then
+        echo "Checking out ngen moved these models to ngen's own versions:"
+        echo "  $NGEN_SUBMODULE_MODELS"
+        echo "Build them again at their pinned versions: ./bootstrap.sh --models"
+        echo "(./bootstrap.sh --all does this in its next step.)"
     fi
 fi
 if [ "$BUILD_MODELS" == "ON" ]; then

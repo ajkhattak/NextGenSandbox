@@ -6,6 +6,17 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Upgrade notes
 
+- **ngen is pinned to a newer commit; rebuild it.** The pin moves from
+  `cdf43350f6` to `dabd796f9f`, four commits later, where NOAA-OWP/ngen pull
+  request #998 rewrote how catchment (divide) output is written. Run
+  `./bootstrap.sh --all`, or `./bootstrap.sh --ngen --models`: ngen is rebuilt
+  because its commit changed, then Noah-OWP-Modular, CFE, PET, SoilFreezeThaw,
+  and SoilMoistureProfiles are rebuilt at their pinned commits. Simulations
+  are unchanged. The divide CSV files keep their names, folder, and columns;
+  their values are now written with 9 significant digits instead of 6
+  decimals (for example `6.05218869e-05` and `0` instead of `0.000061` and
+  `0.000000`), which matters only to scripts that read them as fixed-width
+  text.
 - **Paths in a configuration may be relative to the configuration file's
   folder.** `general.input_dir`, `general.output_dir`, the gage list file,
   `general.gages.gpkg.dir`, `subsetting.hydrofabric.gpkg_path`,
@@ -310,6 +321,20 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
+- On macOS, ngen no longer crashes with a segmentation fault on basins with
+  more than one divide when no divide output is written
+  (`simulation.outputs.divide_variables: {}`, the default). The crash came from
+  ngen's handling of disabled catchment output at the old pin; the new ngen
+  pin no longer has that code. Linux builds were not affected.
+- Building ngen no longer leaves models at ngen's own commits. Checking out
+  ngen moves the models in its submodules (Noah-OWP-Modular, CFE, PET,
+  SoilFreezeThaw, SoilMoistureProfiles) to the commits ngen records, and
+  ngen's build rebuilt some of them there, such as PET, while
+  `./bootstrap.sh --models` and `--check` still reported them as up to date.
+  Now an ngen build forgets those models' builds, so the next
+  `./bootstrap.sh --models` (the next step of `--all`) builds them again at
+  their pinned commits; `./bootstrap.sh --ngen` on its own says so, and
+  `--check` reports a model that is not at its pinned commit.
 - `./bootstrap.sh --ngen` and `--troute` end with an error status when the
   build fails. A failed ngen build could end with a success status before.
 - The starter launcher configuration, `configs/launcher/launcher_config.yaml`,
