@@ -26,6 +26,24 @@ are colored for readability. Redirected output remains plain text. Set
 `NO_COLOR=1` to disable terminal colors. The check ends with a deduplicated
 `Recommended Next Steps` list based on the issues it detected.
 
+## One-Command Install Stops
+
+`./bootstrap.sh --all` stops in one of two places:
+
+- **Before building**, when a prerequisite check fails. Each failed check is a
+  `[PROBLEM]` line, and the list at the end gives a hint for each. Nothing is
+  built. Fix them, source `sandbox_activate.sh` again if you changed
+  `sandbox_settings.sh`, and run `./bootstrap.sh --all` again.
+- **During a build step.** It names the step, shows hints for it, and saves the
+  step's output in `$SANDBOX_BUILD_DIR/logs/bootstrap_all_<number>_<step>.log`.
+  Fix the cause and run `./bootstrap.sh --all` again: the steps that finished
+  are checked and skipped where they are up to date, so it continues with the
+  step that failed. The sections below cover the common causes.
+
+If a check reports a problem that you are sure is wrong, build one step at a
+time with the [Quick Path](install.md#quick-path) commands, which do not run
+these checks.
+
 ## Sandbox Environment Is Not Loaded
 
 Symptom from `./bootstrap.sh --check`:

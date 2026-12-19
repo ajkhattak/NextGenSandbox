@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-#USAGE: ./bootstrap.sh --check --sandbox --subset --ngen --models --troute
+#USAGE: ./bootstrap.sh --all
+#       ./bootstrap.sh --check --sandbox --subset --ngen --models --troute
 
 set -e
 #set -x
 
+BUILD_ALL=OFF
 RUN_CHECK=OFF
 BUILD_SANDBOX=OFF
 BUILD_SUBSET=OFF
@@ -36,8 +38,15 @@ usage() {
 Usage:
   ./bootstrap.sh [OPTIONS]
 
-Common first-time sequence (site settings, such as HPC modules, go in
-sandbox_settings.sh, which sandbox_activate.sh creates on first use):
+Site settings, such as HPC modules, go in sandbox_settings.sh, which
+sandbox_activate.sh creates on first use.
+
+First-time install with one command:
+  source ./sandbox_activate.sh
+  ./bootstrap.sh --all
+  source ./sandbox_activate.sh
+
+The same, one step at a time:
   source ./sandbox_activate.sh
   ./bootstrap.sh --check
   ./bootstrap.sh --sandbox
@@ -47,6 +56,10 @@ sandbox_settings.sh, which sandbox_activate.sh creates on first use):
   ./bootstrap.sh --check
 
 Options:
+  --all       Check the compilers, libraries, and tools the build needs, then
+              build everything in order (--sandbox, --subset, --ngen,
+              --models, --troute). Stops at the first problem; run it again
+              to continue from there. Use alone, or with --rebuild or --clean
   --check     Read-only diagnostic check
   --sandbox   Build Sandbox Python and forcing environments
   --subset    Build/install R subsetting dependencies
@@ -68,6 +81,7 @@ EOF
 for arg in "$@"; do
     case $arg in
       -h|--help) usage; exit 0 ;;
+      --all)     BUILD_ALL=ON ;;
       --check)   RUN_CHECK=ON ;;
       --sandbox) BUILD_SANDBOX=ON ;;
       --subset)  BUILD_SUBSET=ON ;;
@@ -80,8 +94,18 @@ for arg in "$@"; do
   esac
 done
 
+if [ "$BUILD_ALL" = "ON" ]; then
+    for option in "$RUN_CHECK" "$BUILD_SANDBOX" "$BUILD_SUBSET" "$BUILD_NGEN" "$BUILD_MODELS" "$BUILD_TROUTE"; do
+        if [ "$option" = "ON" ]; then
+            echo "--all builds every component in order; use it alone, or with --rebuild or --clean."
+            exit 1
+        fi
+    done
+fi
+
 echo "========================================="
 echo "Configuration:"
+echo "  ALL      : $BUILD_ALL"
 echo "  CHECK    : $RUN_CHECK"
 echo "  SANDBOX  : $BUILD_SANDBOX"
 echo "  SUBSET   : $BUILD_SUBSET"
@@ -932,12 +956,212 @@ if [ "$RUN_CHECK" = "ON" ]; then
 fi
 
 
+###############################################################
+# --all: check the prerequisites, then build each component in order. It stops
+# at the first problem. Every step skips what is already up to date, so running
+# --all again after a fix continues with the step that failed.
+
+readonly ALL_STEPS="sandbox subset ngen models troute"
+
+all_step_title() {
+    case "$1" in
+        sandbox) echo "Python environments" ;;
+        subset)  echo "Subsetting environment" ;;
+        ngen)    echo "ngen" ;;
+        models)  echo "Models" ;;
+        troute)  echo "t-route" ;;
+    esac
+}
+
+all_step_hints() {
+    case "$1" in
+        sandbox) cat <<'HINT'
+Common causes: no access to conda-forge or PyPI, a full disk or home-folder
+quota, or a pixi.lock that does not match pixi.toml. See in docs/diagnostics.md:
+  "pixi Cannot Download Packages"
+  "pixi Disk Usage"
+  "Lock File Not Up To Date"
+HINT
+            ;;
+        subset) cat <<'HINT'
+The messages above list the common causes. See in docs/diagnostics.md:
+  "Subset Build Cannot Find Conda Or Hits Home Quota"
+  "Subset R Packages Fail After The Environment Installs"
+HINT
+            ;;
+        ngen) cat <<'HINT'
+The CMake or compiler messages above name the problem, such as a library that
+was not found or compilers that do not match MPI. A compiler "terminated by
+kill signal" ran out of memory: set SANDBOX_BUILD_JOBS=1 in
+sandbox_settings.sh, or build on a node with more memory. See in
+docs/diagnostics.md:
+  "Compiler terminated by a kill signal"
+  "MPI Compiler Variables Are Not Set"
+HINT
+            ;;
+        models) cat <<'HINT'
+The CMake or compiler messages above name the model and the problem, often
+the Fortran compiler or NetCDF-Fortran. See in docs/diagnostics.md:
+  "Intel compilers with OpenMPI"
+  "Compiler terminated by a kill signal"
+HINT
+            ;;
+        troute) cat <<'HINT'
+t-route builds Fortran and Cython extensions with NetCDF-Fortran (nf-config)
+and the Sandbox Python. See in docs/diagnostics.md:
+  "Intel compilers with OpenMPI"
+  "Linux C++ Runtime Or Compiler Mismatch"
+HINT
+            ;;
+    esac
+}
+
+# Run one step's build. run_all sends its output to the terminal and the
+# step's log.
+run_all_step() {
+    case "$1" in
+        sandbox)
+            ( set -e; BUILD_SANDBOX=ON; source ./scripts/bootstrap/build_sandbox.sh )
+            ;;
+        subset)
+            ./scripts/bootstrap/build_venv_subset.sh
+            ;;
+        ngen)
+            bash ./scripts/bootstrap/build_models.sh NGEN=ON CLEAN="$BUILD_CLEAN" REBUILD="$BUILD_REBUILD"
+            ;;
+        models)
+            bash ./scripts/bootstrap/build_models.sh MODELS=ON CLEAN="$BUILD_CLEAN" REBUILD="$BUILD_REBUILD"
+            ;;
+        troute)
+            bash ./scripts/bootstrap/build_models.sh TROUTE=ON CLEAN="$BUILD_CLEAN" REBUILD="$BUILD_REBUILD"
+            ;;
+    esac
+}
+
+# Activate the environment that step 1 built, in this shell, for the steps
+# after it. The settings file is not read again: the shell that started
+# ./bootstrap.sh has loaded it, and its module commands may not work here.
+activate_built_environment() {
+    local repo="$1" status current expected
+    echo ""
+    echo "Loading the Sandbox environment for the next steps"
+    export SANDBOX_ACTIVATE_ENV_ONLY=1
+    set +e
+    source "$repo/sandbox_activate.sh"
+    status=$?
+    set -e
+    unset SANDBOX_ACTIVATE_ENV_ONLY
+    if [ "$status" -ne 0 ]; then
+        return 1
+    fi
+    if [ -n "${VIRTUAL_ENV:-}" ]; then
+        current="$(realpath "$VIRTUAL_ENV" 2>/dev/null || printf '%s' "$VIRTUAL_ENV")"
+    else
+        current="$(realpath "${CONDA_PREFIX:-}" 2>/dev/null || printf '%s' "${CONDA_PREFIX:-}")"
+    fi
+    expected="$(realpath "$SANDBOX_ENV" 2>/dev/null || printf '%s' "$SANDBOX_ENV")"
+    if [ "$current" != "$expected" ]; then
+        echo "The active Python environment is ${current:-<none>}, not $expected."
+        if [ -n "${VIRTUAL_ENV:-}" ]; then
+            echo "Deactivate the other environment (VIRTUAL_ENV=$VIRTUAL_ENV) first."
+        fi
+        return 1
+    fi
+}
+
+all_step_failed() {
+    local index="$1" step="$2" log="$3" rerun=""
+    if [ "$BUILD_CLEAN" = true ]; then
+        rerun=" without --clean, so the finished steps are kept"
+    elif [ "$BUILD_REBUILD" = true ]; then
+        rerun=" without --rebuild, so the finished steps are kept"
+    fi
+    echo ""
+    echo "========================================="
+    echo "Step $index of 5 did not finish: $(all_step_title "$step") (./bootstrap.sh --$step)"
+    echo "========================================="
+    if [ -n "$log" ]; then
+        echo "Its output is also saved in $log"
+        echo ""
+    fi
+    all_step_hints "$step"
+    echo ""
+    if [ "$index" -eq 1 ]; then
+        echo "After fixing it, run ./bootstrap.sh --all again$rerun."
+    else
+        echo "After fixing it, run ./bootstrap.sh --all again$rerun."
+        echo "Steps 1-$((index - 1)) are checked again and skipped where they are up to date,"
+        echo "so the build continues with step $index. To run only this step instead:"
+        echo "  source ./sandbox_activate.sh"
+        echo "  ./bootstrap.sh --$step"
+    fi
+}
+
+run_all() {
+    local repo step index=0 status log
+
+    repo="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+    cd "$repo"
+    source "$repo/scripts/bootstrap/check_prerequisites.sh"
+    if ! check_build_prerequisites "$repo"; then
+        prereq_print_problems
+        echo ""
+        echo "Nothing was built. Fix the problems above, then run ./bootstrap.sh --all again."
+        return 1
+    fi
+    echo ""
+    echo "All build prerequisites were found."
+
+    mkdir -p "$SANDBOX_BUILD_DIR/logs"
+    for step in $ALL_STEPS; do
+        index=$((index + 1))
+        echo ""
+        echo "========================================="
+        echo "[$index/5] $(all_step_title "$step") (./bootstrap.sh --$step)"
+        echo "========================================="
+        if [ "$step" = "subset" ] && [ "$(uname -s)" = "Darwin" ]; then
+            echo "On macOS, subsetting uses your own R; its packages were checked above."
+            continue
+        fi
+        log="$SANDBOX_BUILD_DIR/logs/bootstrap_all_${index}_${step}.log"
+        set +e
+        run_all_step "$step" 2>&1 | tee "$log"
+        status="${PIPESTATUS[0]}"
+        set -e
+        if [ "$status" -ne 0 ]; then
+            all_step_failed "$index" "$step" "$log"
+            return 1
+        fi
+        if [ "$step" = "sandbox" ] && ! activate_built_environment "$repo"; then
+            all_step_failed "$index" "$step" ""
+            return 1
+        fi
+    done
+
+    echo ""
+    echo "========================================="
+    echo "All 5 steps finished"
+    echo "========================================="
+    run_check
+    echo ""
+    echo "Load the Sandbox environment in this terminal, and in each new one:"
+    echo "  source ./sandbox_activate.sh"
+    echo "Then run the smoke test:"
+    echo "  python test/sandbox_test.py --all"
+}
+
+
 # Run steps
 # --clean deletes build folders first, so it always rebuilds.
 if [ "$BUILD_CLEAN" = true ]; then
     BUILD_REBUILD=true
 fi
 export SANDBOX_REBUILD="$BUILD_REBUILD"
+
+if [ "$BUILD_ALL" = "ON" ]; then
+    run_all
+    exit 0
+fi
 
 if [ "$BUILD_SANDBOX" = "ON" ]; then
     source ./scripts/bootstrap/build_sandbox.sh

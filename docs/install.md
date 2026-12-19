@@ -3,7 +3,9 @@
 This guide explains how to install NextGenSandbox and verify that its core
 workflow runs on a new machine.
 
-- Use the [Quick Path](#quick-path) for the shortest first-time setup.
+- Use [Install With One Command](#install-with-one-command) to check the
+  build prerequisites and build everything with `./bootstrap.sh --all`.
+- Use the [Quick Path](#quick-path) to run the same steps one at a time.
 - Use the [Detailed Installation](#detailed-installation) sections for
   platform-specific guidance and expected results.
 - See [diagnostics.md](./diagnostics.md) when a check or build step fails.
@@ -29,10 +31,72 @@ first time. A local installation can keep the defaults; on HPC, see
 [Step 2](#step-2-review-your-site-settings).
 
 
+## Install With One Command
+
+`./bootstrap.sh --all` builds everything in order, the same steps as the
+[Quick Path](#quick-path): the Python environments, the subsetting
+environment, ngen, the models, and t-route. Run these commands from Bash or
+zsh:
+
+```bash
+git clone --recurse-submodules https://github.com/ajkhattak/NextGenSandbox.git
+cd NextGenSandbox
+source ./sandbox_activate.sh
+```
+
+The first `source` creates `sandbox_settings.sh`. On a laptop or workstation,
+its defaults are usually enough. On HPC, set the items in its "HPC: set these"
+section first (see [Quick Path step 1](#1-clone-and-load-the-environment-profile)),
+then source `sandbox_activate.sh` again. Then build:
+
+```bash
+./bootstrap.sh --all
+source ./sandbox_activate.sh
+```
+
+The last `source` loads the new environment in your terminal; source
+`sandbox_activate.sh` in each new terminal too. Then
+[run the smoke test](#5-run-the-smoke-test).
+
+Before it builds anything, `--all` checks what the build needs and lists every
+problem it finds, each with a hint:
+
+- that `sandbox_activate.sh` is loaded, the build and data folders can be
+  written, and the submodules are downloaded;
+- pixi (or conda), and internet access to github.com, conda.anaconda.org, and
+  pypi.org;
+- the MPI compiler wrappers, and the C, C++17, and Fortran compilers, by
+  building a small test program with each;
+- CMake 3.17 or newer, and the libraries ngen needs (MPI, Boost 1.86 or newer,
+  SQLite3, UDUNITS2, and NetCDF), looked for the way ngen's build looks for
+  them;
+- NetCDF-Fortran, and that the Fortran compiler can use its `netcdf` module;
+- on macOS, Homebrew's `gcc` and `netcdf-fortran`, which t-route is built with,
+  and R with the subsetting packages.
+
+If any check fails, nothing is built: fix the problems and run
+`./bootstrap.sh --all` again. The [Build Prerequisites](prerequisites.md) page
+lists what to install or load.
+
+If a build step fails, `--all` stops there and shows hints for that step. Each
+step's output is also saved in `$SANDBOX_BUILD_DIR/logs/`. After the fix, run
+`./bootstrap.sh --all` again: the steps that finished are checked and skipped
+where they are up to date, so the build continues with the step that failed.
+To rerun only that step, use its option from the [Quick Path](#quick-path),
+such as `./bootstrap.sh --ngen`.
+
+On HPC, building ngen and the models takes a while and runs two compiler
+processes at a time (`SANDBOX_BUILD_JOBS`). If your login nodes limit long or
+memory-heavy jobs, run `--all` in an interactive job on a node with internet
+access. A compiler "terminated by kill signal" ran out of memory; see
+[diagnostics.md](diagnostics.md#compiler-terminated-by-a-kill-signal).
+
 ## Quick Path
 
-Run these commands from Bash or zsh. HPC users should first identify a matched
-compiler, MPI, NetCDF, and CMake module stack for their site.
+These are the steps that `./bootstrap.sh --all` runs, one at a time, so you can
+check each result. Run these commands from Bash or zsh. HPC users should first
+identify a matched compiler, MPI, NetCDF, and CMake module stack for their
+site.
 
 ### 1. Clone and load the environment profile
 
