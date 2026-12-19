@@ -1,7 +1,7 @@
 # Run a NextGenSandbox Project
 
-This guide assumes that the installation smoke test has passed and the project
-configuration files have been reviewed. It walks through one project from
+This guide assumes that the [first run](tutorial_offline.md) works and the
+project configuration files have been reviewed. It walks through one project from
 resource preparation to model execution, then introduces parallel resource
 preparation and Sandbox Launcher.
 

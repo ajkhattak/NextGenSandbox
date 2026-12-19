@@ -1,8 +1,8 @@
 # Test NextGenSandbox Changes
 
 These tests are intended for contributors and developers. A user installing
-NextGenSandbox only needs the installation check and workflow smoke test in
-[install.md](./install.md).
+NextGenSandbox only needs `./bootstrap.sh --check` and the
+[first run](./tutorial_offline.md).
 
 Load the Sandbox environment, with the same settings file used to build the
 installation, before running the test suites:
@@ -68,11 +68,33 @@ SANDBOX_TEST_MODEL_TABLES=/tmp/model_tables python -m pytest test/test_formulati
 Without the tables, the test is skipped with these instructions. GitHub Actions
 downloads the tables and runs the test on every pull request.
 
+## Full Workflow Check (Online)
+
+The [first run](./tutorial_offline.md) uses data that ships in the repository.
+To check the steps that download data as well, hydrofabric subsetting and
+forcing preparation, run the workflow smoke test:
+
+```bash
+python test/sandbox_test.py --all
+```
+
+It subsets gage 01308000, prepares its forcing from AORC, generates the
+configurations, and runs a short simulation. The first run downloads the
+NextGenSandbox CONUS hydrofabric from
+[Zenodo](https://zenodo.org/records/25265509) (2.4 GB, about 8.2 GB of free
+space while it is unpacked) into `$SANDBOX_DATA_DIR/hydrofabric`; later runs
+reuse it. To download it ahead of time, for example on an HPC login node, run
+`sandbox download hydrofabric`. To test with another hydrofabric file, add
+`--gpkg <path/to/file.gpkg>`. Expected final message:
+
+```text
+SUCCESS: NextGenSandbox smoke test completed. Installation and the core workflow are ready.
+```
+
 ## Check That a Model Runs
 
-No automated test runs every model. The workflow smoke test in
-[install.md](./install.md#step-7-run-the-workflow-smoke-test) runs one
-formulation, PET, CFE, and t-route. Before relying on another formulation,
+No automated test runs every model. The [first run](./tutorial_offline.md)
+and the workflow smoke test run one formulation, PET, CFE, and t-route. Before relying on another formulation,
 especially LSTM or dHBV, run it once on your installation: a short control run
 (`simulation.tasks: [control]`) of one gage, with `sandbox --conf` and
 `sandbox --run` (see [Run a Project](./workflow.md)). For LSTM and dHBV, first

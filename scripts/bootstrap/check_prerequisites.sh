@@ -395,7 +395,7 @@ prereq_check_macos() {
     rscript="$(command -v Rscript 2>/dev/null || true)"
     if [ -z "$rscript" ]; then
         prereq_problem "Rscript not found; on macOS, subsetting uses your own R" \
-            "Install R from https://cran.r-project.org/bin/macosx/, then the subsetting packages: Rscript src/sandbox_subset/install_load_libs.R --install. See \"Step 4\" in docs/install.md."
+            "Install R from https://cran.r-project.org/bin/macosx/, then the subsetting packages: Rscript src/sandbox_subset/install_load_libs.R --install. See \"Step 4\" in docs/install_details.md."
         return
     fi
     for package in sf terra hfsubsetR zonal; do

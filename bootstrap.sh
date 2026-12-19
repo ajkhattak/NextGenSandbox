@@ -1144,10 +1144,13 @@ run_all() {
     echo "========================================="
     run_check
     echo ""
-    echo "Load the Sandbox environment in this terminal, and in each new one:"
-    echo "  source ./sandbox_activate.sh"
-    echo "Then run the smoke test:"
-    echo "  python test/sandbox_test.py --all"
+    echo "Setup is complete. Next:"
+    echo "  1. Load the Sandbox environment in this terminal, and in each new one:"
+    echo "       source ./sandbox_activate.sh"
+    echo "  2. First run, offline (under a minute; docs/tutorial_offline.md):"
+    echo "       sandbox --conf --run -i examples/tutorial/1_offline/sandbox_config.yaml"
+    echo "       python examples/tutorial/plot_hydrograph.py examples/tutorial/1_offline/sandbox_config.yaml"
+    echo "  3. Configure your own project: docs/configuration.md"
 }
 
 

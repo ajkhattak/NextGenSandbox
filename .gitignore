@@ -110,5 +110,10 @@ test/*
 # The ngen-cal plugin tests
 !test/plugins/
 
-# Written by sandbox when it runs a Sandbox Launcher configuration
+# Written by sandbox next to a configuration with relative paths or a Sandbox
+# Launcher configuration
 .*.sandbox.yaml
+
+# Tutorial: keep its input data (data/ is ignored above), not its outputs
+!examples/tutorial/*/data/
+examples/tutorial/*/output/

@@ -46,7 +46,7 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   Add `--rebuild` to build them anyway. Existing model builds are kept when
   they match their pinned commit and the current compilers; ngen and t-route
   are rebuilt once. `./bootstrap.sh --check` has a new **Build Status**
-  section. See "Rebuilding" in `docs/install.md`.
+  section. See "Rebuilding" in `docs/install_details.md`.
 - **`sandbox --subset` downloads the hydrofabric when `gpkg_path` is not
   set.** `subsetting.hydrofabric.gpkg_path` is now optional. Without it,
   `--subset` uses the NextGenSandbox CONUS hydrofabric
@@ -150,9 +150,20 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   `docs/observations.md`.
 - `./bootstrap.sh --subset` is no longer supported on macOS. Install the
   subsetting R packages into your own R installation instead (see Step 4 in
-  `docs/install.md`).
+  `docs/install_details.md`).
 
 ### Added
+
+- A first run, offline: `examples/tutorial/1_offline` runs gage 01308000
+  (three divides) for water year 2017 with PET, CFE, and t-route, from data
+  that ships in the repository (`data/`: the basin's geopackage, its forcing,
+  and its USGS streamflow, 1.7 MB): no downloads and no internet, in under a
+  minute. `examples/tutorial/plot_hydrograph.py` plots the run against the
+  observations and prints its KGE and NSE. The new
+  `docs/tutorial_offline.md` runs it and walks through the outputs; it is step
+  2 of Getting Started, after the installation.
+  `examples/tutorial/make_offline_data.py` (for maintainers) writes the data
+  from the files the full workflow makes.
 
 - `./bootstrap.sh --all` installs everything with one command: the Python
   environments, the subsetting environment, ngen, the models, and t-route, in
@@ -212,6 +223,20 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 - pixi troubleshooting sections in `docs/diagnostics.md`.
 
 ### Changed
+
+- `./bootstrap.sh --all` ends with your next steps: load the environment, the
+  first run (`examples/tutorial/1_offline`), then configuring your project. It
+  no longer suggests `python test/sandbox_test.py --all`, which downloads the
+  2.4 GB hydrofabric; the smoke test is now described in `docs/testing.md`,
+  as the check of the steps that download data.
+- The installation guide is shorter: `docs/install.md` keeps "Install With One
+  Command" and the step-by-step Quick Path, whose last step is now
+  `./bootstrap.sh --check`, and points to the first run. The detailed steps
+  (site settings and HPC toolchains, pixi and conda, the subsetting
+  dependencies on Linux and macOS, the builds, rebuilding, and the pinned
+  versions) moved to the new `docs/install_details.md`, "Install in Detail"
+  under Help, with Build Prerequisites. The Getting Started steps are numbered
+  in the navigation.
 
 - `test/configs/sandbox_config.yaml` uses `../input` and `../output`, relative
   to its folder, and `python test/sandbox_test.py` runs it as it is instead of

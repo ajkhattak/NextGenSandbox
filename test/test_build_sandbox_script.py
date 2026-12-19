@@ -1377,7 +1377,7 @@ class TestBuildSandboxScript(unittest.TestCase):
         self.assertIn('install_hint <- if (os_type == "Darwin")', r_script)
         self.assertIn("in RStudio, open src/sandbox_subset/install_load_libs.R and click Source", r_script)
 
-        install_doc = (self.repo_root / "docs" / "install.md").read_text()
+        install_doc = (self.repo_root / "docs" / "install_details.md").read_text()
         self.assertIn("brew install --cask r-app", install_doc)
         # RStudio does not inherit SANDBOX_DIR from the shell profile.
         self.assertNotIn('Sys.getenv("SANDBOX_DIR")', install_doc)

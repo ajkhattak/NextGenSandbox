@@ -22,11 +22,11 @@ theme:
 nav:
   - Home: index.md
   - Getting Started:
-      - Installation: install.md
-      - Build Prerequisites: prerequisites.md
-      - Configuration: configuration.md
-      - Run a Project: workflow.md
-      - Scale with Launcher: launcher.md
+      - "1. Install": install.md
+      - "2. First Run (Offline)": tutorial_offline.md
+      - "3. Configure Your Project": configuration.md
+      - "4. Run Your Project": workflow.md
+      - "5. Scale with Launcher": launcher.md
   - Resources:
       - Directory Layout: directory_layout.md
       - Check Subset Basins: basin_area_check.md
@@ -41,6 +41,8 @@ nav:
       - Observations and Objectives: observations.md
   - Help:
       - Diagnostics: diagnostics.md
+      - Install in Detail: install_details.md
+      - Build Prerequisites: prerequisites.md
       - Testing: testing.md
 
 markdown_extensions:

@@ -3,8 +3,7 @@
 `./bootstrap.sh` builds ngen, the models, and t-route from source, against the
 compilers and libraries below. Install them yourself, or on HPC load them as
 modules, before building ngen
-([Step 5](install.md#step-5-build-ngen-models-and-t-route) of the
-installation). The Python and R environments need none of them: pixi installs
+([Install in Detail: Step 5](install_details.md#step-5-build-ngen-models-and-t-route)). The Python and R environments need none of them: pixi installs
 those.
 
 | Component | Version | Needed by |
@@ -24,7 +23,7 @@ libraries.
 ## Where They Come From
 
 - **HPC systems.** Load them as modules in `sandbox_settings.sh` (see
-  [Step 2](install.md#step-2-review-your-site-settings)).
+  [Install in Detail: Step 2](install_details.md#step-2-review-your-site-settings)).
   `utils/setup_hpc.sh` shows an example module set.
 - **Linux.** Use your distribution's packages. `utils/setup_ec2.sh` lists the
   packages for dnf-based systems such as Amazon Linux, and can build NetCDF,

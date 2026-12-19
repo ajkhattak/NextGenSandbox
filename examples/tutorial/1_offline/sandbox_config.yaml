@@ -1,0 +1,63 @@
+# yaml-language-server: $schema=../../../configs/sandbox_config.schema.json
+# NextGenSandbox tutorial, stage 1: a first run, offline.
+#
+# Gage 01308000 (3 divides), water year 2017, PET + CFE + t-route.
+# Everything the run needs is in data/; no download, no subsetting.
+# Relative paths are taken from this file's folder.
+#
+#   sandbox --conf --run -i examples/tutorial/1_offline/sandbox_config.yaml
+#   python examples/tutorial/plot_hydrograph.py examples/tutorial/1_offline/sandbox_config.yaml
+#
+# Guide: docs/tutorial_offline.md
+
+general:
+  input_dir: "data"
+  output_dir: "output"
+  resource_layout: gage
+  domain: conus
+  gages:
+    option: gpkg
+    gpkg:
+      dir: "data/gage_<gage_id>.gpkg"
+
+forcings:
+  format: ".nc"
+  forcing_dir: "data/forcing_<gage_id>.nc"
+  rechunk: false   # the file is already laid out by catchment
+  time:
+    start: "2016-10-01"
+    end: "2017-09-30 23:00:00"
+  gages: all
+
+observations:
+  streamflow:
+    layout: point
+    path: "data/streamflow_<gage_id>.csv"
+    time_column: value_time
+    value_column: value
+    units: "m3/s"
+
+formulations:
+  pet_cfe:
+    models: "PET, CFE, T-ROUTE"
+    verbosity: 0
+
+simulation:
+  tasks: [control]
+  gages: all
+  time:
+    control:
+      start: "2016-10-01"
+      spinup: "3 months"
+      end: "2017-09-30 23:00:00"
+  outputs:
+    # Written to one CSV file per divide, in output/.../outputs/div/
+    divide_variables:
+      RAIN_RATE:
+        units: "m/h"
+      ACTUAL_ET:
+        units: "m/h"
+      Q_OUT:
+        units: "m/h"
+  partitioning:
+    mode: serial

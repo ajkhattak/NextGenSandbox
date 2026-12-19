@@ -214,7 +214,7 @@ Sandbox could not install pixi into <build folder>/pixi.
 ```
 
 When no pixi is found, the build downloads pixi from `github.com` into
-`$SANDBOX_BUILD_DIR/pixi` (see [pixi](./install.md#pixi)). The messages just
+`$SANDBOX_BUILD_DIR/pixi` (see [pixi](./install_details.md#pixi)). The messages just
 before that line say why it failed:
 
 - `Could not download pixi`: this computer cannot reach `github.com`. Run the
@@ -224,7 +224,7 @@ before that line say why it failed:
   changed on the way, often by a proxy. Run the build again.
 - `cannot install pixi on <system>`: `pixi.lock` does not cover this computer.
   Build with conda: set `SANDBOX_ENV_TOOL=conda` (see
-  [Build with conda instead of pixi](./install.md#build-with-conda-instead-of-pixi)).
+  [Build with conda instead of pixi](./install_details.md#build-with-conda-instead-of-pixi)).
 
 You can also install pixi yourself, without administrator rights, using either
 command:
@@ -328,7 +328,7 @@ source ./sandbox_activate.sh
 ./bootstrap.sh --ngen --models --troute
 ```
 
-Once the smoke test passes, delete the old copies:
+Once the [first run](tutorial_offline.md) works, delete the old copies:
 
 ```bash
 rm -rf "$SANDBOX_BUILD_DIR"/venv/*.pre-pixi.* "$SANDBOX_BUILD_DIR"/rvenv/*.pre-pixi.*

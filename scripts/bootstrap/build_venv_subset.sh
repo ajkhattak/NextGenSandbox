@@ -22,7 +22,7 @@ On macOS, hydrofabric subsetting uses your own R installation. To set it up:
        ./bootstrap.sh --check
 
 sandbox --subset then uses the Rscript on your PATH.
-Details: "Step 4" in docs/install.md (macOS section).
+Details: "Step 4" in docs/install_details.md (macOS section).
 EOF
   exit 1
 fi

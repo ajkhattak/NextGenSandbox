@@ -15,27 +15,33 @@ Read the complete
 
 First-time users should follow these guides in order:
 
-1. **[Install and verify NextGenSandbox](docs/install.md)**
+1. **[Install NextGenSandbox](docs/install.md)**
 
-   Build the environments, ngen, models, and t-route, then confirm the
-   installation with the workflow smoke test.
+   Build the environments, ngen, models, and t-route with one command,
+   `./bootstrap.sh --all`.
 
-2. **[Configure a project](docs/configuration.md)**
+2. **[First run, offline](docs/tutorial_offline.md)**
 
-   Understand the single project `sandbox_config.yaml`, model defaults, and
-   the settings that control resources, simulations, and calibration.
+   Run a small basin for one year with data that ships in the repository,
+   plot its streamflow against the observations, and find your way around
+   the outputs. Under a minute, with no downloads.
 
-3. **[Run a project](docs/workflow.md)**
+3. **[Configure a project](docs/configuration.md)**
 
-   Prepare hydrofabric and forcing resources, generate model files, inspect the
-   command with dry run, and execute the simulation or calibration.
+   Set up the configuration file for your project: its folders, gages,
+   models, and time periods.
 
-4. **[Scale with Sandbox Launcher](docs/launcher.md)** *(optional)*
+4. **[Run a project](docs/workflow.md)**
+
+   Prepare hydrofabric and forcing resources, generate model files, inspect
+   the command with dry run, and execute the simulation or calibration.
+
+5. **[Scale with Sandbox Launcher](docs/launcher.md)** *(optional)*
 
    Apply working configuration templates across many gages and formulations,
    run locally, or submit jobs through Slurm.
 
-Each guide ends with the next step in this sequence. Complete the smoke test
+Each guide ends with the next step in this sequence. Complete the first run
 before configuring a custom project, and validate one normal project before
 scaling it with Launcher.
 

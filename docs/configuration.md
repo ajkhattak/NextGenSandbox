@@ -13,8 +13,10 @@ When the configuration is ready, continue to [Run a Project](workflow.md).
 
 ## Before You Begin
 
-Finish the [installation](install.md): the final `./bootstrap.sh --check` and
-the smoke test should pass.
+Finish the [installation](install.md) and the
+[first run](tutorial_offline.md). The first run's configuration,
+`examples/tutorial/1_offline/sandbox_config.yaml`, is a complete small example
+to compare with as you write your own.
 
 Most settings in the starter file can stay as they are. For a first project,
 you set these:
