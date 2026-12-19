@@ -107,7 +107,8 @@ class SandboxContext:
 
         with open(self.sandbox_config_path, "r") as file:
             self.sandbox_config = yaml.safe_load(file)
-        # A Sandbox Launcher file with one formulation runs as the launcher reads it.
+        # Relative paths are taken from the file's folder; a Sandbox Launcher file
+        # with one formulation runs as the launcher reads it.
         self.sandbox_config = launcher_files.as_sandbox_config(
             self.sandbox_config,
             Path(self.sandbox_config_path).resolve().parent,

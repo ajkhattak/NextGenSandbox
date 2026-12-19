@@ -159,12 +159,12 @@
       "properties": {
         "input_dir": {
           "title": "Input Dir",
-          "description": "Full path of the folder for subset inputs (hydrofabric, forcing), starting with /.",
+          "description": "Folder for subset inputs (hydrofabric, forcing). A relative path is taken from this file's folder.",
           "type": "string"
         },
         "output_dir": {
           "title": "Output Dir",
-          "description": "Full path of the folder for model outputs, starting with /.",
+          "description": "Folder for model outputs. A relative path is taken from this file's folder.",
           "type": "string"
         },
         "resource_layout": {

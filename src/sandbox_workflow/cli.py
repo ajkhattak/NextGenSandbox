@@ -603,15 +603,20 @@ def main():
 
     if len(sys.argv) >= 2:
         check_config_before_run(sandbox_config)
-        # A Sandbox Launcher file with one formulation: every step, including the
-        # R subsetting and parallel jobs, reads its Sandbox configuration.
-        launcher_file = Path(sandbox_config)
-        sandbox_config = launcher_files.sandbox_config_file(launcher_file)
-        if sandbox_config != launcher_file:
+        # Relative paths, or a Sandbox Launcher file with one formulation: every
+        # step, including the R subsetting and parallel jobs, reads the copy with
+        # full paths that sandbox writes next to the file.
+        config_file = Path(sandbox_config)
+        sandbox_config = launcher_files.sandbox_config_file(config_file)
+        if sandbox_config != config_file:
+            ignored = (
+                "its launcher settings are ignored, and "
+                if launcher_files.is_launcher_config(yaml.safe_load(config_file.read_text()))
+                else ""
+            )
             print(
-                f"Running {launcher_file.name} with sandbox: its launcher settings are "
-                f"ignored, and relative paths are taken from {launcher_file.resolve().parent}. "
-                f"Settings used: {sandbox_config}"
+                f"Running {config_file.name}: {ignored}relative paths are taken from "
+                f"{config_file.resolve().parent}. Settings used: {sandbox_config}"
             )
 
     # --subset and --forc download data; stop at once when it cannot be reached.

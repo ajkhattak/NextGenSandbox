@@ -42,18 +42,8 @@ class TestShippedConfigs(unittest.TestCase):
                     self.assertIn("replace the placeholder", issue.message, issue.format())
 
     def test_smoke_test_config_is_valid(self):
-        # test/sandbox_test.py replaces the relative input_dir and output_dir
-        # with full paths before it runs; nothing else needs changing.
-        config = yaml.safe_load(SMOKE_CONFIG.read_text())
-        report = config_schema.validate_config(config)
-        self.assertEqual(
-            {issue.path for issue in report.errors},
-            {"general.input_dir", "general.output_dir"},
-            report.format(),
-        )
-        config["general"]["input_dir"] = str(SMOKE_CONFIG.parents[1] / "input")
-        config["general"]["output_dir"] = str(SMOKE_CONFIG.parents[1] / "output")
-        report = config_schema.validate_config(config)
+        # Its relative input_dir and output_dir are taken from its folder.
+        _, report = config_schema.load_and_validate(SMOKE_CONFIG)
         self.assertEqual(report.errors, [], report.format())
 
     def test_default_config_is_valid_once_placeholders_are_replaced(self):
@@ -190,13 +180,19 @@ class TestSchemaMessages(unittest.TestCase):
         self.assertIn(("warning", "subsetting.hydrofabric.gpkg_path"), found)
         self.assertIn(("error", "general.input_dir"), found)
 
-    def test_project_folders_must_be_full_paths(self):
+    def test_project_folders_may_be_relative_or_start_with_a_tilde(self):
+        for value in ("inputs", "./inputs", "../inputs", "~/inputs"):
+            with self.subTest(value=value):
+                self.config["general"]["input_dir"] = value
+                self.config["general"]["output_dir"] = value.replace("inputs", "outputs")
+                _, found = issues(self.config)
+                self.assertNotIn(("error", "general.input_dir"), found)
+                self.assertNotIn(("error", "general.output_dir"), found)
+
+    def test_project_folders_with_variables_or_empty_are_errors(self):
         cases = {
-            "inputs": ("is a relative path", os.path.join(os.getcwd(), "inputs")),
-            "./inputs": ("is a relative path", os.path.join(os.getcwd(), "inputs")),
-            "~/inputs": ("does not expand ~", os.path.expanduser("~/inputs")),
-            "$HOME/inputs": ("does not expand ~", os.path.expanduser("~/inputs")),
-            "/data/$USER/inputs": ("does not expand ~", None),
+            "$HOME/inputs": ("does not expand environment variables", os.path.expanduser("~/inputs")),
+            "/data/$USER/inputs": ("does not expand environment variables", None),
             "  ": ("is empty", None),
         }
         for value, (problem, suggestion) in cases.items():
@@ -208,12 +204,6 @@ class TestSchemaMessages(unittest.TestCase):
                 if suggestion:
                     self.assertIn(suggestion, message)
 
-        self.config["general"]["input_dir"] = str(Path(self.tmp.name) / "inputs")
-        self.config["general"]["output_dir"] = "outputs"
-        _, found = issues(self.config)
-        self.assertNotIn(("error", "general.input_dir"), found)
-        self.assertIn(("error", "general.output_dir"), found)
-
     def test_launcher_configs_may_use_relative_project_folders(self):
         # Sandbox Launcher resolves them against its configuration file's folder.
         self.config["general"]["input_dir"] = "inputs"
@@ -221,16 +211,17 @@ class TestSchemaMessages(unittest.TestCase):
         _, found = issues(self.config)
         self.assertNotIn(("error", "general.input_dir"), found)
 
-    def test_relative_paths_are_explained_from_the_file_folder(self):
+    def test_relative_paths_are_taken_from_the_file_folder(self):
         folder = Path(self.tmp.name) / "project"
         folder.mkdir()
         self.config["general"]["input_dir"] = "inputs"
         path = folder / "config.yaml"
         path.write_text(yaml.safe_dump(self.config))
         _, report = config_schema.load_and_validate(path)
-        message = {issue.path: issue.message for issue in report.errors}["general.input_dir"]
-        self.assertIn("Taken from this file's folder", message)
-        self.assertIn(str(folder.resolve() / "inputs"), message)
+        self.assertEqual(report.errors, [], report.format())
+        # The missing input folder is reported with its full path from the file's folder.
+        notes = {issue.path: issue.message for issue in report.notes}
+        self.assertIn(str(folder.resolve() / "inputs"), notes["general.input_dir"])
 
     def test_a_missing_input_folder_is_a_note(self):
         path = Path(self.tmp.name) / "config.yaml"

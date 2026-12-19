@@ -86,7 +86,7 @@ HARD_FAILURE_STATES = {
 }
 from sandbox_workflow import helper
 from sandbox_workflow.config_schema import check_launcher_sandbox_config
-from sandbox_workflow.launcher_files import resolve_path  # also how sandbox reads a launcher file
+from sandbox_workflow.config_paths import resolve_config_paths, resolve_path  # how sandbox reads paths too
 from sandbox_workflow.calibration_config import (
     absolutize_optimizer_settings_file,
     load_calibration_settings,
@@ -1168,6 +1168,9 @@ def load_context(config_file: Path, *, status_only: bool = False) -> LauncherCon
         sandbox_cfg,
         config_file,
     )
+    # The other paths (hydrofabric, DEM, NLCD, restart and validation files),
+    # taken from the launcher file's folder as sandbox takes them.
+    sandbox_cfg.update(resolve_config_paths(sandbox_cfg, launcher_dir))
     validate_sandbox_config(sandbox_cfg)
     if not status_only:
         # Catch misspelled keys and wrong values before any job is submitted.

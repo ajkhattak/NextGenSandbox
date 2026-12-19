@@ -5,8 +5,9 @@
 ############################################################################################
 # sandbox unit test
 
-import os, sys
+import sys
 import subprocess
+import tempfile
 import yaml
 import argparse
 from pathlib import Path
@@ -44,19 +45,20 @@ if __name__ == "__main__":
     sandbox_test_dir = Path(__file__).resolve().parent
 
     sandbox_config   = sandbox_test_dir / "configs" / "sandbox_config.yaml"
-    original_config = sandbox_config.read_text()
+    # Its relative paths are taken from its folder (test/input, test/output), so
+    # it runs as it is. --gpkg runs a copy in the same folder, removed at the end.
+    temp_config = None
 
     try:
-        d = yaml.safe_load(original_config)
-
-        # modify values
-        d["general"]["input_dir"] = str(sandbox_test_dir / "input")
-        d["general"]["output_dir"] = str(sandbox_test_dir / "output")
         if args.conus_gpkg:
+            d = yaml.safe_load(sandbox_config.read_text())
             d["subsetting"]["hydrofabric"]["gpkg_path"] = str(Path(args.conus_gpkg).resolve())
-
-        with open(sandbox_config, "w") as f:
-            yaml.safe_dump(d, f, sort_keys=False)
+            with tempfile.NamedTemporaryFile(
+                "w", dir=sandbox_config.parent, prefix=".sandbox_test_", suffix=".yaml", delete=False
+            ) as f:
+                yaml.safe_dump(d, f, sort_keys=False)
+            temp_config = Path(f.name)
+            sandbox_config = temp_config
 
         # test sandbox -conf
         if args.subset:
@@ -92,4 +94,7 @@ if __name__ == "__main__":
             else:
                 print(f"Directory does not exist: {output_dir}")
     finally:
-        sandbox_config.write_text(original_config)
+        if temp_config:
+            temp_config.unlink(missing_ok=True)
+            # and the copy with full paths that sandbox writes next to it
+            temp_config.with_name(f".{temp_config.stem}.sandbox.yaml").unlink(missing_ok=True)

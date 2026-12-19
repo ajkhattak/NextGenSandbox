@@ -65,9 +65,10 @@ general:
 
 - Replace the two `<...>` placeholders. `input_dir` holds each gage's
   hydrofabric and forcing files; `output_dir` holds model files and results.
-  Write full paths, starting with `/`; `~` and `$HOME` are not expanded.
-  Sandbox creates the folders when it needs them. On HPC systems, use project
-  or scratch storage.
+  Write a full path, or a path relative to this file's folder (see
+  [Paths in the configuration](#paths-in-the-configuration)). Sandbox creates
+  the folders when it needs them. On HPC systems, use project or scratch
+  storage.
 - List your USGS gage IDs under `ids`, each in quotes, for example
   `ids: ["01308000", "01491000"]`.
 - Keep `resource_layout: gage` and `domain: conus`. The NextGenSandbox
@@ -327,8 +328,8 @@ full set of gages available to workflow steps.
 
 | Field | Meaning |
 |---|---|
-| `input_dir` | Root directory for reusable resources, including hydrofabric and forcing files. Use a full path, starting with `/`; `sandbox --subset` creates the folder if it does not exist. |
-| `output_dir` | Root directory for generated configurations, realizations, simulation outputs, and calibration artifacts. Use a full path, starting with `/`. |
+| `input_dir` | Root directory for reusable resources, including hydrofabric and forcing files. A full path, or relative to this file's folder; `sandbox --subset` creates the folder if it does not exist. |
+| `output_dir` | Root directory for generated configurations, realizations, simulation outputs, and calibration artifacts. A full path, or relative to this file's folder. |
 | `resource_layout` | Resource organization. Options: `gage` or `resource`. Use one layout consistently within a project. |
 | `domain` | Common project domain: `conus`, `hi`, `ak`, or `prvi`. `pr` and `vi` are accepted as aliases for `prvi`. Set this for batch subsetting to avoid a USGS metadata request for every gage. |
 | `gages.option` | How the project gage set is defined. Options: `ids`, `file`, or `gpkg`. |
@@ -337,13 +338,6 @@ full set of gages available to workflow steps.
 | `gages.file.column` | CSV column containing gage IDs. |
 | `gages.gpkg.dir` | Existing geopackage directory, individual geopackage, or path template used with `option: gpkg`. A custom template must contain `<gage_id>`, for example `/path/to/*_<gage_id>_*.gpkg`. If omitted, Sandbox searches `input_dir` using `resource_layout`. |
 | `gages.gpkg.select` | Optional subset selected from the discovered geopackages. |
-
-`sandbox` uses `input_dir` and `output_dir` exactly as written and changes
-folders while it runs, so `sandbox validate` reports a relative path, `~`, or
-`$HOME` there as an error. Sandbox Launcher configurations are the exception:
-the launcher, and `sandbox` when it runs a launcher file, take relative paths
-from the file's folder (see
-[Formulations and Launcher configuration](#formulations-and-launcher-configuration)).
 
 `general.gages` is the authoritative project gage set. The `gages` fields under
 `subsetting`, `forcings`, and `simulation` only filter that set for an
@@ -383,6 +377,42 @@ when a batch spans more than one hydrofabric domain.
 
 See [directory_layout.md](./directory_layout.md) for the paths produced by the
 `gage` and `resource` layouts.
+
+### Paths in the configuration
+
+Write each path in the configuration as a full path, starting with `/`, or
+relative to the folder of the configuration file. `~` is your home folder.
+Relative paths are taken from the file's folder, not from the folder you run
+`sandbox` in, so a project folder with its configuration and data can be moved
+or shared, and runs from anywhere:
+
+```yaml
+general:
+  input_dir: "input"            # <folder of this file>/input
+  output_dir: "../output"       # next to the folder of this file
+observations:
+  streamflow:
+    path: "obs/<gage_id>.csv"   # <folder of this file>/obs/...
+```
+
+This applies to `general.input_dir`, `general.output_dir`,
+`general.gages.file.path`, `general.gages.gpkg.dir`,
+`subsetting.hydrofabric.gpkg_path`, `subsetting.dem.input_file`,
+`subsetting.vegetation.nlcd_path`, `forcings.forcing_dir`, each
+`observations.<variable>.path`, `calibration.optimizer.settings_file`,
+`simulation.restart_dir`, and each `simulation.time.validations` `file`.
+Sandbox and Sandbox Launcher read them the same way.
+
+Some paths have a base folder of their own and keep it: a model's `basefile`
+and `calib_params_file` (Sandbox's model files), `subsetting.dem.output_dir`
+(each gage's input folder), and `simulation.outputs.metadata.file` and
+`index_dir` (the output folder). Environment variables such as `$HOME` are not
+expanded; `sandbox validate` reports them in `input_dir` and `output_dir`.
+
+When a configuration has relative paths, `sandbox` writes a copy with full
+paths next to it, `.<name>.sandbox.yaml`, and every step reads that copy,
+including the R subsetting and parallel jobs. Edit your own file, not the
+copy: `sandbox` writes it again on each run.
 
 ### `subsetting`
 
@@ -758,8 +788,8 @@ It checks two things, in order:
 1. **Keys, types, and values:** unknown or misspelled keys, missing required
    keys, values of the wrong type (for example `rechunk: yes please`), values
    outside the allowed set (for example `retention: some`), unreplaced `<...>`
-   placeholders, `general.input_dir` or `general.output_dir` written as a
-   relative path or with `~` or `$HOME`, gage IDs written as numbers, and keys
+   placeholders, `general.input_dir` or `general.output_dir` empty or written
+   with an environment variable such as `$HOME`, gage IDs written as numbers, and keys
    from older versions with what to use instead.
 2. **Settings that depend on each other or on small files:** time periods,
    gage lists and gage files, calibration settings, and the formulation. This
@@ -844,9 +874,8 @@ it the way the launcher does:
 
 - it ignores the `launcher` block and `selection`, and uses `general.gages`
   plus `simulation.gages`;
-- it takes relative paths from the file's folder: `general.input_dir`,
-  `general.output_dir`, the gage list file, `forcings.forcing_dir`, and the
-  observation files.
+- it takes relative paths from the file's folder, as in every configuration
+  (see [Paths in the configuration](#paths-in-the-configuration)).
 
 The workflow steps read these settings from `.<name>.sandbox.yaml`, which
 `sandbox` writes next to the launcher file `<name>.yaml` on each run; edit the

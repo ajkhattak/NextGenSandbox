@@ -1,12 +1,17 @@
-"""Run a Sandbox Launcher configuration with ``sandbox``.
+"""The configuration file the workflow steps read.
 
-A launcher configuration holds the normal Sandbox blocks, formulations with a
-gage ``selection``, and a ``launcher`` block. With one formulation it can also
-be passed to ``sandbox``, for example to prepare resources or to debug one
+``sandbox`` takes relative paths in a configuration from the configuration
+file's folder (``config_paths``). The R subsetting and the parallel jobs read
+the configuration file themselves, so when a configuration has relative paths,
+``sandbox`` writes a copy with full paths next to it, ``.<name>.sandbox.yaml``,
+and every step reads that copy.
+
+A Sandbox Launcher configuration holds the normal Sandbox blocks, formulations
+with a gage ``selection``, and a ``launcher`` block. With one formulation it can
+also be passed to ``sandbox``, for example to prepare resources or to debug one
 basin with the campaign file. ``sandbox`` then reads it the way
 ``sandbox-launcher`` does: the launcher block and each formulation's
-``selection`` are left out, and relative paths are taken from the
-configuration file's folder.
+``selection`` are left out.
 """
 from __future__ import annotations
 
@@ -15,6 +20,18 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+
+from sandbox_workflow.config_paths import relative_paths, resolve_config_paths, resolve_path
+
+__all__ = [
+    "LAUNCHER_BLOCK",
+    "LAUNCHER_FORMULATION_KEYS",
+    "as_sandbox_config",
+    "derived_config_path",
+    "is_launcher_config",
+    "resolve_path",
+    "sandbox_config_file",
+]
 
 LAUNCHER_BLOCK = "launcher"
 LAUNCHER_FORMULATION_KEYS = ("selection",)
@@ -25,60 +42,27 @@ def is_launcher_config(config: Any) -> bool:
     return isinstance(config, dict) and LAUNCHER_BLOCK in config
 
 
-def resolve_path(base_dir: Path, value: str | Path) -> Path:
-    """Expand ``~`` and take a relative path from ``base_dir``, as the launcher does."""
-    path = Path(value).expanduser()
-    if path.is_absolute():
-        return path
-    return base_dir / path
-
-
-def _resolve_in(mapping: Any, key: str, base_dir: Path, *, real: bool = False) -> None:
-    if not isinstance(mapping, dict):
-        return
-    value = mapping.get(key)
-    if not isinstance(value, (str, Path)) or not str(value).strip():
-        return  # missing or empty values are reported by the configuration check
-    path = resolve_path(base_dir, str(value).strip())
-    mapping[key] = str(path.resolve() if real else path)
-
-
 def as_sandbox_config(config: Any, config_dir: Path) -> Any:
-    """Return the Sandbox configuration a launcher configuration describes.
+    """Return the Sandbox configuration ``config`` describes, as ``sandbox`` reads it.
 
-    Other configurations are returned unchanged. The paths resolved here are
-    the ones the launcher resolves against its file's folder:
-    ``general.input_dir`` and ``general.output_dir`` (as real paths),
-    ``general.gages.file.path``, ``forcings.forcing_dir``, and each
-    ``observations.<variable>.path``.
+    Paths are taken from ``config_dir`` (``config_paths.resolve_config_paths``).
+    For a launcher configuration, the launcher block and each formulation's
+    ``selection`` are also left out. ``config`` itself is not changed.
     """
-    if not is_launcher_config(config):
-        return config
-    config = copy.deepcopy(config)
-    del config[LAUNCHER_BLOCK]
-    formulations = config.get("formulations")
-    if isinstance(formulations, dict):
-        for spec in formulations.values():
-            if isinstance(spec, dict):
-                for key in LAUNCHER_FORMULATION_KEYS:
-                    spec.pop(key, None)
-
-    config_dir = Path(config_dir)
-    general = config.get("general")
-    for key in ("input_dir", "output_dir"):
-        _resolve_in(general, key, config_dir, real=True)
-    gages = general.get("gages") if isinstance(general, dict) else None
-    _resolve_in(gages.get("file") if isinstance(gages, dict) else None, "path", config_dir)
-    _resolve_in(config.get("forcings"), "forcing_dir", config_dir)
-    observations = config.get("observations")
-    if isinstance(observations, dict):
-        for settings in observations.values():
-            _resolve_in(settings, "path", config_dir)
-    return config
+    if is_launcher_config(config):
+        config = copy.deepcopy(config)
+        del config[LAUNCHER_BLOCK]
+        formulations = config.get("formulations")
+        if isinstance(formulations, dict):
+            for spec in formulations.values():
+                if isinstance(spec, dict):
+                    for key in LAUNCHER_FORMULATION_KEYS:
+                        spec.pop(key, None)
+    return resolve_config_paths(config, config_dir)
 
 
 def derived_config_path(path: Path) -> Path:
-    """The Sandbox configuration ``sandbox`` writes for a launcher configuration."""
+    """The copy of a configuration that ``sandbox`` writes next to it."""
     path = Path(path)
     return path.with_name(f".{path.stem}.sandbox.yaml")
 
@@ -86,24 +70,33 @@ def derived_config_path(path: Path) -> Path:
 def sandbox_config_file(path: Path) -> Path:
     """Return the file the workflow steps should read for ``path``.
 
-    For a launcher configuration this writes its Sandbox configuration next
-    to it, so the R subsetting and parallel jobs, which read the file
+    A configuration with only full paths is read as it is. One with relative
+    paths, or a launcher configuration, is written as ``sandbox`` reads it next
+    to the file, so the R subsetting and parallel jobs, which read the file
     themselves, see the same settings, and paths taken from the
-    configuration's folder (observations, settings files) still work.
+    configuration's folder (time windows, settings files) still work.
     """
     path = Path(path)
     with open(path) as file:
         config = yaml.safe_load(file)
-    if not is_launcher_config(config):
+    if not is_launcher_config(config) and not relative_paths(config):
         return path
     folder = path.resolve().parent
+    view = as_sandbox_config(config, folder)
     derived = derived_config_path(path)
-    header = (
-        f"# Written by sandbox from {path.name}, a Sandbox Launcher configuration.\n"
-        f"# Do not edit this file: edit {path.name}. sandbox leaves out the launcher\n"
-        "# block and each formulation's selection, and takes relative paths from\n"
-        f"# {folder}.\n"
-    )
-    body = yaml.safe_dump(as_sandbox_config(config, folder), default_flow_style=False, sort_keys=False)
-    derived.write_text(header + body)
+    if is_launcher_config(config):
+        what = (
+            f"# Written by sandbox from {path.name}, a Sandbox Launcher configuration.\n"
+            f"# Do not edit this file: edit {path.name}. sandbox leaves out the launcher\n"
+            "# block and each formulation's selection, and takes relative paths from\n"
+            f"# {folder}.\n"
+        )
+    else:
+        what = (
+            f"# Written by sandbox from {path.name}, with its relative paths taken from\n"
+            f"# {folder}.\n"
+            f"# Do not edit this file: edit {path.name}.\n"
+        )
+    body = yaml.safe_dump(view, default_flow_style=False, sort_keys=False)
+    derived.write_text(what + body)
     return derived

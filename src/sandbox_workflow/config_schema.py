@@ -192,9 +192,16 @@ class GeneralGages(Strict):
 
 class General(Strict):
     input_dir: StrictStr = Field(
-        ..., description="Full path of the folder for subset inputs (hydrofabric, forcing), starting with /."
+        ...,
+        description=(
+            "Folder for subset inputs (hydrofabric, forcing). A relative path is taken "
+            "from this file's folder."
+        ),
     )
-    output_dir: StrictStr = Field(..., description="Full path of the folder for model outputs, starting with /.")
+    output_dir: StrictStr = Field(
+        ...,
+        description="Folder for model outputs. A relative path is taken from this file's folder.",
+    )
     resource_layout: exact_choice("gage", "resource") = "gage"
     domain: exact_choice("conus", "hi", "ak", "prvi") = "conus"
     gages: GeneralGages
@@ -751,34 +758,23 @@ def full_path(value: str, base=None) -> str:
 
 
 def _path_checks(raw: dict, add, config_dir: Optional[Path]) -> None:
-    # The workflow uses general.input_dir and general.output_dir exactly as
-    # written and changes folders while it runs, so both must be full paths.
-    # (A Sandbox Launcher file has had them resolved against its folder.)
+    # Relative paths and ~ have already been taken from the file's folder
+    # (config_paths). Environment variables are not expanded, so a path with
+    # one is an error rather than a folder named "$HOME".
     for loc in PROJECT_PATHS:
         value = _get(raw, loc)
         if not isinstance(value, str) or PLACEHOLDER.search(value):
             continue  # wrong types and placeholders are reported elsewhere
         text = value.strip()
         if not text:
-            add("error", loc, "is empty; write the full path of the folder, starting with /")
+            add("error", loc, "is empty; write the path of the folder")
             continue
-        if text.startswith("~") or "$" in text:
+        if "$" in text:
             add(
                 "error",
                 loc,
-                "Sandbox does not expand ~ or environment variables such as $HOME in this "
-                f"setting; write the full path instead, for example {full_path(text)}",
-            )
-            continue
-        if not os.path.isabs(text):
-            base = config_dir if config_dir is not None else Path.cwd()
-            where = "this file's folder" if config_dir is not None else "the current folder"
-            add(
-                "error",
-                loc,
-                "is a relative path, which breaks because Sandbox changes folders while it "
-                f"runs; write the full path instead. Taken from {where}, that is "
-                f"{full_path(text, base)}",
+                "Sandbox does not expand environment variables such as $HOME in this "
+                f"setting; write the path instead, for example {full_path(text, config_dir)}",
             )
             continue
         if config_dir is not None and loc == ("general", "input_dir") and not Path(text).is_dir():
@@ -910,10 +906,12 @@ def validate_config(
     """Check a loaded configuration and return every problem found.
 
     ``allow_missing`` skips "is required" errors, for callers such as Sandbox
-    Launcher that check required settings themselves. ``check_paths`` checks
-    that ``general.input_dir`` and ``general.output_dir`` are full paths; when
-    ``path`` is also given, relative paths are explained against that file's
-    folder, and a missing ``general.input_dir`` is reported as a note.
+    Launcher that check required settings themselves. Relative paths are
+    taken from the folder of ``path`` (the current folder without it), as
+    ``sandbox`` reads them. ``check_paths`` checks ``general.input_dir`` and
+    ``general.output_dir`` (empty, or with an environment variable); when
+    ``path`` is also given, a missing ``general.input_dir`` is reported as a
+    note.
     """
     report = ValidationReport(Path(path) if path else None)
     lines = _line_index(text) if text else {}
@@ -926,10 +924,12 @@ def validate_config(
         add("error", (), "the file must contain a YAML mapping with sections such as general and simulation")
         return report
 
-    if launcher_files.is_launcher_config(config):
-        # A Sandbox Launcher file: sandbox reads it as the launcher does.
-        config_dir = Path(path).resolve().parent if path else Path.cwd()
-        config = launcher_files.as_sandbox_config(config, config_dir)
+    # Check the configuration as sandbox reads it: relative paths taken from the
+    # file's folder, and a Sandbox Launcher file as the launcher reads it.
+    config_dir = Path(path).resolve().parent if path else Path.cwd()
+    is_launcher = launcher_files.is_launcher_config(config)
+    config = launcher_files.as_sandbox_config(config, config_dir)
+    if is_launcher:
         add(
             "note",
             ("launcher",),

@@ -112,9 +112,11 @@ class TestSameReadingAsTheLauncher(unittest.TestCase):
         self.assertEqual(view["simulation"], config["simulation"])
         self.assertIn("launcher", config)  # the loaded file is not changed
 
-    def test_other_configurations_are_returned_unchanged(self):
+    def test_other_configurations_get_the_same_paths(self):
         config = {"general": {"input_dir": "relative"}}
-        self.assertIs(launcher_files.as_sandbox_config(config, Path("/x")), config)
+        view = launcher_files.as_sandbox_config(config, Path("/x"))
+        self.assertEqual(view["general"]["input_dir"], str(Path("/x/relative").resolve()))
+        self.assertEqual(config["general"]["input_dir"], "relative")  # the loaded file is not changed
 
 
 class TestDerivedFile(unittest.TestCase):
@@ -132,12 +134,28 @@ class TestDerivedFile(unittest.TestCase):
             self.assertEqual(config["general"]["gages"]["ids"], ["08070500"])  # still a quoted ID
             self.assertEqual(config_schema.validate_config(config, path=derived).errors, [])
 
-    def test_a_sandbox_configuration_is_used_as_it_is(self):
+    def test_a_sandbox_configuration_with_full_paths_is_used_as_it_is(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "my_project.yaml"
             path.write_text((REPO / "configs" / "sandbox_config.yaml").read_text())
             self.assertEqual(launcher_files.sandbox_config_file(path), path)
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["my_project.yaml"])
+
+    def test_a_sandbox_configuration_with_relative_paths_is_written_with_full_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp).resolve()
+            path = folder / "my_project.yaml"
+            config = yaml.safe_load((REPO / "test" / "configs" / "sandbox_config.yaml").read_text())
+            path.write_text(yaml.safe_dump(config, sort_keys=False))
+            derived = launcher_files.sandbox_config_file(path)
+            self.assertEqual(derived, folder / ".my_project.sandbox.yaml")
+            text = derived.read_text()
+            self.assertTrue(text.startswith("# Written by sandbox from my_project.yaml"))
+            written = yaml.safe_load(text)
+            self.assertEqual(written["general"]["input_dir"], str((folder / ".." / "input").resolve()))
+            self.assertEqual(written["general"]["output_dir"], str((folder / ".." / "output").resolve()))
+            self.assertEqual(written["general"]["gages"]["ids"], ["01308000"])  # still a quoted ID
+            self.assertEqual(config_schema.validate_config(written, path=derived).errors, [])
 
 
 if __name__ == "__main__":

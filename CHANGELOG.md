@@ -6,6 +6,27 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Upgrade notes
 
+- **Paths in a configuration may be relative to the configuration file's
+  folder.** `general.input_dir`, `general.output_dir`, the gage list file,
+  `general.gages.gpkg.dir`, `subsetting.hydrofabric.gpkg_path`,
+  `subsetting.dem.input_file`, `subsetting.vegetation.nlcd_path`,
+  `forcings.forcing_dir`, the observation files, the PSO settings file,
+  `simulation.restart_dir`, and validation period files can be written
+  relative to the file's folder, or with `~`; Sandbox and Sandbox Launcher read
+  them the same way. Before, `sandbox validate` rejected a relative or `~`
+  `input_dir` and `output_dir`; the observation files and validation period
+  files were already taken from the file's folder; and a relative forcing,
+  gage list, hydrofabric, DEM, NLCD or restart path was taken from the folder
+  `sandbox` was run in. Configurations with full paths work as before. One
+  change to check: a relative `forcing_dir`, gage list file, `gpkg_path`,
+  `dem.input_file`, `nlcd_path` or `restart_dir` that relied on the folder
+  `sandbox` was run in now points into
+  the configuration's folder; write it as a full path, or relative to the
+  configuration. A configuration with relative paths is read through a copy
+  with full paths, `.<name>.sandbox.yaml`, written next to it on each run, as
+  launcher files already were. `$HOME` and other environment variables are
+  still not expanded. See "Paths in the configuration" in
+  `docs/configuration.md`.
 - **`launcher.regime_calibration` is replaced by
   `launcher.calibration_scenarios`.** The new block calibrates each gage on
   selected years for any labels, not only wet and dry, from one CSV for all
@@ -192,6 +213,9 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Changed
 
+- `test/configs/sandbox_config.yaml` uses `../input` and `../output`, relative
+  to its folder, and `python test/sandbox_test.py` runs it as it is instead of
+  rewriting it while it runs (`--gpkg` runs a temporary copy).
 - `docs/prerequisites.md` asks for a C++17 compiler, which is what ngen's build
   requires, instead of C++20 and GCC 11.
 - Downloads say when they can take a while: a download of 10 MB or more, such
