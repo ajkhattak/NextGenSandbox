@@ -141,8 +141,7 @@ or:
 ```
 
 Likely cause: the Sandbox Python environment is not active, or `$SANDBOX_ENV/bin`
-is not on `PATH`. This can happen during the smoke test because the test script
-launches the `sandbox` command internally.
+is not on `PATH`.
 
 Check:
 
@@ -728,31 +727,13 @@ Common causes:
 Check the per-step terminal output and verify the expected forcing directory
 from [directory_layout.md](./directory_layout.md).
 
-## Smoke Test Expectations
+## Tutorial Expectations
 
-Run the smoke test from the active Sandbox environment:
-
-```bash
-python test/sandbox_test.py --all
-```
-
-Expected final message:
-
-```text
-SUCCESS: NextGenSandbox smoke test completed. Installation and the core workflow are ready.
-```
-
-It uses the NextGenSandbox hydrofabric, downloading it the first time (see
-[The Hydrofabric Download Fails](#the-hydrofabric-download-fails)); add
-`--gpkg <path/to/file.gpkg>` to test with another file. If the test fails, run
-the individual steps to isolate the problem:
-
-```bash
-python test/sandbox_test.py --subset
-python test/sandbox_test.py --forc
-python test/sandbox_test.py --conf
-python test/sandbox_test.py --run
-```
+The [first run](tutorial_offline.md) and the
+[full workflow](tutorial_online.md) list what each step prints and the scores
+to expect. The full workflow runs one step per command, so a failure names its
+step: `--subset`, `--forc`, `--conf`, or `--run`. See the sections above for
+each.
 
 ## Dry Run
 

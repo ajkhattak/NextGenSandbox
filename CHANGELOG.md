@@ -162,6 +162,15 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 - `./bootstrap.sh --subset` is no longer supported on macOS. Install the
   subsetting R packages into your own R installation instead (see Step 4 in
   `docs/install_details.md`).
+- **`test/sandbox_test.py` is removed; the tutorial replaces it.** Instead of
+  `python test/sandbox_test.py --all`, run the first run
+  (`docs/tutorial_offline.md`) to check an installation, and the full workflow
+  (`docs/tutorial_online.md`) to check the steps that download data. The full
+  workflow runs each `sandbox` step as its own command, so
+  `sandbox_test.py --subset`, `--forc`, `--conf` and `--run` have no
+  replacement to learn: they are the `sandbox` options. Its configuration,
+  `test/configs/sandbox_config.yaml`, is removed with it;
+  `examples/tutorial/2_online/sandbox_config.yaml` runs the same gage.
 
 ### Added
 
@@ -175,6 +184,18 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   2 of Getting Started, after the installation.
   `examples/tutorial/make_offline_data.py` (for maintainers) writes the data
   from the files the full workflow makes.
+- The full workflow, online: `examples/tutorial/2_online` runs the same gage
+  with every input prepared: `sandbox --subset` and `sandbox --forc`, then a
+  CFE calibration (2 DDS iterations) that downloads the USGS streamflow, and
+  LSTM and dHBV control runs on the same inputs (three configurations, one per
+  formulation). `plot_hydrograph.py` takes several configurations and plots
+  their runs on one hydrograph, the best calibration run for a calibration.
+  The new `docs/tutorial_online.md` is step 4 of Getting Started.
+- `sandbox download all` downloads every dataset (the hydrofabric, dhbv, and
+  lstm) and skips those already downloaded. `sandbox download --list` shows
+  the data folder, each dataset's size, and whether it is downloaded, without
+  downloading anything. The new `docs/download.md`, step 3 of Getting Started,
+  describes each dataset and what needs it.
 
 - `./bootstrap.sh --all` installs everything with one command: the Python
   environments, the subsetting environment, ngen, the models, and t-route, in
@@ -236,10 +257,12 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 ### Changed
 
 - `./bootstrap.sh --all` ends with your next steps: load the environment, the
-  first run (`examples/tutorial/1_offline`), then configuring your project. It
-  no longer suggests `python test/sandbox_test.py --all`, which downloads the
-  2.4 GB hydrofabric; the smoke test is now described in `docs/testing.md`,
-  as the check of the steps that download data.
+  first run (`examples/tutorial/1_offline`), `sandbox download all`, then the
+  full workflow (`docs/tutorial_online.md`). It no longer suggests
+  `python test/sandbox_test.py --all`.
+- Getting Started has seven steps: Install, First Run (Offline), Download
+  Data, Full Workflow (Online), Configure Your Project, Run Your Project, and
+  Scale with Launcher. Each page ends with the next.
 - The installation guide is shorter: `docs/install.md` keeps "Install With One
   Command" and the step-by-step Quick Path, whose last step is now
   `./bootstrap.sh --check`, and points to the first run. The detailed steps
@@ -248,10 +271,6 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   versions) moved to the new `docs/install_details.md`, "Install in Detail"
   under Help, with Build Prerequisites. The Getting Started steps are numbered
   in the navigation.
-
-- `test/configs/sandbox_config.yaml` uses `../input` and `../output`, relative
-  to its folder, and `python test/sandbox_test.py` runs it as it is instead of
-  rewriting it while it runs (`--gpkg` runs a temporary copy).
 - `docs/prerequisites.md` asks for a C++17 compiler, which is what ngen's build
   requires, instead of C++20 and GCC 11.
 - Downloads say when they can take a while: a download of 10 MB or more, such
@@ -312,6 +331,8 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Removed
 
+- `test/sandbox_test.py` and `test/configs/sandbox_config.yaml`: run the
+  tutorial's two stages instead (see the upgrade notes).
 - `extern/ngen_cal_conf/` and `src/sandbox_subset/hf_basin_dem_twi.R`: unused
   scripts with paths from one computer.
 - `utils/python/download_dhbv_attributes.py`: use `sandbox download dhbv`. It

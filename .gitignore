@@ -117,3 +117,4 @@ test/*
 # Tutorial: keep its input data (data/ is ignored above), not its outputs
 !examples/tutorial/*/data/
 examples/tutorial/*/output/
+examples/tutorial/2_online/input/

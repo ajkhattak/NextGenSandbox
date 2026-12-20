@@ -44,24 +44,30 @@ NextGenSandbox run step completed successfully.
 The plot script prints the score and where it saved the plot:
 
 ```text
-Gage 01308000: 6552 hours scored, from 2017-01-01 00:00:00 to 2017-09-30 23:00:00 (spinup left out)
-  KGE -9.97   NSE -127.19   (1 is a perfect match)
+Gage 01308000, from 2017-01-01 00:00:00 to 2017-09-30 23:00:00 (spinup left out). KGE and NSE: 1 is a perfect match.
+  CFE                                  KGE  -9.97   NSE  -127.19   (6552 hours)
   Plot: .../examples/tutorial/1_offline/output/pet_cfe/01308000/hydrograph_01308000.png
 ```
 
-Open the plot. The simulated storms come at the same hours as the observed
-ones, but their peaks are far too high and the flow between storms too low.
-That is what CFE does here with the parameters Sandbox starts from: Champlin
-Creek drains sandy soils, where most rain soaks in and reaches the creek
-slowly as groundwater, and the starting parameters send too much of it off as
-quick runoff. KGE (Kling-Gupta efficiency) and NSE (Nash-Sutcliffe efficiency)
-are 1 for a perfect match and fall below 0 when the simulation is worse than
-the mean of the observations; both are far below 0 here. Calibration adjusts
-the parameters to fix this, and is what Sandbox is for: see
-[Calibration](calibration.md).
+### Check Your Installation
 
-The first 3 months are spinup, for the model's soil and groundwater stores to
-fill from their starting values, and are left out of the score.
+Compare the scores your run printed with these:
+
+| Run | KGE | NSE |
+|---|---|---|
+| CFE | −9.97 | −127.19 |
+
+The same numbers, to two decimals, mean ngen, the models, and t-route are
+built and run as they should: the data ships with the repository, so every
+installation gets the same result. Different numbers mean a component differs
+from the pinned version; run `./bootstrap.sh --check`, and see
+[If It Fails](#if-it-fails).
+
+The scores are not a judgment of the model: this run is not calibrated, and
+is only a check. KGE (Kling-Gupta efficiency) and NSE (Nash-Sutcliffe
+efficiency) are 1 for a perfect match. The first 3 months are spinup, for the
+model's stores to fill from their starting values, and are left out of the
+score.
 
 ## What the Run Made
 
@@ -86,9 +92,10 @@ examples/tutorial/1_offline/
     └── hydrograph_01308000.png    the plot
 ```
 
-- **`data/`** holds what you would otherwise prepare. A project of your own
-  makes these with `sandbox --subset` (the hydrofabric), `sandbox --forc` (the
-  forcing), and a streamflow download; see [Run a Project](workflow.md).
+- **`data/`** holds what you would otherwise prepare. The
+  [full workflow](tutorial_online.md) makes these with `sandbox --subset` (the
+  hydrofabric) and `sandbox --forc` (the forcing), and calibration downloads
+  the streamflow.
 - **`configs/control/`**: `control` is the task, a single run without
   calibration. `realization_pet_cfe_t-route.json` is ngen's main input: the
   models, their order, and the configuration file of each model for each
@@ -122,14 +129,16 @@ scores and the plot.
 
 - **`sandbox: command not found`**: the environment is not loaded. Run
   `source ./sandbox_activate.sh`.
+- **Your scores differ from the table**: a component is not at its pinned
+  version. `./bootstrap.sh --check` names it, and `./bootstrap.sh --all`
+  rebuilds it.
 - **The run stops with `NextGen run failed`**: the error above it comes from
   ngen. Run `./bootstrap.sh --check`; a model that is not up to date is rebuilt
   by `./bootstrap.sh --all`. See [Diagnostics](diagnostics.md).
 - **`No run output in ...`** from the plot script: run the `sandbox` command
   first, from the same repository.
 
-## Next: Configure Your Project
+## Next: Download Data
 
-Continue to [Configure Your Project](configuration.md) to write the
-configuration for your own basins. This tutorial's configuration is a complete
-small example to start from.
+Continue to [Download Data](download.md): the hydrofabric and model files that
+the [full workflow](tutorial_online.md) needs, about 2.6 GB, downloaded once.

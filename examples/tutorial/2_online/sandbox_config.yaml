@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=../../../configs/sandbox_config.schema.json
+# NextGenSandbox tutorial, stage 2: the full workflow, online.
+#
+# The same gage (01308000) and period (water year 2017) as stage 1, but every
+# input is prepared here: the basin is subset from the CONUS hydrofabric, the
+# forcing comes from AORC, and calibration downloads the USGS streamflow.
+# Relative paths are taken from this file's folder.
+#
+#   sandbox --subset -i examples/tutorial/2_online/sandbox_config.yaml
+#   sandbox --forc   -i examples/tutorial/2_online/sandbox_config.yaml
+#   sandbox --conf   -i examples/tutorial/2_online/sandbox_config.yaml
+#   sandbox --run    -i examples/tutorial/2_online/sandbox_config.yaml
+#
+# Guide: docs/tutorial_online.md
+
+general:
+  input_dir: "input"
+  output_dir: "output"
+  resource_layout: gage
+  domain: conus
+  gages:
+    option: ids
+    ids: ["01308000"]
+
+subsetting:
+  hydrofabric:
+    version: "2.2"   # without gpkg_path: the NextGenSandbox CONUS hydrofabric
+    compute_divide_attributes: false
+  vegetation:
+    enabled: false
+  gages: all
+
+forcings:
+  format: ".nc"
+  use_corrected: true
+  rechunk: true
+  time:
+    start: "2016-01-01"   # dHBV warms up for a year before 2017
+    end: "2017-09-30 23:00:00"
+  gages: all
+
+observations: {}   # calibration downloads the gage's streamflow from USGS
+
+calibration:
+  optimizer:
+    algorithm: dds
+    iterations: 2      # shows how calibration works; a real one needs hundreds
+    random_seed: 444
+  objective:
+    function: kge
+
+formulations:
+  pet_cfe:
+    models: "PET, CFE, T-ROUTE"
+    verbosity: 0
+
+simulation:
+  tasks: [calibration]
+  gages: all
+  time:
+    calibration:
+      start: "2016-10-01"
+      spinup: "3 months"
+      end: "2017-09-30 23:00:00"
+  outputs:
+    divide_variables: {}
+  partitioning:
+    mode: serial

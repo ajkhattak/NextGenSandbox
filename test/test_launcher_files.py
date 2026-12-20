@@ -145,15 +145,15 @@ class TestDerivedFile(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp).resolve()
             path = folder / "my_project.yaml"
-            config = yaml.safe_load((REPO / "test" / "configs" / "sandbox_config.yaml").read_text())
+            config = yaml.safe_load((REPO / "examples" / "tutorial" / "2_online" / "sandbox_config.yaml").read_text())
             path.write_text(yaml.safe_dump(config, sort_keys=False))
             derived = launcher_files.sandbox_config_file(path)
             self.assertEqual(derived, folder / ".my_project.sandbox.yaml")
             text = derived.read_text()
             self.assertTrue(text.startswith("# Written by sandbox from my_project.yaml"))
             written = yaml.safe_load(text)
-            self.assertEqual(written["general"]["input_dir"], str((folder / ".." / "input").resolve()))
-            self.assertEqual(written["general"]["output_dir"], str((folder / ".." / "output").resolve()))
+            self.assertEqual(written["general"]["input_dir"], str(folder / "input"))
+            self.assertEqual(written["general"]["output_dir"], str(folder / "output"))
             self.assertEqual(written["general"]["gages"]["ids"], ["01308000"])  # still a quoted ID
             self.assertEqual(config_schema.validate_config(written, path=derived).errors, [])
 

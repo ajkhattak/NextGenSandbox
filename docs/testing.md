@@ -71,30 +71,16 @@ downloads the tables and runs the test on every pull request.
 ## Full Workflow Check (Online)
 
 The [first run](./tutorial_offline.md) uses data that ships in the repository.
-To check the steps that download data as well, hydrofabric subsetting and
-forcing preparation, run the workflow smoke test:
-
-```bash
-python test/sandbox_test.py --all
-```
-
-It subsets gage 01308000, prepares its forcing from AORC, generates the
-configurations, and runs a short simulation. The first run downloads the
-NextGenSandbox CONUS hydrofabric from
-[Zenodo](https://zenodo.org/records/25265509) (2.4 GB, about 8.2 GB of free
-space while it is unpacked) into `$SANDBOX_DATA_DIR/hydrofabric`; later runs
-reuse it. To download it ahead of time, for example on an HPC login node, run
-`sandbox download hydrofabric`. To test with another hydrofabric file, add
-`--gpkg <path/to/file.gpkg>`. Expected final message:
-
-```text
-SUCCESS: NextGenSandbox smoke test completed. Installation and the core workflow are ready.
-```
+The [full workflow](./tutorial_online.md) checks the steps that download data
+as well: hydrofabric subsetting, forcing preparation, a calibration that
+downloads USGS streamflow, and LSTM and dHBV runs. Its page lists the scores
+to expect. It needs the datasets from [Download Data](./download.md).
 
 ## Check That a Model Runs
 
 No automated test runs every model. The [first run](./tutorial_offline.md)
-and the workflow smoke test run one formulation, PET, CFE, and t-route. Before relying on another formulation,
+runs PET, CFE, and t-route, and the [full workflow](./tutorial_online.md) adds
+LSTM and dHBV. Before relying on another formulation,
 especially LSTM or dHBV, run it once on your installation: a short control run
 (`simulation.tasks: [control]`) of one gage, with `sandbox --conf` and
 `sandbox --run` (see [Run a Project](./workflow.md)). For LSTM and dHBV, first

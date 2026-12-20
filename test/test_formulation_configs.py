@@ -35,7 +35,7 @@ import yaml
 REPO = Path(__file__).resolve().parents[1]
 GAGE_ID = "01308000"
 GPKG = REPO / "test" / "input" / GAGE_ID / "data" / f"gage_{GAGE_ID}.gpkg"
-SMOKE_CONFIG = REPO / "test" / "configs" / "sandbox_config.yaml"
+BASE_CONFIG = REPO / "examples" / "tutorial" / "2_online" / "sandbox_config.yaml"
 
 # Model parameter tables read during config generation, by location in an ngen build.
 MODEL_TABLES = {
@@ -193,7 +193,7 @@ class TestFormulationConfigs(unittest.TestCase):
         input_dir = folder / "input"
         (input_dir / GAGE_ID / "data").mkdir(parents=True)
         shutil.copy(GPKG, input_dir / GAGE_ID / "data")
-        config = yaml.safe_load(SMOKE_CONFIG.read_text())
+        config = yaml.safe_load(BASE_CONFIG.read_text())
         config["general"]["input_dir"] = str(input_dir)
         config["general"]["output_dir"] = str(folder / "output")
         config["forcings"]["forcing_dir"] = str(self.root / "forcing.nc")

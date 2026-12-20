@@ -492,7 +492,7 @@ uncommitted changes to tracked files. Commit or save those changes first.
 To update a component, change its commit, rebuild it (the changed commit
 triggers the rebuild), and rerun the
 [first run](tutorial_offline.md) and the
-[workflow smoke test](testing.md#full-workflow-check-online) before committing
+[full workflow](tutorial_online.md) before committing
 the new pin. The formulation configuration check in
 GitHub Actions reads model parameter tables at the Noah-OWP-Modular and CASAM
 commits pinned there, so a new pin is picked up automatically. To change a Python or R dependency, edit

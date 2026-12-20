@@ -415,7 +415,8 @@ def write_gage_override_config(
 OTHER_COMMANDS_HELP = """other commands:
   sandbox validate [-i FILE]   check a configuration file and list every problem
   sandbox download NAME        download data into $SANDBOX_DATA_DIR ahead of time
-                               (NAME: hydrofabric)
+                               (NAME: all, hydrofabric, dhbv, or lstm)
+  sandbox download --list      list that data and what is downloaded
 Run "sandbox validate -h" or "sandbox download -h" for their options."""
 
 
@@ -453,6 +454,7 @@ def run_validate(argv) -> int:
 
 
 def run_download(argv) -> int:
+    names = sorted(datasets.DOWNLOADS)
     parser = argparse.ArgumentParser(
         prog="sandbox download",
         description=(
@@ -463,27 +465,48 @@ def run_download(argv) -> int:
     )
     parser.add_argument(
         "name",
-        choices=sorted(datasets.DOWNLOADS),
-        help=(
-            f"hydrofabric: the {datasets.HYDROFABRIC.description}; "
-            "dhbv: the dHBV trained model and divide attributes; "
-            "lstm: the LSTM divide attributes"
+        nargs="?",
+        choices=["all", *names],
+        help="; ".join(
+            ["all: every dataset below"]
+            + [f"{name}: {datasets.DOWNLOAD_HELP[name]}" for name in names]
         ),
     )
+    parser.add_argument(
+        "--list",
+        action="store_true",
+        help="list the datasets, their sizes, and which are downloaded; downloads nothing",
+    )
     args = parser.parse_args(argv)
-    for dataset in datasets.DOWNLOADS[args.name]:
-        if dataset.present():
-            print(f"Already downloaded: {dataset.path()}")
-            continue
-        problem = network_check.unreachable_reason(dataset.url)
-        if problem:
-            print(f"ERROR: Cannot reach {dataset.url}: {problem}", file=sys.stderr)
-            return 1
-        try:
-            datasets.ensure(dataset)
-        except datasets.DownloadError as error:
-            print(f"ERROR: {error}", file=sys.stderr)
-            return 1
+    if args.list:
+        if args.name:
+            parser.error("use --list on its own")
+        print("\n".join(datasets.download_table()))
+        return 0
+    if not args.name:
+        parser.error("name a dataset to download, or all, or use --list")
+
+    selected = names if args.name == "all" else [args.name]
+    for name in selected:
+        for dataset in datasets.DOWNLOADS[name]:
+            if dataset.present():
+                print(f"Already downloaded: {dataset.path()}")
+                continue
+            problem = network_check.unreachable_reason(dataset.url)
+            if problem:
+                print(f"ERROR: Cannot reach {dataset.url}: {problem}", file=sys.stderr)
+                return 1
+            try:
+                datasets.ensure(dataset)
+            except datasets.DownloadError as error:
+                print(f"ERROR: {error}", file=sys.stderr)
+                return 1
+    if args.name == "all":
+        print()
+        print("\n".join(datasets.download_table()))
+        print()
+        print("Next: the full workflow, online; see docs/tutorial_online.md")
+        print("(https://ajkhattak.github.io/NextGenSandbox/tutorial_online/).")
     return 0
 
 

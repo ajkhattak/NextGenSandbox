@@ -21,17 +21,28 @@ First-time users should follow these guides in order:
     plot its streamflow against the observations, and find your way around
     the outputs. Under a minute, with no downloads.
 
-3. **[Configure a project](configuration.md)**
+3. **[Download data](download.md)**
+
+    Download the CONUS hydrofabric and the LSTM and dHBV files, about 2.6 GB,
+    once for every project with one command, `sandbox download all`.
+
+4. **[Full workflow, online](tutorial_online.md)**
+
+    The same basin with every input prepared from online sources: subset it,
+    download its forcing and streamflow, calibrate CFE, and compare it with
+    LSTM and dHBV.
+
+5. **[Configure a project](configuration.md)**
 
     Set up the configuration file for your project: its folders, gages,
     models, and time periods.
 
-4. **[Run a project](workflow.md)**
+6. **[Run a project](workflow.md)**
 
     Prepare hydrofabric and forcing resources, generate model files, inspect
     the command with dry run, and execute the simulation or calibration.
 
-5. **[Scale with Sandbox Launcher](launcher.md)** *(optional)*
+7. **[Scale with Sandbox Launcher](launcher.md)** *(optional)*
 
     Apply working configuration templates across many gages and formulations,
     run locally, or submit jobs through Slurm.

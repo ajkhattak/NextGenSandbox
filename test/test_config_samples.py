@@ -49,12 +49,6 @@ class TestConfigurationSamples(unittest.TestCase):
                 path = sandbox_dir / "configs" / filename
                 self.validate_config(path)
 
-    def test_smoke_test_config_is_valid(self):
-        sandbox_dir = Path(__file__).resolve().parents[1]
-        self.validate_config(
-            sandbox_dir / "test" / "configs" / "sandbox_config.yaml"
-        )
-
 
 if __name__ == "__main__":
     unittest.main()

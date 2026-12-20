@@ -15,7 +15,7 @@ from sandbox_workflow import cli, config_schema
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = REPO / "configs" / "sandbox_config.yaml"
 REFERENCE_CONFIG = REPO / "configs" / "sandbox_config_reference.yaml"
-SMOKE_CONFIG = REPO / "test" / "configs" / "sandbox_config.yaml"
+TUTORIAL_CONFIGS = sorted((REPO / "examples" / "tutorial").glob("*/sandbox_config*.yaml"))
 
 
 def ready_config(tmp: Path) -> dict:
@@ -41,10 +41,13 @@ class TestShippedConfigs(unittest.TestCase):
                 for issue in report.errors:
                     self.assertIn("replace the placeholder", issue.message, issue.format())
 
-    def test_smoke_test_config_is_valid(self):
-        # Its relative input_dir and output_dir are taken from its folder.
-        _, report = config_schema.load_and_validate(SMOKE_CONFIG)
-        self.assertEqual(report.errors, [], report.format())
+    def test_tutorial_configs_are_valid(self):
+        # Their relative paths are taken from their folders.
+        self.assertEqual(len(TUTORIAL_CONFIGS), 4)
+        for path in TUTORIAL_CONFIGS:
+            with self.subTest(path=str(path.relative_to(REPO))):
+                _, report = config_schema.load_and_validate(path)
+                self.assertEqual(report.errors, [], report.format())
 
     def test_default_config_is_valid_once_placeholders_are_replaced(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -62,8 +65,8 @@ class TestShippedConfigs(unittest.TestCase):
         )
 
     def test_shipped_configs_point_editors_to_the_schema(self):
-        for path in (DEFAULT_CONFIG, REFERENCE_CONFIG, SMOKE_CONFIG):
-            with self.subTest(path=path.name):
+        for path in (DEFAULT_CONFIG, REFERENCE_CONFIG, *TUTORIAL_CONFIGS):
+            with self.subTest(path=str(path.relative_to(REPO))):
                 first = path.read_text().splitlines()[0]
                 self.assertTrue(first.startswith("# yaml-language-server: $schema="))
                 target = (path.parent / first.split("=", 1)[1]).resolve()

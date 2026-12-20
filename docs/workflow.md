@@ -339,7 +339,7 @@ Run the read-only installation check first:
 ```
 
 Then see [diagnostics.md](./diagnostics.md) for environment, subsetting,
-forcing, model-build, dry-run, and smoke-test issues. Failed subsetting work
+forcing, model-build, dry-run, and tutorial issues. Failed subsetting work
 also records a gage-specific error file under the configured resource root.
 
 ## Next: Scale with Sandbox Launcher

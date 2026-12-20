@@ -10,11 +10,12 @@ one dataset:
 - its hourly streamflow, from ``utils/python/download_usgs_streamflow.py``, cut
   to the same period.
 
-Run it with the Sandbox environment active, from the repository root:
+Run stage 2's --subset and --forc first (docs/tutorial_online.md), then, with
+the Sandbox environment active, from the repository root:
 
     python examples/tutorial/make_offline_data.py \\
-        --gpkg   <input_dir>/01308000/data/gage_01308000.gpkg \\
-        --forcing <input_dir>/01308000/forcing/<years>/gage_01308000_<years>_corrected_rechunked.nc \\
+        --gpkg   examples/tutorial/2_online/input/01308000/data/gage_01308000.gpkg \\
+        --forcing examples/tutorial/2_online/input/01308000/forcing/2016_to_2018/gage_01308000_2016_to_2018_corrected_rechunked.nc \\
         --streamflow <obs_dir>/gage_01308000_hourly_streamflow.csv
 
 Then run the offline stage and check its plot and KGE (docs/tutorial_offline.md).

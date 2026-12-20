@@ -117,11 +117,17 @@ LSTM_ATTRIBUTES = Dataset(
     size=37_095_550,
 )
 
-# sandbox download <name> downloads these ahead of time.
+# sandbox download <name> downloads these ahead of time; sandbox download all
+# downloads every one, and sandbox download --list shows them.
 DOWNLOADS = {
     "hydrofabric": (HYDROFABRIC,),
     "dhbv": (DHBV_MODEL, DHBV_ATTRIBUTES),
     "lstm": (LSTM_ATTRIBUTES,),
+}
+DOWNLOAD_HELP = {
+    "hydrofabric": f"the {HYDROFABRIC.description}",
+    "dhbv": "the dHBV trained model and divide attributes",
+    "lstm": "the LSTM divide attributes",
 }
 
 
@@ -145,6 +151,32 @@ def readable_size(size: int) -> str:
     if size >= 1e6:
         return f"{size / 1e6:.0f} MB"
     return f"{size / 1e3:.0f} KB"
+
+
+def disk_size(dataset: Dataset) -> int:
+    """Bytes the dataset takes once downloaded (and unpacked)."""
+    return dataset.member_size or dataset.size
+
+
+def download_table() -> list[str]:
+    """One line per name in DOWNLOADS: its sizes and whether it is downloaded."""
+    lines = [f"Data folder: {data_dir()}   ($SANDBOX_DATA_DIR)"]
+    width = max(len(name) for name in DOWNLOADS)
+    for name, group in DOWNLOADS.items():
+        download = sum(dataset.size for dataset in group)
+        disk = sum(disk_size(dataset) for dataset in group)
+        sizes = f"{readable_size(download)} download"
+        if readable_size(disk) != readable_size(download):
+            sizes += f", {readable_size(disk)} on disk"
+        present = sum(dataset.present() for dataset in group)
+        if present == len(group):
+            status = "downloaded"
+        elif present == 0:
+            status = "not downloaded"
+        else:
+            status = f"partly downloaded ({present} of {len(group)} files)"
+        lines.append(f"  {name:<{width}}  {sizes:<34} {status}")
+    return lines
 
 
 class DownloadError(RuntimeError):

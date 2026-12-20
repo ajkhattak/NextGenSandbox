@@ -83,8 +83,8 @@ To read gage IDs from a CSV file or use geopackages you already have, see
 
 No change needed. `sandbox --subset` cuts each gage's basin out of the
 NextGenSandbox CONUS hydrofabric. It downloads the hydrofabric (2.4 GB) into
-`$SANDBOX_DATA_DIR/hydrofabric` the first time; if you ran the smoke test, it
-is already there.
+`$SANDBOX_DATA_DIR/hydrofabric` the first time; if you followed
+[Download Data](download.md), it is already there.
 
 To use your own hydrofabric file, Lynker Spatial's hydrofabric, or geopackages
 you already have, see [`subsetting`](#subsetting).

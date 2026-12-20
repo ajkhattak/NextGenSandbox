@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=../../../configs/sandbox_config.schema.json
+# NextGenSandbox tutorial, stage 2: dHBV for the same gage and period.
+#
+# It uses the basin and forcing that sandbox_config.yaml prepared in input/,
+# and runs without calibration (a control run): dHBV is a trained model.
+# It starts nine months before the others: it needs a year of forcing before
+# it returns any flow, so its spinup is 12 months. All three are scored on
+# January to September 2017.
+#
+#   sandbox --conf --run -i examples/tutorial/2_online/sandbox_config_dhbv.yaml
+#
+# Guide: docs/tutorial_online.md
+
+general:
+  input_dir: "input"
+  output_dir: "output"
+  resource_layout: gage
+  domain: conus
+  gages:
+    option: ids
+    ids: ["01308000"]
+
+forcings:
+  format: ".nc"
+  use_corrected: true
+  rechunk: true
+  time:
+    start: "2016-01-01"   # dHBV warms up for a year before 2017
+    end: "2017-09-30 23:00:00"
+  gages: all
+
+observations: {}
+
+formulations:
+  dhbv:
+    models: "DHBV, T-ROUTE"
+
+simulation:
+  tasks: [control]
+  gages: all
+  time:
+    control:
+      start: "2016-01-01"
+      spinup: "12 months"   # dHBV returns no flow until it has a year of forcing
+      end: "2017-09-30 23:00:00"
+  outputs:
+    divide_variables: {}
+  partitioning:
+    mode: serial

@@ -32,8 +32,8 @@ if ! [[ "$BUILD_JOBS" =~ ^[1-9][0-9]*$ ]]; then
 fi
 
 # NextGenSandbox releases build against tested revisions of ngen and of every
-# model. Update a commit deliberately, after the Sandbox smoke tests pass with
-# the new version. Model commits were taken from the tip of each repository's
+# model. Update a commit deliberately, after both tutorial stages run with the
+# new version (docs/tutorial_offline.md, docs/tutorial_online.md). Model commits were taken from the tip of each repository's
 # main/master branch when they were pinned.
 readonly NGEN_REPOSITORY="https://github.com/NOAA-OWP/ngen"
 readonly NGEN_COMMIT="dabd796f9f1f3a50e8e2ad2f085bbd06f5ef5584"

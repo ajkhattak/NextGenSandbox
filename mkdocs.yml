@@ -24,9 +24,11 @@ nav:
   - Getting Started:
       - "1. Install": install.md
       - "2. First Run (Offline)": tutorial_offline.md
-      - "3. Configure Your Project": configuration.md
-      - "4. Run Your Project": workflow.md
-      - "5. Scale with Launcher": launcher.md
+      - "3. Download Data": download.md
+      - "4. Full Workflow (Online)": tutorial_online.md
+      - "5. Configure Your Project": configuration.md
+      - "6. Run Your Project": workflow.md
+      - "7. Scale with Launcher": launcher.md
   - Resources:
       - Directory Layout: directory_layout.md
       - Check Subset Basins: basin_area_check.md

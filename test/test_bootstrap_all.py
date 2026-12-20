@@ -189,10 +189,11 @@ class BootstrapAllTest(unittest.TestCase):
             "Setup is complete. Next:",
             "source ./sandbox_activate.sh",
             "sandbox --conf --run -i examples/tutorial/1_offline/sandbox_config.yaml",
-            "docs/configuration.md",
+            "sandbox download all",
+            "docs/tutorial_online.md",
         ):
             self.assertIn(line, output)
-        # The next step is the offline tutorial, not a download.
+        # The offline tutorial comes first, then the download.
         self.assertNotIn("sandbox_test.py", output)
         self.assertEqual(self.step_calls(), ["sandbox", "subset", "ngen", "models", "troute"])
         # Steps 3-5 run with the environment from step 1 active.

@@ -1150,7 +1150,9 @@ run_all() {
     echo "  2. First run, offline (under a minute; docs/tutorial_offline.md):"
     echo "       sandbox --conf --run -i examples/tutorial/1_offline/sandbox_config.yaml"
     echo "       python examples/tutorial/plot_hydrograph.py examples/tutorial/1_offline/sandbox_config.yaml"
-    echo "  3. Configure your own project: docs/configuration.md"
+    echo "  3. Download the data for the full workflow (2.6 GB, once; docs/download.md):"
+    echo "       sandbox download all"
+    echo "  4. Full workflow, online: docs/tutorial_online.md"
 }
 
 

@@ -257,6 +257,64 @@ class TestResolveHydrofabric(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             cli.run_download(["lstm-weights"])
 
+    def _present(self, *group):
+        for dataset in group:
+            path = dataset.path()
+            if dataset.is_folder():
+                path.mkdir(parents=True)
+                for name in dataset.files:
+                    (path / name).write_bytes(b"x")
+            else:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"x")
+
+    def test_list_shows_each_name_its_sizes_and_status_and_downloads_nothing(self):
+        self._present(datasets.LSTM_ATTRIBUTES, datasets.DHBV_ATTRIBUTES)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.object(datasets, "ensure") as ensure:
+            self.assertEqual(cli.run_download(["--list"]), 0)
+        ensure.assert_not_called()
+        lines = out.getvalue().splitlines()
+        self.assertEqual(lines[0], f"Data folder: {self.tmp.name}   ($SANDBOX_DATA_DIR)")
+        rows = {line.split()[0]: line for line in lines[1:]}
+        self.assertEqual(sorted(rows), sorted(datasets.DOWNLOADS))
+        self.assertIn("2.4 GB download, 5.8 GB on disk", rows["hydrofabric"])
+        self.assertTrue(rows["hydrofabric"].endswith("not downloaded"))
+        self.assertTrue(rows["dhbv"].endswith("partly downloaded (1 of 2 files)"))
+        self.assertTrue(rows["lstm"].endswith(" downloaded"))
+        self.assertNotIn("on disk", rows["lstm"])
+
+    def test_list_is_used_on_its_own_and_a_name_is_needed_otherwise(self):
+        for argv in (["--list", "lstm"], []):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                cli.run_download(argv)
+
+    def test_all_downloads_every_dataset_then_lists_them_and_the_next_step(self):
+        self._present(datasets.HYDROFABRIC)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), \
+                mock.patch.object(network_check, "unreachable_reason", return_value=None), \
+                mock.patch.object(datasets, "ensure") as ensure:
+            self.assertEqual(cli.run_download(["all"]), 0)
+        expected = [d for name, group in datasets.DOWNLOADS.items() if name != "hydrofabric" for d in group]
+        self.assertEqual([call.args[0] for call in ensure.call_args_list], expected)
+        text = out.getvalue()
+        self.assertIn(f"Already downloaded: {datasets.HYDROFABRIC.path()}", text)
+        self.assertIn("($SANDBOX_DATA_DIR)", text)
+        self.assertIn("Next: the full workflow, online; see docs/tutorial_online.md", text)
+
+    def test_one_name_downloads_only_its_datasets_and_prints_no_table(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), \
+                mock.patch.object(network_check, "unreachable_reason", return_value=None), \
+                mock.patch.object(datasets, "ensure") as ensure:
+            self.assertEqual(cli.run_download(["dhbv"]), 0)
+        self.assertEqual(
+            [call.args[0] for call in ensure.call_args_list],
+            [datasets.DHBV_MODEL, datasets.DHBV_ATTRIBUTES],
+        )
+        self.assertNotIn("Data folder", out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
