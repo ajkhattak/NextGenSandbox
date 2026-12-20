@@ -22,6 +22,7 @@ theme:
 nav:
   - Home: index.md
   - Getting Started:
+      - "0. NextGen in 5 Minutes": nextgen_primer.md
       - "1. Install": install.md
       - "2. First Run (Offline)": tutorial_offline.md
       - "3. Download Data": download.md
@@ -50,8 +51,13 @@ nav:
 markdown_extensions:
   - admonition
   - attr_list
+  - def_list
   - md_in_html
-  - pymdownx.superfences
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
   - tables
   - toc:
       permalink: true

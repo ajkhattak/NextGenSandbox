@@ -191,6 +191,12 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   formulation). `plot_hydrograph.py` takes several configurations and plots
   their runs on one hydrograph, the best calibration run for a calibration.
   The new `docs/tutorial_online.md` is step 4 of Getting Started.
+- `docs/nextgen_primer.md`, "NextGen in 5 Minutes", optional step 0 of Getting
+  Started: the NextGen framework (with a figure from the AGU 2026 poster), a
+  glossary of the terms Sandbox uses (hydrofabric, divide, flowpath, nexus, forcing,
+  formulation, realization, BMI, t-route, calibration), and a diagram of how
+  each `sandbox` command turns a gage into streamflow. The documentation now
+  renders Mermaid diagrams and definition lists.
 - `sandbox download all` downloads every dataset (the hydrofabric, dhbv, and
   lstm) and skips those already downloaded. `sandbox download --list` shows
   the data folder, each dataset's size, and whether it is downloaded, without

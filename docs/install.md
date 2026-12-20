@@ -13,7 +13,8 @@ workflow runs on a new machine.
 
 After installation, the next step is
 [a first run, offline](tutorial_offline.md): a one-year run of a small basin
-with data that ships in the repository.
+with data that ships in the repository. New to NextGen? Read
+[NextGen in 5 Minutes](nextgen_primer.md) first.
 
 ## Before You Begin
 

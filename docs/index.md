@@ -8,7 +8,9 @@ repeatable workflow.
 
 ## Getting Started
 
-First-time users should follow these guides in order:
+First-time users should follow these guides in order. New to NextGen? Start
+with **[NextGen in 5 minutes](nextgen_primer.md)**: the terms you will meet,
+and how Sandbox turns a gage into a NextGen run.
 
 1. **[Install NextGenSandbox](install.md)**
 
