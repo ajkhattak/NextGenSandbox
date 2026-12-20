@@ -117,13 +117,14 @@ starts at `sandbox --conf`, with the geopackage and forcing already in its
 `data/` folder.
 
 ```mermaid
+%%{init: {"themeVariables": {"fontSize": "18px"}, "flowchart": {"wrappingWidth": 600}}}%%
 flowchart TD
-    G(["USGS gage 01308000"]) --> S["<b>sandbox #45;#45;subset</b><br/>cuts the basin out of the hydrofabric<br/><i>gage_01308000.gpkg</i>"]
-    S --> F["<b>sandbox #45;#45;forc</b><br/>averages AORC weather over each divide<br/><i>forcing .nc</i>"]
-    F --> C["<b>sandbox #45;#45;conf</b><br/>writes the realization and model files<br/><i>realization .json</i>"]
+    G(["USGS gage 01308000"]) --> S["<b>sandbox #45;#45;subset</b> cuts the basin out of the hydrofabric<br/><i>gage_01308000.gpkg</i>"]
+    S --> F["<b>sandbox #45;#45;forc</b> averages AORC weather over each divide<br/><i>forcing .nc</i>"]
+    F --> C["<b>sandbox #45;#45;conf</b> writes the realization and the model files<br/><i>realization .json</i>"]
     C --> N["<b>sandbox #45;#45;run</b>: ngen runs the formulation for each divide<br/><i>nex-*_output.csv</i>, the flow at each nexus"]
-    N --> T["<b>t-route</b> routes the flow to the gage<br/><i>troute_output_*.nc</i>, streamflow at the gage"]
-    T --> O{"KGE, NSE against<br/>USGS observations"}
+    N --> T["<b>t-route</b> routes the flow down the streams to the gage<br/><i>troute_output_*.nc</i>, streamflow at the gage"]
+    T --> O(["KGE and NSE against the USGS observations"])
     O -. "calibration: ngen-cal tries new parameters" .-> N
 ```
 
