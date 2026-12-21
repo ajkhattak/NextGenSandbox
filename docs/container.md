@@ -48,7 +48,7 @@ docker build -f docker/Dockerfile --build-arg SANDBOX_SKIP= -t nextgen-sandbox:f
 
 The build downloads and compiles ngen, the models, and t-route, and installs
 the environments, so it takes a while. The `nextgen-sandbox` image takes about
-8 GB of disk; the full image takes more.
+8 GB of disk, and the full image about 11 GB.
 
 ## Run It
 
