@@ -151,6 +151,9 @@ class BootstrapAllTest(unittest.TestCase):
             tools / "uname",
             '#!/bin/sh\ncase "$1" in -m) echo "${FAKE_ARCH:-x86_64}" ;; *) echo "${FAKE_OS:-Linux}" ;; esac\n',
         )
+        # The macOS version, read on macOS only, so a Linux computer can check
+        # the macOS prerequisites too.
+        write_executable(tools / "sw_vers", "#!/bin/sh\necho 15.0\n")
         write_executable(tools / "curl", '#!/bin/sh\n[ -z "${OFFLINE:-}" ]\n')
 
     def run_all(self, *args, activate=True, **extra_env):
