@@ -45,6 +45,7 @@ nav:
   - Help:
       - Diagnostics: diagnostics.md
       - Install in Detail: install_details.md
+      - Container (Preview): container.md
       - Build Prerequisites: prerequisites.md
       - Testing: testing.md
 

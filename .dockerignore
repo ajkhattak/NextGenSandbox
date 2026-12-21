@@ -1,0 +1,18 @@
+# Files the image build (docker/Dockerfile) leaves out. The build makes its own
+# build folder and site settings; docs and tests are not part of the image, so
+# changing them does not rebuild it. Keep .git: the build reads the submodules.
+build/
+build_*/
+data/
+site/
+docs/
+test/
+.github/
+**/__pycache__/
+*.egg-info/
+sandbox_settings*.sh
+examples/tutorial/*/output/
+examples/tutorial/2_online/input/
+*.log
+*.sqlite
+.DS_Store
