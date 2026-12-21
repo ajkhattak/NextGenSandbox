@@ -45,6 +45,9 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
+      # No layer cache: `COPY .` changes with every commit, so a cache would
+      # only save the apt and Boost layers (about a minute) and takes far
+      # longer to save than that.
       - name: Build the image
         uses: docker/build-push-action@v7
         with:
@@ -53,8 +56,6 @@ jobs:
           load: true
           push: false
           tags: nextgen-sandbox:test
-          cache-from: type=gha
-          cache-to: type=gha,mode=max,ignore-error=true
 
       - name: Image size
         run: docker image ls nextgen-sandbox:test
