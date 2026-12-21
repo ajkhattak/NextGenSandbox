@@ -89,6 +89,20 @@ where they are up to date, so the build continues with the step that failed.
 To rerun only that step, use its option from the [Quick Path](#quick-path),
 such as `./bootstrap.sh --ngen`.
 
+To leave a step out, add `--skip` with its name: `sandbox`, `subset`, `ngen`,
+`models`, or `troute`. For example, if you will not subset basins from the
+hydrofabric yourself:
+
+```bash
+./bootstrap.sh --all --skip subset
+```
+
+Repeat `--skip`, or list several steps with commas (`--skip subset,troute`).
+The checks for a skipped step are left out too: on macOS, R for `subset` and
+Homebrew for `troute`. `--skip sandbox` uses the Python environments you
+built before. When `--all` finishes, it names the skipped steps and the
+command that builds them later, such as `./bootstrap.sh --subset`.
+
 On HPC, building ngen and the models takes a while and runs two compiler
 processes at a time (`SANDBOX_BUILD_JOBS`). If your login nodes limit long or
 memory-heavy jobs, run `--all` in an interactive job on a node with internet

@@ -373,10 +373,17 @@ prereq_check_netcdf_fortran() {
     fi
 }
 
-# macOS: t-route is built with Homebrew's gcc and netcdf-fortran, and
-# subsetting uses your own R with the subsetting packages.
-prereq_check_macos() {
-    local formula prefix rscript package missing=""
+# Whether ./bootstrap.sh --all --skip left out this step.
+prereq_step_skipped() {
+    case " ${SKIP_STEPS:-} " in
+        *" $1 "*) return 0 ;;
+    esac
+    return 1
+}
+
+# macOS: t-route is built with Homebrew's gcc and netcdf-fortran.
+prereq_check_homebrew() {
+    local formula prefix
     if ! command -v brew >/dev/null 2>&1; then
         prereq_problem "Homebrew not found" \
             "On macOS, t-route is built with Homebrew's gcc and netcdf-fortran (see docs/prerequisites.md). Install them, then run ./bootstrap.sh --all again."
@@ -390,6 +397,19 @@ prereq_check_macos() {
                     "On macOS, t-route is built with Homebrew's gcc and netcdf-fortran (see docs/prerequisites.md). Install $formula, then run ./bootstrap.sh --all again."
             fi
         done
+    fi
+}
+
+# macOS: Homebrew for t-route, and your own R with the subsetting packages
+# for subsetting. A step left out with ./bootstrap.sh --all --skip is not
+# checked.
+prereq_check_macos() {
+    local rscript package missing=""
+    if ! prereq_step_skipped troute; then
+        prereq_check_homebrew
+    fi
+    if prereq_step_skipped subset; then
+        return
     fi
 
     rscript="$(command -v Rscript 2>/dev/null || true)"
@@ -446,9 +466,11 @@ check_build_prerequisites() {
     fi
     prereq_check_netcdf_fortran "$tmp"
     if [ "$(uname -s)" = "Darwin" ]; then
-        echo ""
-        echo "macOS"
-        prereq_check_macos
+        if ! prereq_step_skipped subset || ! prereq_step_skipped troute; then
+            echo ""
+            echo "macOS"
+            prereq_check_macos
+        fi
     fi
     rm -rf "$tmp"
 

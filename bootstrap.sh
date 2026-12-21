@@ -14,6 +14,8 @@ BUILD_MODELS=OFF
 BUILD_TROUTE=OFF
 BUILD_CLEAN=false
 BUILD_REBUILD=false
+# Steps that --all leaves out (--skip), space-separated.
+SKIP_STEPS=""
 
 COLOR_RESET=""
 COLOR_GREEN=""
@@ -59,7 +61,12 @@ Options:
   --all       Check the compilers, libraries, and tools the build needs, then
               build everything in order (--sandbox, --subset, --ngen,
               --models, --troute). Stops at the first problem; run it again
-              to continue from there. Use alone, or with --rebuild or --clean
+              to continue from there. Use alone, or with --skip, --rebuild,
+              or --clean
+  --skip STEP With --all: leave out one step (sandbox, subset, ngen,
+              models, or troute). Repeat it, or list steps with commas:
+              --skip subset,troute. Build a skipped step later with
+              ./bootstrap.sh --STEP
   --check     Read-only diagnostic check
   --sandbox   Build Sandbox Python and forcing environments
   --subset    Build/install R subsetting dependencies
@@ -77,8 +84,34 @@ pixi.lock; conda environments against their environment files.
 EOF
 }
 
+# The steps of --all, in order.
+readonly ALL_STEPS="sandbox subset ngen models troute"
+
+# Add the steps named by --skip (a step, or steps separated by commas).
+add_skip_steps() {
+    local step
+    if [ -z "$1" ]; then
+        echo "--skip needs a step: sandbox, subset, ngen, models, or troute."
+        exit 1
+    fi
+    for step in $(printf '%s' "$1" | tr ',' ' '); do
+        case " $ALL_STEPS " in
+            *" $step "*) ;;
+            *)
+                echo "--skip $step: unknown step. Steps: sandbox, subset, ngen, models, troute."
+                exit 1
+                ;;
+        esac
+        case " $SKIP_STEPS " in
+            *" $step "*) ;;
+            *) SKIP_STEPS="${SKIP_STEPS:+$SKIP_STEPS }$step" ;;
+        esac
+    done
+}
+
 # Parse args
-for arg in "$@"; do
+while [ $# -gt 0 ]; do
+    arg="$1"
     case $arg in
       -h|--help) usage; exit 0 ;;
       --all)     BUILD_ALL=ON ;;
@@ -90,17 +123,24 @@ for arg in "$@"; do
       --troute)  BUILD_TROUTE=ON ;;
       --clean)   BUILD_CLEAN=true ;;
       --rebuild) BUILD_REBUILD=true ;;
+      --skip)    add_skip_steps "${2:-}"; [ $# -gt 1 ] && shift ;;
+      --skip=*)  add_skip_steps "${arg#--skip=}" ;;
       *) echo "Unknown option: $arg"; exit 1 ;;
   esac
+  shift
 done
 
 if [ "$BUILD_ALL" = "ON" ]; then
     for option in "$RUN_CHECK" "$BUILD_SANDBOX" "$BUILD_SUBSET" "$BUILD_NGEN" "$BUILD_MODELS" "$BUILD_TROUTE"; do
         if [ "$option" = "ON" ]; then
-            echo "--all builds every component in order; use it alone, or with --rebuild or --clean."
+            echo "--all builds every component in order; use it alone, or with --skip, --rebuild, or --clean."
             exit 1
         fi
     done
+elif [ -n "$SKIP_STEPS" ]; then
+    echo "--skip works with --all only. To build some steps, name them instead, for example:"
+    echo "  ./bootstrap.sh --ngen --models --troute"
+    exit 1
 fi
 
 echo "========================================="
@@ -112,6 +152,9 @@ echo "  SUBSET   : $BUILD_SUBSET"
 echo "  NGEN     : $BUILD_NGEN"
 echo "  MODELS   : $BUILD_MODELS"
 echo "  TROUTE   : $BUILD_TROUTE"
+if [ -n "$SKIP_STEPS" ]; then
+    echo "  SKIP     : $SKIP_STEPS"
+fi
 echo "========================================="
 
 # --subset is Linux-only (macOS uses the system R). Stop before any step runs,
@@ -961,7 +1004,22 @@ fi
 # at the first problem. Every step skips what is already up to date, so running
 # --all again after a fix continues with the step that failed.
 
-readonly ALL_STEPS="sandbox subset ngen models troute"
+# Whether --skip left out this step of --all.
+all_step_skipped() {
+    case " $SKIP_STEPS " in
+        *" $1 "*) return 0 ;;
+    esac
+    return 1
+}
+
+# The --all command as given, to run again after a fix.
+all_command() {
+    if [ -n "$SKIP_STEPS" ]; then
+        echo "./bootstrap.sh --all --skip $(printf '%s' "$SKIP_STEPS" | tr ' ' ',')"
+    else
+        echo "./bootstrap.sh --all"
+    fi
+}
 
 all_step_title() {
     case "$1" in
@@ -1087,9 +1145,9 @@ all_step_failed() {
     all_step_hints "$step"
     echo ""
     if [ "$index" -eq 1 ]; then
-        echo "After fixing it, run ./bootstrap.sh --all again$rerun."
+        echo "After fixing it, run $(all_command) again$rerun."
     else
-        echo "After fixing it, run ./bootstrap.sh --all again$rerun."
+        echo "After fixing it, run $(all_command) again$rerun."
         echo "Steps 1-$((index - 1)) are checked again and skipped where they are up to date,"
         echo "so the build continues with step $index. To run only this step instead:"
         echo "  source ./sandbox_activate.sh"
@@ -1106,7 +1164,7 @@ run_all() {
     if ! check_build_prerequisites "$repo"; then
         prereq_print_problems
         echo ""
-        echo "Nothing was built. Fix the problems above, then run ./bootstrap.sh --all again."
+        echo "Nothing was built. Fix the problems above, then run $(all_command) again."
         return 1
     fi
     echo ""
@@ -1119,6 +1177,17 @@ run_all() {
         echo "========================================="
         echo "[$index/5] $(all_step_title "$step") (./bootstrap.sh --$step)"
         echo "========================================="
+        if all_step_skipped "$step"; then
+            echo "Skipped (--skip $step)."
+            # The steps after it still need the Python environment.
+            if [ "$step" = "sandbox" ] && ! activate_built_environment "$repo"; then
+                echo ""
+                echo "--skip sandbox needs the Python environments built already."
+                echo "Run ./bootstrap.sh --sandbox first, or leave out --skip sandbox."
+                return 1
+            fi
+            continue
+        fi
         if [ "$step" = "subset" ] && [ "$(uname -s)" = "Darwin" ]; then
             echo "On macOS, subsetting uses your own R; its packages were checked above."
             continue
@@ -1140,7 +1209,11 @@ run_all() {
 
     echo ""
     echo "========================================="
-    echo "All 5 steps finished"
+    if [ -n "$SKIP_STEPS" ]; then
+        echo "All 5 steps finished, except the skipped ones: $SKIP_STEPS"
+    else
+        echo "All 5 steps finished"
+    fi
     echo "========================================="
     run_check
     echo ""
@@ -1153,6 +1226,11 @@ run_all() {
     echo "  3. Download the data for the full workflow (2.6 GB, once; docs/download.md):"
     echo "       sandbox download all"
     echo "  4. Full workflow, online: docs/tutorial_online.md"
+    if [ -n "$SKIP_STEPS" ]; then
+        echo ""
+        echo "Skipped with --skip: $SKIP_STEPS. To build them later:"
+        echo "  ./bootstrap.sh$(for step in $SKIP_STEPS; do printf ' --%s' "$step"; done)"
+    fi
 }
 
 

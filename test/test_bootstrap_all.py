@@ -146,7 +146,11 @@ class BootstrapAllTest(unittest.TestCase):
         (self.tmp / "netcdf" / "include").mkdir(parents=True)
         write_executable(tools / "pixi", "#!/bin/sh\necho 'pixi 0.87.0'\n")
         # The same checks on every computer that runs the tests: Linux on x86_64.
-        write_executable(tools / "uname", '#!/bin/sh\ncase "$1" in -m) echo x86_64 ;; *) echo Linux ;; esac\n')
+        # FAKE_OS=Darwin checks the macOS prerequisites.
+        write_executable(
+            tools / "uname",
+            '#!/bin/sh\ncase "$1" in -m) echo "${FAKE_ARCH:-x86_64}" ;; *) echo "${FAKE_OS:-Linux}" ;; esac\n',
+        )
         write_executable(tools / "curl", '#!/bin/sh\n[ -z "${OFFLINE:-}" ]\n')
 
     def run_all(self, *args, activate=True, **extra_env):
@@ -308,6 +312,93 @@ class BootstrapAllTest(unittest.TestCase):
         self.assertIn("--all builds every component in order", output)
         self.assertEqual(self.step_calls(), [])
 
+    def test_skip_leaves_out_a_step(self):
+        result = self.run_all("--skip", "subset")
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, output)
+        self.assertIn("[2/5] Subsetting environment (./bootstrap.sh --subset)", output)
+        self.assertIn("Skipped (--skip subset).", output)
+        self.assertIn("All 5 steps finished, except the skipped ones: subset", output)
+        self.assertIn("Skipped with --skip: subset. To build them later:\n  ./bootstrap.sh --subset", output)
+        self.assertEqual(self.step_calls(), ["sandbox", "ngen", "models", "troute"])
+        logs = sorted(p.name for p in (self.repo / "build" / "logs").iterdir())
+        self.assertNotIn("bootstrap_all_2_subset.log", logs)
+
+    def test_skip_takes_a_list_or_repeats(self):
+        for args in (("--skip=subset,troute",), ("--skip", "subset", "--skip", "troute")):
+            with self.subTest(args=args):
+                if self.calls.exists():
+                    self.calls.unlink()
+                result = self.run_all(*args)
+                output = result.stdout + result.stderr
+                self.assertEqual(result.returncode, 0, output)
+                self.assertEqual(self.step_calls(), ["sandbox", "ngen", "models"])
+                self.assertIn("./bootstrap.sh --subset --troute", output)
+
+    def test_skip_sandbox_uses_the_built_environment(self):
+        result = self.run_all("--skip", "sandbox")
+        output = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, output)
+        self.assertIn("--skip sandbox needs the Python environments built already", output)
+        self.assertEqual(self.step_calls(), [])
+
+        self.assertEqual(self.run_all().returncode, 0)
+        self.calls.unlink()
+        result = self.run_all("--skip", "sandbox")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.step_calls(), ["subset", "ngen", "models", "troute"])
+        active = [
+            os.path.realpath(line[len("active="):])
+            for line in self.calls.read_text().splitlines()
+            if line.startswith("active=")
+        ]
+        self.assertEqual(active, [os.path.realpath(self.repo / "build" / "venv" / "sandbox")] * 3)
+
+    def test_rerun_hint_keeps_skip(self):
+        result = self.run_all("--skip", "subset", FAIL_STEP="models")
+        output = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, output)
+        self.assertIn("run ./bootstrap.sh --all --skip subset again", output)
+
+    def test_skip_needs_a_known_step_and_all(self):
+        for args, message in (
+            (("--skip", "ngn"), "--skip ngn: unknown step"),
+            (("--skip",), "--skip needs a step"),
+        ):
+            with self.subTest(args=args):
+                result = self.run_all(*args)
+                output = result.stdout + result.stderr
+                self.assertEqual(result.returncode, 1, output)
+                self.assertIn(message, output)
+        result = subprocess.run(
+            ["bash", "./bootstrap.sh", "--ngen", "--skip", "subset"],
+            cwd=self.repo, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("--skip works with --all only", result.stdout)
+        self.assertEqual(self.step_calls(), [])
+
+    def test_skipped_steps_are_not_checked_on_macos(self):
+        # No Homebrew and no R: both are problems, unless their step is skipped.
+        homebrew = "Homebrew not found"
+        r = "Rscript not found; on macOS, subsetting uses your own R"
+        result = self.run_all(FAKE_OS="Darwin", FAKE_ARCH="arm64")
+        output = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, output)
+        self.assertIn(homebrew, output)
+        self.assertIn(r, output)
+        result = self.run_all("--skip", "subset", FAKE_OS="Darwin", FAKE_ARCH="arm64")
+        output = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, output)
+        self.assertIn(homebrew, output)
+        self.assertNotIn(r, output)
+        result = self.run_all("--skip", "subset,troute", FAKE_OS="Darwin", FAKE_ARCH="arm64")
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, output)
+        self.assertNotIn(homebrew, output)
+        self.assertNotIn(r, output)
+        self.assertNotIn("\nmacOS\n", output)
+
     def test_help_shows_the_one_command_install(self):
         usage = subprocess.run(
             ["bash", str(REPO / "bootstrap.sh"), "--help"], capture_output=True, text=True
@@ -316,6 +407,7 @@ class BootstrapAllTest(unittest.TestCase):
         self.assertIn("  ./bootstrap.sh --all\n", usage)
         self.assertIn("The same, one step at a time:", usage)
         self.assertIn("--all       Check the compilers, libraries, and tools", usage)
+        self.assertIn("--skip STEP With --all: leave out one step", usage)
 
 
 class ActivateEnvironmentOnlyTest(unittest.TestCase):

@@ -174,6 +174,13 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Added
 
+- `./bootstrap.sh --all --skip STEP` leaves out a step of `--all`
+  (`sandbox`, `subset`, `ngen`, `models`, or `troute`), and that step's
+  prerequisite checks: on macOS, R for `subset` and Homebrew for `troute`.
+  Repeat it, or list steps with commas (`--skip subset,troute`). A run that
+  stops tells you to rerun with the same `--skip`, and a finished run names
+  the skipped steps and the command that builds them later. `--skip` works
+  with `--all` only. See "Install With One Command" in `docs/install.md`.
 - A first run, offline: `examples/tutorial/1_offline` runs gage 01308000
   (three divides) for water year 2017 with PET, CFE, and t-route, from data
   that ships in the repository (`data/`: the basin's geopackage, its forcing,
