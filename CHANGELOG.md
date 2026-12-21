@@ -6,6 +6,14 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Upgrade notes
 
+- **Linux: rebuild the Sandbox environment for the CPU-only PyTorch.** On
+  Linux, PyTorch now comes from PyTorch's CPU-only index
+  (`torch 2.12.1+cpu`) instead of PyPI, whose Linux build also installs the
+  CUDA libraries and Triton: about 2.4 GB less to download (183 MB instead
+  of 2.6 GB). Run `./bootstrap.sh --sandbox`, or `./bootstrap.sh --all`: pixi
+  removes the 19 CUDA and Triton packages. ngen and t-route are not rebuilt,
+  and LSTM and dHBV give the same results, since Sandbox runs them on the
+  CPU. They can no longer use a GPU on Linux. macOS is unchanged.
 - **ngen is pinned to a newer commit; rebuild it.** The pin moves from
   `cdf43350f6` to `dabd796f9f`, four commits later, where NOAA-OWP/ngen pull
   request #998 rewrote how catchment (divide) output is written. Run
@@ -174,6 +182,18 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Added
 
+- Container images (preview), `ghcr.io/ajkhattak/nextgen-sandbox`: ngen, the
+  models, t-route, and the Sandbox and forcing environments, built from
+  `docker/Dockerfile` by `./bootstrap.sh --all --skip subset` on Ubuntu 24.04
+  with OpenMPI. The full image (`:full`; `--build-arg SANDBOX_SKIP=`) adds the
+  R subsetting environment, for `sandbox --subset`. Their entry point loads
+  the environment; options alone go to `sandbox`, and `/work` and `/data` are
+  for your project and the downloaded data. A GitHub Actions workflow
+  (`.github/workflows/container.yml`) builds both, checks the R subsetting
+  packages in the full one, and checks the first tutorial run's scores in
+  each; on `main` it then publishes them as `latest` and `full`, and a version
+  tag `v1.2.3` as `1.2.3`, `1.2`, `1.2.3-full` and `1.2-full`. See
+  `docs/container.md`.
 - `./bootstrap.sh --all --skip STEP` leaves out a step of `--all`
   (`sandbox`, `subset`, `ngen`, `models`, or `troute`), and that step's
   prerequisite checks: on macOS, R for `subset` and Homebrew for `troute`.
@@ -369,6 +389,10 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
+- On Linux, `./bootstrap.sh --subset` no longer compiles the duckdb R package
+  from source, which took about 40 minutes on four cores. CRAN's
+  dataRetrieval now imports duckdb, so installing hfsubsetR from GitHub built
+  it; the locked subset environment now has duckdb from conda-forge.
 - On macOS, ngen no longer crashes with a segmentation fault on basins with
   more than one divide when no divide output is written
   (`simulation.outputs.divide_variables: {}`, the default). The crash came from
