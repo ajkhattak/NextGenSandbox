@@ -26,7 +26,7 @@ you set these:
 | `general` | `input_dir`, `output_dir` | Folders for inputs and for results |
 | `general` | `gages.ids` | Your USGS gage IDs |
 | `forcings` | `time.start`, `time.end` | The forcing period |
-| `observations` | `streamflow` | Only when calibration runs without internet access, as on most HPC compute nodes |
+| `observations` | `streamflow` | When calibration runs without internet access, as on most HPC compute nodes, or for more than a few gages |
 | `calibration` | `optimizer.iterations` | For a real calibration, more than the starter's 10 |
 | `simulation` | `time` | The calibration and validation periods |
 | `simulation` | `partitioning.max_procs` | How many processes ngen may use |
@@ -106,29 +106,16 @@ See [`forcings`](#forcings) to use forcing files you already have.
 
 ### 5. `observations`: observed data
 
-Keep `observations: {}` only when calibration can reach the internet:
-calibration then downloads each gage's streamflow from the USGS Water Data API.
+Keep `observations: {}` for one or a few gages when calibration runs where
+there is internet access: calibration then downloads each gage's streamflow
+from the USGS Water Data API.
 
-When calibration runs without internet access, as on most HPC compute nodes
-(for example in Slurm jobs, including those Sandbox Launcher submits), this
-block is required. First, on a login node or another computer with internet
-access, download the streamflow for the forcing period from step 4:
-
-```bash
-python utils/python/download_usgs_streamflow.py \
-  --gages 01308000 \
-  --start "2016-10-01 00:00:00" \
-  --end "2020-09-30 23:00:00" \
-  --output-dir /path/to/my_project/observations/streamflow
-```
-
-It writes one file per gage, `gage_<gage_id>_hourly_streamflow.csv`. For more
-than a few gages, set a USGS API key first; see
-[API key](observations.md#api-key). To read the gage IDs from a CSV file or
-check data coverage, see
-[Download Local USGS Streamflow](observations.md#download-local-usgs-streamflow).
-
-Then point the block to the downloaded files:
+Set the block instead when calibration runs without internet access, as on
+most HPC compute nodes (for example in Slurm jobs, including those Sandbox
+Launcher submits), or for more than a few gages, where USGS request limits
+make a download in every calibration unreliable. Point it to the folder for
+the streamflow files; you download them into it in
+[Prepare streamflow](workflow.md#prepare-streamflow) of Run a Project:
 
 ```yaml
 observations:
@@ -140,7 +127,8 @@ observations:
     units: "m3/s"
 ```
 
-To calibrate against your own streamflow, ET, or other data files, see
+`sandbox validate` does not need the files yet; `sandbox --conf` does. To
+calibrate against your own streamflow, ET, or other data files, see
 [`observations`](#observations).
 
 ### 6. `calibration`: optimizer and objective
@@ -245,8 +233,10 @@ The configuration is ready. Continue to [Run a Project](workflow.md).
 ## Details
 
 These sections describe every setting in the order of the configuration file,
-then the configuration check, Sandbox Launcher configurations, and the files
-Sandbox generates from the configuration.
+each with an example, then the configuration check, Sandbox Launcher
+configurations, and the model files the configuration selects. The files
+`sandbox --conf` generates are described in
+[Run a Project](workflow.md#step-3-generate-model-configuration).
 
 ### Configuration files
 
@@ -349,10 +339,64 @@ individual workflow stage. A step filter accepts:
 - one quoted gage ID
 - a list of quoted gage IDs
 
-CSV and geopackage discovery belong only under `general.gages`. When
-`gages.gpkg.dir` points to a directory or one file, each filename must contain
-exactly one numeric gage ID with 8 to 15 digits. For custom filenames or
-locations, use `<gage_id>` in the path template:
+For example, to subset every gage but prepare forcing and run only two:
+
+```yaml
+general:
+  gages:
+    option: ids
+    ids: ["01308000", "01491000", "03366500"]
+subsetting:
+  gages: all
+forcings:
+  gages: ["01308000", "01491000"]
+simulation:
+  gages: ["01308000", "01491000"]
+```
+
+#### Gage list
+
+`general.gages.option` chooses where the project's gages come from. CSV and
+geopackage discovery belong only under `general.gages`.
+
+**IDs in the file**, `option: ids`:
+
+```yaml
+general:
+  domain: conus
+  gages:
+    option: ids
+    ids: ["01308000", "01491000", "03366500"]
+```
+
+**IDs from a CSV file**, `option: file`, for a long list or one you share
+between projects, such as the gage file of a Sandbox Launcher campaign:
+
+```yaml
+general:
+  domain: conus
+  gages:
+    option: file
+    file:
+      path: "gages.csv"   # relative to this file's folder, or a full path
+      column: gage_id     # the default
+```
+
+```csv
+gage_id,group_name
+01308000,humid
+01491000,humid
+03366500,dry
+```
+
+Sandbox reads the column as text, so leading zeros stay, and ignores the
+other columns.
+
+**Geopackages you already have**, `option: gpkg`, one per gage, for example
+from an earlier project; then skip `sandbox --subset`. When `gages.gpkg.dir`
+points to a directory or one file, each filename must contain exactly one
+numeric gage ID with 8 to 15 digits. For custom filenames or locations, use
+`<gage_id>` in the path template:
 
 ```yaml
 general:
@@ -435,8 +479,66 @@ and vegetation attributes.
 | `vegetation.classification_method` | Vegetation classification method: `majority` or `fraction`. |
 | `gages` | Optional filter on `general.gages`. |
 
-If geopackages already exist, configure `general.gages.option: gpkg`; project
-execution can then skip hydrofabric subsetting.
+#### Hydrofabric sources
+
+**The NextGenSandbox hydrofabric**, the default. Leave `gpkg_path` out.
+Sandbox uses the CONUS hydrofabric in `$SANDBOX_DATA_DIR/hydrofabric` from
+[Download Data](download.md), and downloads it there the first time if it is
+missing. It is Lynker Spatial's hydrofabric 2.2 with the model attributes
+already added, so subsetting only cuts out each gage's basin:
+
+```yaml
+subsetting:
+  hydrofabric:
+    version: "2.2"
+    compute_divide_attributes: false
+  gages: all
+```
+
+**A hydrofabric file of your own that has the attributes**, such as a shared
+copy of the NextGenSandbox hydrofabric:
+
+```yaml
+subsetting:
+  hydrofabric:
+    gpkg_path: "/shared/hydrofabric/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg"
+    compute_divide_attributes: false
+```
+
+**Lynker Spatial's hydrofabric.** Download `conus_nextgen.gpkg` from
+[Lynker Spatial](https://www.lynker-spatial.com/data?path=hydrofabric%2Fv2.2%2F).
+It has no model attributes, so subsetting computes them (GIUH, TWI, width
+function, Nash parameters, terrain slope and aspect) from a DEM, which takes
+longer and needs internet access. Give your own DEM file or VRT, or leave
+`input_file` out to use Lynker Spatial's USGS 3DEP DEM:
+
+```yaml
+subsetting:
+  hydrofabric:
+    gpkg_path: "/path/to/conus_nextgen.gpkg"
+    compute_divide_attributes: true
+  dem:
+    input_file: "/path/to/dem.vrt"   # or leave out: Lynker Spatial's 3DEP DEM
+    output_dir: dem                  # keep each gage's DEM; null deletes it
+    aggregate_factor: 3              # coarsen the DEM by 3 first
+```
+
+**Vegetation types from NLCD**, computed with the other attributes, for
+example for a land-cover ensemble (see [`formulations`](#formulations)):
+
+```yaml
+subsetting:
+  hydrofabric:
+    gpkg_path: "/path/to/conus_nextgen.gpkg"
+    compute_divide_attributes: true
+  vegetation:
+    enabled: true
+    nlcd_path: "/path/to/Annual_NLCD_LndCov_2021_CU_C1V1.tif"
+    classification_method: fraction   # or majority
+```
+
+**Geopackages you already have:** skip `sandbox --subset` and list them with
+`general.gages.option: gpkg` (see [Gage list](#gage-list)).
 
 ### `forcings`
 
@@ -452,6 +554,48 @@ optional NetCDF rechunking.
 | `time.end` | Last forcing timestamp. A date without a time defaults to `00:00:00`. |
 | `gages` | Optional filter on `general.gages`. |
 | `forcing_dir` | Optional external forcing directory, NetCDF path template, or single NetCDF file. A flat multi-gage directory can use `/path/to/forcing/*<gage_id>*.nc`. |
+
+#### Forcing sources
+
+**AORC forcing that `sandbox --forc` downloads**, the starter:
+
+```yaml
+forcings:
+  format: ".nc"
+  use_corrected: true
+  rechunk: true
+  time:
+    start: "2016-10-01"
+    end: "2020-09-30 23:00:00"
+  gages: all
+```
+
+**NetCDF forcing you already have**, one file per gage, outside `input_dir`:
+
+```yaml
+forcings:
+  format: ".nc"
+  rechunk: false
+  forcing_dir: "/path/to/forcing/*<gage_id>*.nc"
+  time:
+    start: "2016-10-01"
+    end: "2020-09-30 23:00:00"
+```
+
+With `rechunk: false`, skip `sandbox --forc`. With `rechunk: true`, run it
+once: it writes a rechunked copy next to each file and downloads nothing.
+For a single gage, `forcing_dir` may name the file itself.
+
+**CSV forcing:** `sandbox --forc` writes CSV files instead of NetCDF.
+`use_corrected` and `rechunk` apply to NetCDF only:
+
+```yaml
+forcings:
+  format: ".csv"
+  time:
+    start: "2016-10-01"
+    end: "2020-09-30 23:00:00"
+```
 
 When `forcing_dir` is omitted, Sandbox derives the location from `input_dir`
 and `resource_layout`. For one selected gage, `forcing_dir` may point directly
@@ -499,6 +643,66 @@ Multiple variables, such as streamflow and ET, may be configured together.
 | `<variable>.id_column` | Divide ID column for long-format distributed data. |
 | `<variable>.units` | Observation units. Required for local observations. |
 | `<variable>.simulated` | Divide output variable corresponding to the observation. |
+
+#### Observation examples
+
+**Streamflow downloaded with `download_usgs_streamflow.py`** (see
+[Prepare streamflow](workflow.md#prepare-streamflow)):
+
+```yaml
+observations:
+  streamflow:
+    layout: point
+    path: "/path/to/my_project/observations/streamflow/*<gage_id>*.csv"
+    time_column: value_time
+    value_column: value
+    units: "m3/s"
+```
+
+**Basin-average ET as well**, `layout: lumped`. `simulated` names the model
+output it is compared with; list that output under
+`simulation.outputs.divide_variables`:
+
+```yaml
+observations:
+  streamflow:
+    layout: point
+    path: "/path/to/observations/streamflow/*<gage_id>*.csv"
+    time_column: value_time
+    value_column: value
+    units: "m3/s"
+  ET:
+    layout: lumped
+    path: "/path/to/observations/ET/*<gage_id>*.parquet"
+    time_column: value_time
+    value_column: value
+    units: "mm/d"
+    simulated: ACTUAL_ET
+
+simulation:
+  outputs:
+    divide_variables:
+      ACTUAL_ET:
+        units: "m/h"
+```
+
+**ET for each divide**, `layout: distributed`, with one row per time and
+divide (long format):
+
+```yaml
+observations:
+  ET:
+    layout: distributed
+    path: "/path/to/observations/ET/*<gage_id>*.parquet"
+    time_column: value_time
+    id_column: divide_id
+    value_column: value
+    units: "mm/d"
+    simulated: ACTUAL_ET
+```
+
+For one column per divide (wide format), leave out `id_column` and
+`value_column`. Sandbox weights the divides by area into one basin series.
 
 If the block is empty, ngen-cal uses its default streamflow observation
 behavior. Local streamflow must use `m3/s` or `m3/sec`. Multi-variable
@@ -567,6 +771,16 @@ calibration:
     function: kge
 ```
 
+For an objective of your own, give its Python import path. The function takes
+the observed and simulated `pandas.Series` and returns a loss to minimize, and
+its module must be importable in the Sandbox environment:
+
+```yaml
+calibration:
+  objective:
+    function: my_objectives.peak_weighted_loss
+```
+
 See [calibration.md](./calibration.md) for DDS, PSO settings, custom objectives,
 and model parameter files.
 
@@ -588,6 +802,36 @@ run, select gages with `simulation.gages`.
 | `<name>.ensemble.members` | Number of ensemble members. Required and positive when the ensemble is enabled. |
 | `<name>.ensemble.calib_params_groups` | Parameter scope for ensemble members, such as `local` or `global`. |
 | `<name>.selection` | Launcher-only gage assignment: `all` or a mapping of `ids` and/or CSV `groups`. |
+
+To use another configured instance of a model, such as CFE-X instead of the
+default CFE-S, keep `CFE` in `models` and select the instance:
+
+```yaml
+formulations:
+  nom_cfe_x:
+    models: "NOM, CFE, T-ROUTE"
+    model_instances:
+      CFE:
+        - name: cfe-x
+          basefile: config_cfe-x.yaml
+          repo_name: cfe
+          calib_params_block: cfex_params
+          calib_params_file: cfe-x.yaml
+```
+
+A land-cover ensemble runs one member per vegetation type of each divide:
+
+```yaml
+formulations:
+  nom_cfe:
+    models: "NOM, CFE, T-ROUTE"
+    ensemble:
+      enabled: true
+      members: 2
+      calib_params_groups:
+        NOM: local     # calibrated per member
+        CFE: global    # shared by all members
+```
 
 Land-cover ensembles require the `IVGTYP_nlcd` divide attribute. Generate it
 with `subsetting.vegetation.classification_method: fraction`, and set
@@ -648,6 +892,44 @@ partitioning, and output behavior.
 | `partitioning.max_nexus_per_proc` | Maximum nexus count assigned to one process in parallel mode. |
 | `partitioning.max_procs` | Maximum number of ngen processes. |
 
+An example with every output setting:
+
+```yaml
+simulation:
+  label: pet_cfe
+  outputs:
+    per_formulation_nexus_files: true
+    divide_variables:
+      ACTUAL_ET:
+        units: "m/h"
+      SNOW_WATER_EQUIVALENT:
+        units: "mm"
+    calibration:
+      retention: all          # every iteration's output; best keeps the best only
+    local_routing_output: false
+    metadata:
+      enabled: true
+      file: simulation_metadata.yml
+```
+
+`partitioning` sets how ngen runs a gage. Serial runs one process; parallel
+splits the basin into up to `max_procs` processes, at most
+`max_nexus_per_proc` nexuses each:
+
+```yaml
+simulation:
+  partitioning:
+    mode: serial
+```
+
+```yaml
+simulation:
+  partitioning:
+    mode: parallel
+    max_nexus_per_proc: 25
+    max_procs: 8
+```
+
 Set `outputs.per_formulation_nexus_files: true` to reduce the number of nexus
 output files written by ngen. Sandbox writes the setting as the top-level
 `per_formulation_nexus_files` realization option and configures t-route to read
@@ -696,6 +978,22 @@ Required periods depend on `tasks`:
 | `[validation]` | One or more `time.validations` entries |
 | `[calibration, validation]` | `time.calibration` and one or more `time.validations` entries |
 | `[restart]` | `time.calibration` and `restart_dir` |
+
+To continue a DDS calibration from its checkpoint, use a restart. It reads
+`time.calibration` like a calibration, and `restart_dir` names the earlier gage
+output folder, worker folder, or `*_parameter_df_state.parquet` file (see
+[DDS Restart](calibration.md#dds-restart)):
+
+```yaml
+simulation:
+  tasks: [restart]
+  time:
+    calibration:
+      start: "2016-10-01 00:00:00"
+      spinup: "12 months"
+      evaluation: "1 year"
+  restart_dir: "/path/to/my_project/output/pet_cfe/<gage_id>_pet_cfe"
+```
 
 To run the model once, without calibration, use a control run:
 
@@ -900,23 +1198,6 @@ Start from
 and see the [Sandbox Launcher guide](launcher.md) for selection rules, Slurm
 settings, calibration scenarios, and campaign status.
 
-### Generated ngen-cal configuration
-
-For calibration, Sandbox translates the project settings into
-`<gage_output>/configs/calibration/ngen-cal_calib_config.yaml`. Each named
-validation receives an independent configuration at
-`<gage_output>/configs/validation/ngen-cal_valid_config.yaml` when it is the
-only validation. With multiple validation periods, each file is stored under
-`<gage_output>/configs/validation/<validation_name>/`. Validation generation
-therefore does not overwrite calibration realization, routing, or model
-configuration files.
-
-Each generated configuration set also contains `configuration_manifest.yml`.
-Before a run, Sandbox uses this manifest to verify that the generated task,
-time window, formulation, hydrofabric, and forcing file still match the active
-project settings. The generated files are run artifacts for inspection and
-reproducibility, not additional user configuration files.
-
 ### Supporting model defaults
 
 #### Calibration parameter files
@@ -952,6 +1233,6 @@ See [model_configuration.md](./model_configuration.md#model-basefiles).
 
 ## Next: Run a Project
 
-Continue to [workflow.md](./workflow.md) to prepare reusable resources,
-generate model configuration files, inspect the execution command, and run the
-configured simulation or calibration.
+Continue to [Run a Project](./workflow.md) to prepare each gage's
+hydrofabric, forcing, and streamflow, generate the model files, and run the
+simulation or calibration.

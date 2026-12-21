@@ -1,9 +1,9 @@
 # Run a NextGenSandbox Project
 
-This guide assumes that the [first run](tutorial_offline.md) works and the
-project configuration files have been reviewed. It walks through one project from
-resource preparation to model execution, then introduces parallel resource
-preparation and Sandbox Launcher.
+This page runs the project you set up in
+[Configure Your Project](configuration.md): the commands in order, for a set
+of gages. What each setting means is on that page; this page links to it
+instead of repeating it.
 
 ## Before Starting
 
@@ -25,131 +25,104 @@ the resource preparation environments should be available before continuing.
 
 ## Workflow Overview
 
-Resource preparation commands are optional when suitable files already exist.
-Configuration generation and model execution are separate so generated files
-can be inspected before a run.
+Every command reads the same configuration, `configs/my_project.yaml` here.
+Step 2 prepares each gage's inputs once; skip the parts your configuration
+already points to. Generating the model files and running them are separate,
+so you can inspect the files before a run.
 
-| Stage | Command | When to run it |
+| Step | Command | When to run it |
 |---|---|---|
-| Prepare hydrofabric | `sandbox --subset` | Run when gage-specific geopackages do not already exist. |
-| Prepare forcing | `sandbox --forc` | Run when forcing must be downloaded, prepared, or rechunked by Sandbox. |
-| Generate model files | `sandbox --conf` | Run after hydrofabric and forcing resources are available. |
-| Inspect execution | `sandbox --dryrun` | Recommended after configuration generation and before a real run. |
-| Execute models | `sandbox --run` | Run after generated configurations have been reviewed. |
+| 1. Check the configuration | `sandbox validate` | Always. |
+| 2. Prepare the hydrofabric | `sandbox --subset` | Unless the configuration lists geopackages you already have. |
+| 2. Prepare forcing | `sandbox --forc` | Unless the configuration points to forcing you already have, with `rechunk: false`. |
+| 2. Prepare streamflow | `download_usgs_streamflow.py` | When `observations.streamflow` is set: calibration without internet access, or more than a few gages. |
+| 3. Generate model files | `sandbox --conf` | Always. |
+| 4. Inspect the run | `sandbox --dryrun` | Recommended before a real run. |
+| 5. Run | `sandbox --run` | Always. |
 
-All commands use the same project `sandbox_config.yaml`.
+## Step 1: Check the Configuration
 
-## Step 1: Create Project Configuration
+```bash
+sandbox validate -i configs/my_project.yaml
+```
 
-Create and check `configs/my_project.yaml` with the
-[Quick Setup](configuration.md#quick-setup) in the configuration guide. The
-commands below use that file.
+Fix any errors it lists; see [Check the file](configuration.md#9-check-the-file).
 
-## Step 2: Prepare Reusable Resources
+## Step 2: Prepare the Inputs
+
+These three download data, so run them where there is internet access: on an
+HPC system, on a login node or in an interactive job, not in an `sbatch` job.
+`--jobs 4` prepares four gages at a time; see
+[Parallel Hydrofabric or Forcing Preparation](#parallel-hydrofabric-or-forcing-preparation).
 
 ### Prepare the hydrofabric
 
-Each selected gage needs a geopackage before configuration generation.
-
-If gage-specific geopackages do not exist, subset them from a CONUS
-hydrofabric. NextGenSandbox supports Hydrofabric 2.2 from either source:
-
-- **NextGenSandbox hydrofabric (recommended).** Leave
-  `subsetting.hydrofabric.gpkg_path` out. The first `sandbox --subset`
-  downloads the hydrofabric from [Zenodo](https://zenodo.org/records/25265509)
-  (2.4 GB) into `$SANDBOX_DATA_DIR/hydrofabric` and later runs reuse it.
-  Downloading and unpacking it can take a while: Sandbox prints the progress
-  every 10% with the time taken so far. It is
-  Lynker Spatial's Hydrofabric 2.2 with the model attributes already added, so
-  subsetting only cuts out each gage; keep
-  `subsetting.hydrofabric.compute_divide_attributes: false` (the default). To
-  download it ahead of time, for example on a login node, run
-  `sandbox download hydrofabric`. To download it yourself, use either command,
-  then unzip it into `$SANDBOX_DATA_DIR/hydrofabric`, where Sandbox looks for
-  it, or anywhere else and set `gpkg_path` to the unzipped file:
-
-    ```bash
-    curl -L -o conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip "https://zenodo.org/records/25265509/files/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip?download=1"
-    ```
-
-    ```bash
-    wget -O conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip "https://zenodo.org/records/25265509/files/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip?download=1"
-    ```
-
-    ```bash
-    unzip -j conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg -d "$SANDBOX_DATA_DIR/hydrofabric"
-    ```
-
-- **Lynker Spatial hydrofabric.** Download `conus_nextgen.gpkg` from
-  [Lynker Spatial](https://www.lynker-spatial.com/data?path=hydrofabric%2Fv2.2%2F)
-  and set `compute_divide_attributes: true`. Subsetting then computes the
-  attributes (GIUH, TWI, width function, Nash parameters, terrain slope and
-  aspect) from a DEM, which takes longer and needs internet access. Provide
-  your own DEM file or VRT in `subsetting.dem.input_file`, or leave it out to
-  use Lynker Spatial's USGS 3DEP DEM (`s3://lynker-spatial/gridded/3DEP/USGS_seamless_DEM_13.vrt`). To also compute vegetation
-  types from NLCD, set `subsetting.vegetation.enabled: true` and
-  `nlcd_path`.
-
-    ```yaml
-    subsetting:
-      hydrofabric:
-        gpkg_path: "/path/to/conus_nextgen.gpkg"
-        compute_divide_attributes: true
-      dem:
-        input_file: "/path/to/dem.vrt"   # or omit: Lynker Spatial's dem.vrt
-    ```
-
-Set `general.domain` to the common domain of the selected gages. Providing the
-domain is especially important for large batches because it avoids one USGS
-metadata request per gage. Then run:
-
 ```bash
-sandbox --subset -i configs/my_project.yaml
+sandbox --subset -i configs/my_project.yaml --jobs 4
 ```
 
-Expected result:
+It cuts each gage's basin out of the NextGenSandbox hydrofabric that
+[Download Data](download.md) put in `$SANDBOX_DATA_DIR/hydrofabric` (or
+downloads it there the first time), and writes one `gage_<gage_id>.gpkg` per
+gage under `input_dir` (see [directory_layout.md](directory_layout.md)). It
+ends with:
 
 ```text
 NextGenSandbox subset step completed successfully.
 ```
 
-One `gage_<gage_id>.gpkg` should be present for each selected gage under the
-configured resource layout.
-
-Optionally, check each subset basin against the drainage area USGS reports
-before preparing forcing; see [Check Subset Basins](basin_area_check.md).
-
-If the gage-specific geopackages already exist, use
-`general.gages.option: gpkg` or place the files under the configured resource
-layout. Skip `sandbox --subset`.
-
-See [configuration.md](./configuration.md#subsetting) for settings and
-[directory_layout.md](./directory_layout.md) for expected paths.
+Optionally, check each basin against the drainage area USGS reports; see
+[Check Subset Basins](basin_area_check.md). To subset from another
+hydrofabric, or to use geopackages you already have, see
+[`subsetting`](configuration.md#subsetting).
 
 ### Prepare forcing
 
-If Sandbox should download or prepare forcing for the selected gages, run:
-
 ```bash
-sandbox --forc -i configs/my_project.yaml
+sandbox --forc -i configs/my_project.yaml --jobs 4
 ```
 
-Sandbox prints a line as it starts each gage. Downloading AORC data for a long
-period can take a while.
-
-Expected result:
+It downloads AORC forcing for the forcing period, averages it over each
+divide, and writes one NetCDF file per gage under `input_dir`. A long period
+takes a while; Sandbox prints a line as it starts each gage. It ends with:
 
 ```text
 NextGenSandbox forcing step completed successfully.
 ```
 
-If forcing files already exist outside the project resource directory, set
-`forcings.forcing_dir` to the file, directory, or `<gage_id>` path pattern. You
-may skip this step when `rechunk: false`. With `rechunk: true`, run it once to
-prepare the external files; Sandbox will not download replacements.
+To use forcing you already have, see [`forcings`](configuration.md#forcings).
 
-See [forcing.md](./forcing.md) for external forcing, multi-gage path patterns,
-and NetCDF rechunking.
+### Prepare streamflow
+
+Run this when your configuration sets `observations.streamflow` (see
+[step 5 of Configure Your Project](configuration.md#5-observations-observed-data)).
+Otherwise calibration downloads each gage's streamflow itself, and you can skip
+it.
+
+For more than a few gages, set your USGS API key first; see
+[API key](observations.md#api-key). Then download the streamflow for the
+forcing period into the folder that `observations.streamflow.path` points to.
+After `sandbox --subset`, the gage IDs can come from the geopackages under
+`input_dir`:
+
+```bash
+python utils/python/download_usgs_streamflow.py \
+  --gpkg-pattern "/path/to/my_project/input/*/hydrofabric/*.gpkg" \
+  --start "2016-10-01 00:00:00" \
+  --end "2020-09-30 23:00:00" \
+  --output-dir /path/to/my_project/observations/streamflow
+```
+
+Instead of `--gpkg-pattern`, list the IDs with `--gages 01308000 01491000`,
+or read them from the same CSV file as `general.gages.file` with
+`--gages-file gages.csv --id-column gage_id`.
+
+It writes one `gage_<gage_id>_hourly_streamflow.csv` per gage, and a coverage
+report, `hourly_streamflow_qc.csv`, that marks gages with too many missing
+hours. If USGS stops the download at its request limit, rerun the same
+command with `--skip-existing` to download only the gages still missing. See
+[Download Local USGS Streamflow](observations.md#download-local-usgs-streamflow)
+for the other options.
 
 ## Step 3: Generate Model Configuration
 
@@ -170,12 +143,17 @@ uses `configs/validation` when only one validation is configured. Multiple
 validations use `configs/validation/<validation_name>`. Neither layout
 overwrites calibration configuration.
 
-Every generated configuration set includes `configuration_manifest.yml`. It
-records the task type, simulation window, formulation, hydrofabric, and forcing
-file used during generation.
+For calibration, the ngen-cal configuration is
+`configs/calibration/ngen-cal_calib_config.yaml`; for a validation,
+`ngen-cal_valid_config.yaml` in its folder. Every generated configuration set
+also includes `configuration_manifest.yml`. It records the task type,
+simulation window, formulation, hydrofabric, and forcing file used during
+generation.
 
-Inspect these files before execution, especially after changing a model
-basefile, model instance, objective function, or simulation period.
+These files are generated from your configuration for inspection and
+reproducibility; change your configuration, not them. Inspect them before
+execution, especially after changing a model basefile, model instance,
+objective function, or simulation period.
 
 Configuration generation does not remove existing directories by default.
 Files generated at the same deterministic paths may be updated, while existing
@@ -344,34 +322,10 @@ also records a gage-specific error file under the configured resource root.
 
 ## Next: Scale with Sandbox Launcher
 
-After one project configuration succeeds normally, use Sandbox Launcher to
-apply configuration templates across many gages and formulations or to manage
-long calibration jobs. With a table of labeled years, it can also calibrate
-each gage on selected years, such as high-runoff and low-runoff years,
-alongside the whole period.
+Once a project runs, Sandbox Launcher runs many gages and formulations from
+one configuration, locally or as Slurm jobs, resumes long calibrations, and
+can calibrate each gage on selected years, such as high-runoff and low-runoff
+years. Its configuration is this one plus a `launcher` block; see
+[Formulations and Launcher configuration](configuration.md#formulations-and-launcher-configuration).
 
-Launcher uses one self-contained YAML configuration with any user-selected
-filename, such as `launcher_dds.yaml` or `launcher_pso.yaml`. It keeps normal
-Sandbox blocks such as `general`, `forcings`, `observations`, `calibration`,
-and `simulation` at the top level. Add `formulations` to assign model setups
-to gages and `launcher` for local or Slurm scheduling. The required
-`simulation.tasks` list selects calibration, validation, or both; calibration
-automatically resumes incomplete work. The launcher expands this into
-per-gage/per-formulation Sandbox configurations and then runs locally or
-submits jobs through Slurm. In local mode, one worker continues from
-calibration through validation. In Slurm mode, calibration and validation are
-separate jobs managed through dependency-driven coordinator cycles.
-
-The launcher is installed with NextGenSandbox. For Slurm, submit an arbitrary
-campaign configuration with:
-
-```bash
-sandbox-launcher submit --config launcher_dds.yaml
-```
-
-Launcher and worker logs are written under
-`<general.output_dir>/logs`; launcher source files remain in the
-NextGenSandbox repository.
-
-Continue to the
-[Sandbox Launcher guide](launcher.md).
+Continue to the [Sandbox Launcher guide](launcher.md).

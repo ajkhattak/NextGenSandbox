@@ -68,6 +68,28 @@ Not downloaded here: each gage's forcing and streamflow. They depend on the
 gage and period, so `sandbox --forc` downloads the forcing (AORC, from AWS)
 and calibration downloads the streamflow (USGS), for each project.
 
+## Download the Hydrofabric Yourself
+
+To download the hydrofabric without Sandbox, for example with a site download
+tool, use either command:
+
+```bash
+curl -L -o conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip "https://zenodo.org/records/25265509/files/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip?download=1"
+```
+
+```bash
+wget -O conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip "https://zenodo.org/records/25265509/files/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip?download=1"
+```
+
+Then unzip it into `$SANDBOX_DATA_DIR/hydrofabric`, where Sandbox looks for it:
+
+```bash
+unzip -j conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg -d "$SANDBOX_DATA_DIR/hydrofabric"
+```
+
+Or unzip it anywhere else and set `subsetting.hydrofabric.gpkg_path` to the
+file (see [Hydrofabric sources](configuration.md#hydrofabric-sources)).
+
 ## If It Fails
 
 - **`Cannot reach ...`**: the computer has no internet access, or a proxy

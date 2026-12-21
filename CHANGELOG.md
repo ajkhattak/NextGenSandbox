@@ -276,6 +276,20 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 - Getting Started has seven steps: Install, First Run (Offline), Download
   Data, Full Workflow (Online), Configure Your Project, Run Your Project, and
   Scale with Launcher. Each page ends with the next.
+- Configure Your Project and Run Your Project divide the work: the first says
+  what to put in the configuration, the second runs it, for many gages, with
+  links between them instead of repeated text. `docs/configuration.md`'s
+  Details now show an example for each choice: gage IDs from a list, a CSV
+  file, or existing geopackages; step gage filters; each hydrofabric source,
+  DEM and NLCD vegetation; downloaded, existing, and CSV forcing; point,
+  lumped, and distributed observations; a custom objective; model instances
+  and land-cover ensembles; restart; and the output and partitioning
+  settings. `docs/workflow.md` adds "Prepare streamflow", which downloads
+  every gage's USGS streamflow before calibration with
+  `download_usgs_streamflow.py`, and keeps its input steps short: the
+  hydrofabric sources moved to `docs/configuration.md`, the commands to
+  download the hydrofabric by hand to `docs/download.md`, and the generated
+  ngen-cal files from `docs/configuration.md` to `docs/workflow.md`.
 - The installation guide is shorter: `docs/install.md` keeps "Install With One
   Command" and the step-by-step Quick Path, whose last step is now
   `./bootstrap.sh --check`, and points to the first run. The detailed steps
