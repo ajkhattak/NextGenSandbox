@@ -14,7 +14,7 @@ Run stage 2's --subset and --forc first (docs/tutorial_online.md), then, with
 the Sandbox environment active, from the repository root:
 
     python examples/tutorial/make_offline_data.py \\
-        --gpkg   examples/tutorial/2_online/input/01308000/data/gage_01308000.gpkg \\
+        --gpkg   examples/tutorial/2_online/input/01308000/hydrofabric/gage_01308000.gpkg \\
         --forcing examples/tutorial/2_online/input/01308000/forcing/2016_to_2018/gage_01308000_2016_to_2018_corrected_rechunked.nc \\
         --streamflow <obs_dir>/gage_01308000_hourly_streamflow.csv
 

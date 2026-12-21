@@ -77,7 +77,7 @@ Compare the scores your runs printed with these:
 
 | Run | KGE | NSE |
 |---|---|---|
-| CFE calibrated (best of 2 iterations) | −0.03 | −2.25 |
+| CFE calibrated (best of 2 iterations) | −0.26 | −2.94 |
 | LSTM | −5.69 | −90.89 |
 | dHBV | −1.32 | −9.08 |
 

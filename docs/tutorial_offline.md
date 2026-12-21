@@ -45,7 +45,7 @@ The plot script prints the score and where it saved the plot:
 
 ```text
 Gage 01308000, from 2017-01-01 00:00:00 to 2017-09-30 23:00:00 (spinup left out). KGE and NSE: 1 is a perfect match.
-  CFE                                  KGE  -9.97   NSE  -127.19   (6552 hours)
+  CFE                                  KGE -16.08   NSE  -304.87   (6552 hours)
   Plot: .../examples/tutorial/1_offline/output/pet_cfe/01308000/hydrograph_01308000.png
 ```
 
@@ -55,7 +55,7 @@ Compare the scores your run printed with these:
 
 | Run | KGE | NSE |
 |---|---|---|
-| CFE | −9.97 | −127.19 |
+| CFE | −16.08 | −304.87 |
 
 The same numbers, to two decimals, mean ngen, the models, and t-route are
 built and run as they should: the data ships with the repository, so every
