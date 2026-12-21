@@ -1,7 +1,8 @@
 name: Container
 
-# Builds the image from docker/Dockerfile and runs the first tutorial run in
-# it. Nothing is published yet.
+# Builds the image and the full image (with R subsetting) from
+# docker/Dockerfile, in parallel, and runs the first tutorial run in each.
+# Nothing is published yet.
 on:
   push:
     branches:
@@ -24,8 +25,21 @@ concurrency:
 
 jobs:
   build:
+    name: build (${{ matrix.image }})
     runs-on: ubuntu-latest
     timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: default
+            tag: nextgen-sandbox:test
+            skip: subset
+          # The full image's build also checks the R subsetting packages and
+          # WhiteboxTools; subsetting itself needs the 2.4 GB hydrofabric.
+          - image: full
+            tag: nextgen-sandbox:test-full
+            skip: ""
 
     steps:
       # The build stage needs more than the runner's free disk.
@@ -55,17 +69,18 @@ jobs:
           file: docker/Dockerfile
           load: true
           push: false
-          tags: nextgen-sandbox:test
+          tags: ${{ matrix.tag }}
+          build-args: SANDBOX_SKIP=${{ matrix.skip }}
 
       - name: Image size
-        run: docker image ls nextgen-sandbox:test
+        run: docker image ls ${{ matrix.tag }}
 
       # The expected scores are those in docs/tutorial_offline.md.
       - name: Run the first tutorial run in the image
         run: |
           set -o pipefail
           config=/opt/sandbox/examples/tutorial/1_offline/sandbox_config.yaml
-          docker run --rm nextgen-sandbox:test bash -c \
+          docker run --rm ${{ matrix.tag }} bash -c \
             "sandbox --conf --run -i $config && python /opt/sandbox/examples/tutorial/plot_hydrograph.py $config" \
             | tee tutorial.txt
           grep -E "CFE +KGE +-16\.08 +NSE +-304\.87" tutorial.txt

@@ -2,24 +2,30 @@
 
 The NextGenSandbox image has ngen, the models, t-route, and the Sandbox and
 forcing environments already built, so it needs none of the
-[build prerequisites](prerequisites.md). It is built by `./bootstrap.sh --all
---skip subset`, the same build as [Install](install.md), on Ubuntu 24.04.
+[build prerequisites](prerequisites.md). It is built by `./bootstrap.sh --all`,
+the same build as [Install](install.md), on Ubuntu 24.04. There are two images:
+
+| Image | Built with | For |
+| --- | --- | --- |
+| `nextgen-sandbox` | `./bootstrap.sh --all --skip subset` | runs from geopackages you already have, forcing, calibration |
+| `nextgen-sandbox:full` | `./bootstrap.sh --all` | the same, and subsetting (`sandbox --subset`), with the R subsetting environment |
 
 !!! note "Not published yet"
-    The image is not on a registry yet: build it yourself as below. Ready-made
+    The images are not on a registry yet: build them yourself as below. Ready-made
     images, Apptainer on HPC systems, and running Sandbox Launcher jobs in the
     container come later.
 
-## What Is in the Image
+## What Is in the Images
 
 - ngen, the models, and t-route, built with GCC and OpenMPI.
 - The Sandbox and forcing environments. PyTorch, for LSTM and dHBV, is the
   CPU-only build.
 - The repository, in `/opt/sandbox`, with the tutorial in
   `/opt/sandbox/examples/tutorial`.
-- No R subsetting environment: `sandbox --subset` does not work in this image.
-  Use geopackages you already have (`general.gages.option: gpkg`; see
-  [Gage list](configuration.md#gage-list)), or subset with a source install.
+- In `nextgen-sandbox:full` only: the R subsetting environment, with
+  WhiteboxTools. In `nextgen-sandbox`, `sandbox --subset` does not work: use
+  geopackages you already have (`general.gages.option: gpkg`; see
+  [Gage list](configuration.md#gage-list)).
 - `linux/amd64` only.
 
 ## Build the Image
@@ -31,9 +37,18 @@ You need Docker and the repository with its submodules
 docker build -f docker/Dockerfile -t nextgen-sandbox .
 ```
 
+The full image, with subsetting:
+
+```bash
+docker build -f docker/Dockerfile --build-arg SANDBOX_SKIP= -t nextgen-sandbox:full .
+```
+
+`SANDBOX_SKIP` is what `--skip` leaves out of `./bootstrap.sh --all`:
+`subset` by default, nothing when empty.
+
 The build downloads and compiles ngen, the models, and t-route, and installs
-the environments, so it takes a while. The finished image takes about 8 GB of
-disk.
+the environments, so it takes a while. The `nextgen-sandbox` image takes about
+8 GB of disk; the full image takes more.
 
 ## Run It
 
@@ -63,6 +78,15 @@ Your own project, with the downloaded data:
 ```bash
 docker run --rm -v /path/to/my_project:/work -v /path/to/sandbox_data:/data \
   nextgen-sandbox --conf --run -i my_project.yaml
+```
+
+With the full image, the whole workflow, starting with subsetting. The first
+`sandbox --subset` downloads the hydrofabric (2.4 GB) into `/data`, so mount a
+folder that keeps it:
+
+```bash
+docker run --rm -v /path/to/my_project:/work -v /path/to/sandbox_data:/data \
+  nextgen-sandbox:full --subset --forc --conf --run -i my_project.yaml
 ```
 
 Use paths inside the container in the configuration: relative paths, which

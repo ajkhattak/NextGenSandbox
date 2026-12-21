@@ -5,6 +5,8 @@
 #
 # Build from the repository folder, with its submodules checked out:
 #   docker build -f docker/Dockerfile -t nextgen-sandbox .
+# The full image, which adds the R subsetting environment (sandbox --subset):
+#   docker build -f docker/Dockerfile --build-arg SANDBOX_SKIP= -t nextgen-sandbox:full .
 #
 # Guide: docs/container.md
 #
@@ -47,8 +49,9 @@ RUN boost="boost_${BOOST_VERSION//./_}" \
 WORKDIR /opt/sandbox
 COPY . /opt/sandbox
 
-# Build steps that --all leaves out (./bootstrap.sh --all --skip). The default
-# image has no R subsetting environment; build with SANDBOX_SKIP="" for all.
+# Build steps that --all leaves out (./bootstrap.sh --all --skip, steps
+# separated by commas). The default image has no R subsetting environment;
+# SANDBOX_SKIP= (empty) builds the full image, with every step.
 ARG SANDBOX_SKIP=subset
 ARG SANDBOX_BUILD_JOBS=4
 ENV BOOST_ROOT=/opt/boost
@@ -91,7 +94,10 @@ ENV SANDBOX_DATA_DIR=/data \
     OMPI_MCA_btl_vader_single_copy_mechanism=none
 RUN mkdir -p /data /work && chmod 1777 /data /work
 
-# Every library ngen, the models, and t-route link to is in the image.
+# Every library ngen, the models, and t-route link to is in the image. In the
+# full image, the R subsetting packages and WhiteboxTools pass the same check
+# sandbox --subset runs before subsetting.
+ARG SANDBOX_SKIP=subset
 RUN source /opt/sandbox/sandbox_activate.sh >/dev/null \
     && missing="$( { ldd "$NGEN_DIR/cmake_build/ngen"; \
         find "$NGEN_DIR/extern" -path '*cmake_build*' -name '*.so*' -type f -exec ldd {} \; ; \
@@ -99,7 +105,16 @@ RUN source /opt/sandbox/sandbox_activate.sh >/dev/null \
         } | grep 'not found' | sort -u || true)" \
     && if [ -n "$missing" ]; then echo "Missing libraries:"; echo "$missing"; exit 1; fi \
     && sandbox --help >/dev/null \
-    && python -c "import nwm_routing, torch"
+    && python -c "import nwm_routing, torch" \
+    && case ",${SANDBOX_SKIP}," in \
+        *,subset,*) ;; \
+        *) subset_env="$SANDBOX_BUILD_DIR/rvenv/venv_subset" \
+            && PATH="$subset_env/bin:$PATH" \
+                R_LIBS_USER="$subset_env/lib/R/library" \
+                PROJ_LIB="$subset_env/share/proj" \
+                "$subset_env/bin/Rscript" \
+                "$SANDBOX_DIR/src/sandbox_subset/install_load_libs.R" --check ;; \
+    esac
 
 WORKDIR /work
 ENTRYPOINT ["/bin/bash", "/opt/sandbox/docker/entrypoint.sh"]
