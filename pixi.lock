@@ -763,6 +763,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-data.table-1.18.6.1-r44hbd9402d_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-digest-0.6.39-r44h3697838_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-dplyr-1.2.1-r44h3697838_0.conda
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/r-duckdb-1.5.5-r44h3697838_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-e1071-1.7_17-r44h3697838_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-ellipsis-0.3.3-r44h54b55ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/r-exactextractr-0.10.1-r44h953f567_0.conda
@@ -3609,6 +3610,20 @@ packages:
   run_exports: {}
   size: 1448674
   timestamp: 1775207125376
+- conda: https://conda.anaconda.org/conda-forge/linux-64/r-duckdb-1.5.5-r44h3697838_0.conda
+  sha256: 5008f4b735eddc539ed290b1e98825fda8b18e93eb8021636d153e2b07fd534c
+  md5: f1e0b51096d71e7f568b32cdae98763b
+  depends:
+  - __glibc >=2.17,<3.0.a0
+  - libgcc >=14
+  - libstdcxx >=14
+  - r-base >=4.4,<4.5.0a0
+  - r-dbi
+  license: MIT
+  license_family: MIT
+  run_exports: {}
+  size: 15466944
+  timestamp: 1785007532144
 - conda: https://conda.anaconda.org/conda-forge/linux-64/r-e1071-1.7_17-r44h3697838_0.conda
   sha256: 762ccd843f6b23dbfad535d09a36ea7b25dcef7aebd727df729e3fb118f2ba5f
   md5: 7d1734ab50f9d6fb3bfb40906022ac6f

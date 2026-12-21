@@ -149,6 +149,9 @@ r-ncdf4 = "*"
 # Also required by src/sandbox_subset/install_load_libs.R; locked here instead of CRAN.
 # (whitebox is not on conda-forge and still comes from CRAN.)
 r-metrics = "*"
+# CRAN's dataRetrieval imports duckdb, so installing hfsubsetR from GitHub
+# compiles it from source (about 40 minutes) unless it is already here.
+r-duckdb = "*"
 
 [environments]
 sandbox = { features = ["sandbox"], no-default-feature = true }

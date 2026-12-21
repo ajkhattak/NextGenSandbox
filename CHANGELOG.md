@@ -387,6 +387,10 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
+- On Linux, `./bootstrap.sh --subset` no longer compiles the duckdb R package
+  from source, which took about 40 minutes on four cores. CRAN's
+  dataRetrieval now imports duckdb, so installing hfsubsetR from GitHub built
+  it; the locked subset environment now has duckdb from conda-forge.
 - On macOS, ngen no longer crashes with a segmentation fault on basins with
   more than one divide when no divide output is written
   (`simulation.outputs.divide_variables: {}`, the default). The crash came from
