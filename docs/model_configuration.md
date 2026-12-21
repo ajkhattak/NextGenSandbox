@@ -116,6 +116,9 @@ require a coordinated code and documentation update.
 
 ## Running LSTM
 
+LSTM and dHBV run on the CPU. On Linux, Sandbox installs PyTorch's CPU-only
+build, without the CUDA libraries, so neither uses a GPU.
+
 LSTM reads a trained NeuralHydrology model and a table of divide attributes.
 `configs/basefiles/config_lstm.yaml` sets both:
 

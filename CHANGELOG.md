@@ -6,6 +6,14 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Upgrade notes
 
+- **Linux: rebuild the Sandbox environment for the CPU-only PyTorch.** On
+  Linux, PyTorch now comes from PyTorch's CPU-only index
+  (`torch 2.12.1+cpu`) instead of PyPI, whose Linux build also installs the
+  CUDA libraries and Triton: about 2.4 GB less to download (183 MB instead
+  of 2.6 GB). Run `./bootstrap.sh --sandbox`, or `./bootstrap.sh --all`: pixi
+  removes the 19 CUDA and Triton packages. ngen and t-route are not rebuilt,
+  and LSTM and dHBV give the same results, since Sandbox runs them on the
+  CPU. They can no longer use a GPU on Linux. macOS is unchanged.
 - **ngen is pinned to a newer commit; rebuild it.** The pin moves from
   `cdf43350f6` to `dabd796f9f`, four commits later, where NOAA-OWP/ngen pull
   request #998 rewrote how catchment (divide) output is written. Run

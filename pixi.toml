@@ -47,6 +47,13 @@ aiohttp = "<3.14"
 dataretrieval = "*"
 s3fs = "*"
 
+# torch, for LSTM and dHBV2, from PyTorch's CPU-only index on Linux. Sandbox
+# runs both on the CPU; PyPI's Linux torch also brings the CUDA libraries
+# (about 2.4 GB more to download). macOS torch has no CUDA and comes from PyPI.
+# Keep the version the same as the macOS torch in pixi.lock.
+[feature.sandbox.target.linux-64.pypi-dependencies]
+torch = { version = "==2.12.1", index = "https://download.pytorch.org/whl/cpu" }
+
 # ngen-cal requests ngen_config from NOAA-OWP master. Use the copy in the
 # pinned ngen-cal submodule instead, as the previous pip build did.
 [feature.sandbox.pypi-options.dependency-overrides]

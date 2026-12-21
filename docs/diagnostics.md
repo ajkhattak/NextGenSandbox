@@ -345,8 +345,10 @@ the missing R packages are installed.
 ## pixi Disk Usage
 
 pixi keeps a shared package cache in `$SANDBOX_BUILD_DIR/pixi_cache` and the
-environments in `$SANDBOX_BUILD_DIR/pixi_envs`. The Sandbox environment alone is
-about 6 GB, mostly PyTorch for the LSTM and dHBV2 models. Keep
+environments in `$SANDBOX_BUILD_DIR/pixi_envs`. The Sandbox environment is the
+largest, about 1.6 GB on macOS; PyTorch, for the LSTM and dHBV2 models, is a
+large part of it. On Linux, Sandbox installs PyTorch's CPU-only build, without
+the CUDA libraries. Keep
 `SANDBOX_BUILD_DIR` on project or scratch storage on HPC systems. To reclaim
 space from old downloads, source `sandbox_activate.sh` (which points pixi at that cache)
 and run:
