@@ -2,11 +2,19 @@ name: Container
 
 # Builds the image and the full image (with R subsetting) from
 # docker/Dockerfile, in parallel, and runs the first tutorial run in each.
-# Nothing is published yet.
+# Pushes to main and version tags (v1.2.3) then publish the tested image to
+# ghcr.io/<owner>/nextgen-sandbox; other runs publish nothing.
+#
+# Tags:   main          -> latest, full
+#         tag v1.2.3    -> 1.2.3, 1.2, and 1.2.3-full, 1.2-full
 on:
   push:
     branches:
+      - main
       - ajk/container
+    tags:
+      - "v*"
+    # Not checked for tag pushes: a version tag always builds and publishes.
     paths-ignore:
       - "docs/**"
       - "mkdocs.yml"
@@ -21,13 +29,19 @@ permissions:
 
 concurrency:
   group: container-${{ github.ref }}
-  cancel-in-progress: true
+  # Never stop a run on main or a tag while it may be publishing.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   build:
     name: build (${{ matrix.image }})
     runs-on: ubuntu-latest
     timeout-minutes: 240
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUBLISH: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -35,11 +49,15 @@ jobs:
           - image: default
             tag: nextgen-sandbox:test
             skip: subset
+            main_tag: latest
+            suffix: ""
           # The full image's build also checks the R subsetting packages and
           # WhiteboxTools; subsetting itself needs the 2.4 GB hydrofabric.
           - image: full
             tag: nextgen-sandbox:test-full
             skip: ""
+            main_tag: full
+            suffix: "-full"
 
     steps:
       # The build stage needs more than the runner's free disk.
@@ -56,6 +74,18 @@ jobs:
         with:
           submodules: recursive
 
+      # Registry tags and the image's labels (source repository, commit).
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/nextgen-sandbox
+          flavor: latest=false
+          tags: |
+            type=raw,value=${{ matrix.main_tag }},enable={{is_default_branch}}
+            type=semver,pattern={{version}},suffix=${{ matrix.suffix }}
+            type=semver,pattern={{major}}.{{minor}},suffix=${{ matrix.suffix }}
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
@@ -70,6 +100,7 @@ jobs:
           load: true
           push: false
           tags: ${{ matrix.tag }}
+          labels: ${{ steps.meta.outputs.labels }}
           build-args: SANDBOX_SKIP=${{ matrix.skip }}
 
       - name: Image size
@@ -84,3 +115,26 @@ jobs:
             "sandbox --conf --run -i $config && python /opt/sandbox/examples/tutorial/plot_hydrograph.py $config" \
             | tee tutorial.txt
           grep -E "CFE +KGE +-16\.08 +NSE +-304\.87" tutorial.txt
+
+      # Publishes the image tested above, not a new build of it.
+      - name: Log in to the GitHub Container Registry
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish the image
+        if: env.PUBLISH == 'true'
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          if [ -z "$TAGS" ]; then
+            echo "No registry tags for $GITHUB_REF" >&2
+            exit 1
+          fi
+          for tag in $TAGS; do
+            docker tag ${{ matrix.tag }} "$tag"
+            docker push "$tag"
+          done

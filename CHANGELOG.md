@@ -182,16 +182,18 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Added
 
-- Container images, built from `docker/Dockerfile` (preview; not published
-  yet): ngen, the models, t-route, and the Sandbox and forcing environments,
-  built by `./bootstrap.sh --all --skip subset` on Ubuntu 24.04 with OpenMPI.
-  The full image (`--build-arg SANDBOX_SKIP=`) adds the R subsetting
-  environment, for `sandbox --subset`. Their entry point loads the
-  environment; options alone go to `sandbox`, and `/work` and `/data` are for
-  your project and the downloaded data. A GitHub Actions workflow
+- Container images (preview), `ghcr.io/ajkhattak/nextgen-sandbox`: ngen, the
+  models, t-route, and the Sandbox and forcing environments, built from
+  `docker/Dockerfile` by `./bootstrap.sh --all --skip subset` on Ubuntu 24.04
+  with OpenMPI. The full image (`:full`; `--build-arg SANDBOX_SKIP=`) adds the
+  R subsetting environment, for `sandbox --subset`. Their entry point loads
+  the environment; options alone go to `sandbox`, and `/work` and `/data` are
+  for your project and the downloaded data. A GitHub Actions workflow
   (`.github/workflows/container.yml`) builds both, checks the R subsetting
   packages in the full one, and checks the first tutorial run's scores in
-  each. See `docs/container.md`.
+  each; on `main` it then publishes them as `latest` and `full`, and a version
+  tag `v1.2.3` as `1.2.3`, `1.2`, `1.2.3-full` and `1.2-full`. See
+  `docs/container.md`.
 - `./bootstrap.sh --all --skip STEP` leaves out a step of `--all`
   (`sandbox`, `subset`, `ngen`, `models`, or `troute`), and that step's
   prerequisite checks: on macOS, R for `subset` and Homebrew for `troute`.
