@@ -6,6 +6,8 @@ workflow runs on a new machine.
 - Use [Install With One Command](#install-with-one-command) to check the
   build prerequisites and build everything with `./bootstrap.sh --all`.
 - Use the [Quick Path](#quick-path) to run the same steps one at a time.
+- [Use the container](#use-the-container) (preview) to skip the build: ngen,
+  the models, and t-route come already built, for Docker or Apptainer.
 - See [Install in Detail](install_details.md) for platform-specific guidance:
   site settings and HPC toolchains, pixi and conda, the subsetting
   dependencies, and the builds.
@@ -108,6 +110,36 @@ processes at a time (`SANDBOX_BUILD_JOBS`). If your login nodes limit long or
 memory-heavy jobs, run `--all` in an interactive job on a node with internet
 access. A compiler "terminated by kill signal" ran out of memory; see
 [diagnostics.md](diagnostics.md#compiler-terminated-by-a-kill-signal).
+
+## Use the Container
+
+The [container image](container.md) (preview) has everything
+`./bootstrap.sh --all` builds, so it needs no compilers, MPI, NetCDF, or
+Boost. Build on your own computer instead if you want to change ngen, a model,
+or t-route. The images are for Linux on x86-64 (`linux/amd64`).
+
+| You want to | You need | Follow |
+| --- | --- | --- |
+| Run `sandbox` on a workstation | Docker | [Run It](container.md#run-it) |
+| Run `sandbox` on HPC | Apptainer | [Apptainer](container.md#apptainer-hpc) |
+| Run Sandbox Launcher campaigns | Apptainer, and the Sandbox environment (below) | [Run in a Container](launcher.md#run-in-a-container) |
+
+Sandbox Launcher itself runs outside the container, so it needs the repository
+and its Python environment, but not ngen, the models, or t-route:
+
+```bash
+git clone --recurse-submodules https://github.com/ajkhattak/NextGenSandbox.git
+cd NextGenSandbox
+source ./sandbox_activate.sh
+./bootstrap.sh --sandbox
+source ./sandbox_activate.sh
+```
+
+On HPC, first set the build and data folders in `sandbox_settings.sh`, and load
+the Apptainer module there.
+
+Subsetting (`sandbox --subset`) needs the full image,
+`ghcr.io/ajkhattak/nextgen-sandbox:full`.
 
 ## Quick Path
 

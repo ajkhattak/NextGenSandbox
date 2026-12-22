@@ -192,8 +192,8 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   (`.github/workflows/container.yml`) builds both, checks the R subsetting
   packages in the full one, and checks the first tutorial run's scores in
   each; on `main` it then publishes them as `latest` and `full`, and a version
-  tag `v1.2.3` as `1.2.3`, `1.2`, `1.2.3-full` and `1.2-full`. See
-  `docs/container.md`.
+  tag `v1.2.3` as `1.2.3`, `1.2`, `1.2.3-full` and `1.2-full`. See "Use the
+  Container" in `docs/install.md`, and `docs/container.md`.
 - `launcher.container` runs every `sandbox` command of a Sandbox Launcher
   campaign in the container image with Apptainer (or SingularityCE):
   `--conf` while preparing, and `--conf` and `--run` in local runs and Slurm

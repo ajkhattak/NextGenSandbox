@@ -287,7 +287,8 @@ the Sandbox environment (`./bootstrap.sh --sandbox`) and Apptainer.
 The container sees these folders at their own paths, so the paths in your
 configuration work unchanged: the campaign's output folder, its input folder,
 the launcher YAML's folder, and `SANDBOX_DATA_DIR`. List any other folder the
-runs read, such as a geopackage or forcing folder elsewhere, under `bind`.
+runs read, such as a geopackage, forcing, or observation folder elsewhere,
+under `bind`.
 
 Runs start with a clean environment (`--cleanenv`): only `SANDBOX_DATA_DIR`,
 the job's temporary folder (`TMPDIR`, used by `outputs.local_routing_output`),
