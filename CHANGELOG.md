@@ -6,6 +6,18 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Upgrade notes
 
+- **Recompute geopackages subset with `compute_divide_attributes: true`.** Two
+  errors affected the computed attributes (`giuh`, `twi`, `width_dist`,
+  `N_nash_surface`, `K_nash_surface`, `terrain_slope`, `terrain_aspect`, and in
+  some geopackages `IVGTYP_nlcd`); see "Fixed". Values could be saved to the wrong divides, and with the default
+  DEM, elevations were 100 times too small. Run `sandbox --subset` again for
+  these gages, then `--conf` and any calibration.
+- **The NextGenSandbox CONUS hydrofabric has attributes on the wrong divides.**
+  `conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg`
+  (https://zenodo.org/records/25265509) was made with the first of these errors:
+  the same attributes are misplaced in every VPU, and `IVGTYP_nlcd` in 10 of the
+  21. A corrected file will be published on Zenodo. Once it is, subset the gages
+  again from it and repeat `--conf` and any calibration.
 - **Linux: rebuild the Sandbox environment for the CPU-only PyTorch.** On
   Linux, PyTorch now comes from PyTorch's CPU-only index
   (`torch 2.12.1+cpu`) instead of PyPI, whose Linux build also installs the
@@ -182,6 +194,21 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Added
 
+- `general.divide_attributes` names a parquet file from which `sandbox --conf`
+  reads the divide attributes, instead of the `divide-attributes` layer of each
+  geopackage. One file can cover a whole region; rows are matched by `divide_id`.
+  Without it, nothing changes. See "Divide attributes from a parquet file" in
+  `docs/configuration.md`.
+- `sandbox terrain GPKG --dem FILE --output DIR` generates the terrain rasters
+  (TWI, GIUH travel time, flowpath length, slope, aspect) for the whole area of
+  a geopackage, and writes the attributes of each divide to
+  `<name>_divide_attributes.parquet`. It needs no gage ID or
+  `divide-attributes` layer, and does not change the geopackage. For several
+  geopackages, `sandbox terrain -i FILE` reads `configs/terrain_config.yaml`,
+  which can also combine their attributes in one parquet file. Hawaii,
+  Alaska, and Puerto Rico use their own projections. Rasters from an earlier
+  run, or in the folder given with `--rasters`, are reused; `--rebuild` generates
+  them again. See `docs/terrain.md`.
 - Container images (preview), `ghcr.io/ajkhattak/nextgen-sandbox`: ngen, the
   models, t-route, and the Sandbox and forcing environments, built from
   `docker/Dockerfile` by `./bootstrap.sh --all --skip subset` on Ubuntu 24.04
@@ -321,6 +348,9 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Changed
 
+- `sandbox --conf` takes `lengthkm` from `flowpaths` when `divides` has no such
+  column, as in Hydrofabric v4.0, and skips v4.0's `landscape` divides (inland
+  sinks without a flowpath) with a warning. Hydrofabric v2.2 is not affected.
 - `./bootstrap.sh --all` ends with your next steps: load the environment, the
   first run (`examples/tutorial/1_offline`), `sandbox download all`, then the
   full workflow (`docs/tutorial_online.md`). It no longer suggests
@@ -452,6 +482,13 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   (`simulation.outputs.divide_variables: {}`, the default). The crash came from
   ngen's handling of disabled catchment output at the old pin; the new ngen
   pin no longer has that code. Linux builds were not affected.
+- `sandbox --subset` with `compute_divide_attributes: true` saves each computed
+  attribute to its own divide. They were written by row position, although the
+  calculation returns the divides sorted by ID, so a geopackage with divides in
+  another order got values that belong to other divides.
+- The default DEM (`USGS_seamless_DEM_13.vrt`) is no longer multiplied by 0.01.
+  It is in meters, not centimeters, so slopes were about 100 times too small,
+  which also changed TWI. Your own `dem.input_file` was not affected.
 - Building ngen no longer leaves models at ngen's own commits. Checking out
   ngen moves the models in its submodules (Noah-OWP-Modular, CFE, PET,
   SoilFreezeThaw, SoilMoistureProfiles) to the commits ngen records, and

@@ -187,6 +187,11 @@
             "prvi"
           ]
         },
+        "divide_attributes": {
+          "title": "Divide Attributes",
+          "description": "Parquet file with the divide attributes that --conf reads, for one basin or a whole region. Leave it out to read the divide-attributes layer of each geopackage.",
+          "type": "string"
+        },
         "gages": {
           "$ref": "#/definitions/GeneralGages"
         }

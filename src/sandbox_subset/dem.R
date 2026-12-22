@@ -122,13 +122,19 @@ ValidateCorrectedDEM <- function(dem_proj_file,
 }
 
 
+# Crop the DEM to the divides, reproject it to `crs`, and breach depressions:
+# writes dem/dem.tif, dem/dem_proj.tif, and dem/dem_corr.tif. The DEM must be in
+# meters. `area` (an sf or sfc polygon) replaces the buffered divides as the area
+# to crop to.
 GetDEM <- function(div_infile,
                    dem_input_file,
                    buffer_m = 2000,
                    aggregate_factor = 3,
                    dem_validation_action = c("stop", "warn"),
                    min_corrected_valid_ratio = 0.99,
-                   max_corrected_elevation_expansion_m = 1) {
+                   max_corrected_elevation_expansion_m = 1,
+                   area = NULL,
+                   crs = "EPSG:5070") {
 
   dem_validation_action <- match.arg(dem_validation_action)
 
@@ -168,20 +174,22 @@ GetDEM <- function(div_infile,
   })
 
   # ----------------------------
-  # Read the geopackage
-  div <- read_sf(div_infile, "divides")
+  # Area to crop to: the given area, or the divide polygons buffered to avoid
+  # DEM edge effects.
 
-  # ----------------------------
-  # Buffer hydrofabric divide polygons to avoid DEM edge effects.
-
-  div_bf <- tryCatch({
-    st_buffer(div, dist = buffer_m)
-  }, error = function(e) {
-    cat("Failed to create DEM buffer; cropping to hydrofabric divide polygons instead.\n")
-    div
-  })
-
-  cat(glue("Buffered hydrofabric divide polygons by {buffer_m} meters.\n"))
+  if (is.null(area)) {
+    div <- read_sf(div_infile, "divides")
+    div_bf <- tryCatch({
+      st_buffer(div, dist = buffer_m)
+    }, error = function(e) {
+      cat("Failed to create DEM buffer; cropping to hydrofabric divide polygons instead.\n")
+      div
+    })
+    cat(glue("Buffered hydrofabric divide polygons by {buffer_m} meters.\n"))
+  } else {
+    div <- area
+    div_bf <- area
+  }
   flush.console()
 
   div_bf_vect <- vect(div_bf)
@@ -204,14 +212,6 @@ GetDEM <- function(div_infile,
     }
     dem <- crop(elev, div_vect, snap = "out")
   })
-
-  # ----------------------------
-  # Convert units if VRT is in cm
-  if (grepl("USGS_seamless_DEM_13.vrt", dem_input_file)) {
-    dem <- dem * 0.01  # cm to m
-    #dem <- as.float(dem)  # ensures FLT4S - note CONUS scale TWI/GIUHs etc. were produced using as.float(dem)
-    cat("Converted DEM units from cm to m.\n")
-  }
 
   # ----------------------------
   # Aggregate to coarser resolution
@@ -253,7 +253,7 @@ GetDEM <- function(div_infile,
              destination = dem_proj_file,
              options = c(
                "-of", "GTiff",
-               "-t_srs", "EPSG:5070",
+               "-t_srs", crs,
                "-r", "bilinear",
                "-multi",
                "-wo", glue("NUM_THREADS={gdal_threads}"),
@@ -271,7 +271,7 @@ GetDEM <- function(div_infile,
              config_options = c(GDAL_CACHEMAX = gdal_cache_mb))
   warp_seconds <- as.numeric(difftime(Sys.time(), warp_start, units = "secs"))
   cat(glue(
-    "\nDEM reprojected to EPSG:5070: {dem_proj_file} ",
+    "\nDEM reprojected to {crs}: {dem_proj_file} ",
     "({round(warp_seconds, 1)} seconds; {gdal_threads} GDAL threads)\n"
   ))
 

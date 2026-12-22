@@ -257,6 +257,119 @@ ProcessGPKG <- function(gfile, config) {
 
 }
 
+########################## COMPUTE_DIVIDE_ATTRIBUTES ##########################
+# Generate the terrain rasters in dem/ from dem/dem_corr.tif (see GetDEM) and
+# summarize them for each divide. Returns one row per divide, with divide_id.
+ComputeDivideAttributes <- function(div_infile, vegetation = NULL) {
+
+  ############################### GENERATE TWI ##################################
+  # Note: The default distribution = 'quantiles'
+  
+  print("STEP: Computing TWI and Width function .................")
+  start.time <- Sys.time()
+  
+  twi <- ComputeTWI(div_infile = div_infile,
+                    distribution = 'simple', 
+                    nclasses = 30)
+
+  width_dist <- ComputeWidth(div_infile = div_infile)
+
+  twi_dat_values <- join_divide_attributes(
+    data.frame(divide_id = twi$divide_id, twi = twi$fun.twi),
+    data.frame(divide_id = width_dist$divide_id, width_dist = width_dist$fun.downslope_fp_length)
+  )
+
+  time.taken <- as.numeric(Sys.time() - start.time, units = "secs")
+  print (paste0("Time (twi func) = ", time.taken))
+  
+  ############################### GENERATE GIUH ################################
+  # There are many "model" options to specify the velocity.
+  # Here we are using a simple approach: constant velocity as a function of upstream drainage area.
+  
+  print("STEP: Computing GIUH.................")
+  start.time <- Sys.time()
+  vel_channel     <- 1.0  # meter/second
+  vel_overland    <- 0.1  # Fred: 0.1
+  vel_gully       <- 0.2 # meter per second
+  gully_threshold <- 30.0 # m (longest , closer to 10-30 m, Refs) 
+
+  giuh_compute <- ComputeGIUH(div_infile = div_infile, 
+                              vel_channel, 
+                              vel_overland, 
+                              vel_gully, 
+                              gully_threshold)
+  
+  giuh_dat_values = data.frame(ID = giuh_compute$divide_id, giuh = giuh_compute$fun.giuh_minute)
+  colnames(giuh_dat_values) <- c('divide_id', 'giuh')
+
+  time.taken <- as.numeric(Sys.time() - start.time, units = "secs")
+  print (paste0("Time (giuh ftn) = ", time.taken))
+
+  #######################. COMPUTE NASH CASCADE PARAMS ###########################
+
+  print("STEP: Computing Nash Cascade parameters .............")
+  start.time <- Sys.time()
+  nash_params_surface <- GetNashParams(giuh_dat_values, calib_n_k = FALSE)
+
+  time.taken <- as.numeric(Sys.time() - start.time, units = "secs") #end.time - start.time
+  print (paste0("Time (nash func) = ", time.taken))
+
+  ####################### CALCULATE VEGETATION TYPE ############################
+  # Calculate vegetation type from NLCD data if enabled
+  divides_with_veg <- NULL
+  if (isTRUE(vegetation$enabled) && file.exists(vegetation$nlcd_path)) {
+    print("STEP: Computing vegetation type from NLCD data .................")
+    start.time <- Sys.time()
+
+    # Calculate vegetation type
+    divides_with_veg <- ComputeVegTypeNLCD(
+      div_infile,
+      vegetation$nlcd_path,
+      vegetation$method,
+      nclasses = 2
+    )
+
+    time.taken <- as.numeric(Sys.time() - start.time, units = "secs")
+    print (paste0("Time (vegetation calc) = ", time.taken))
+  } else if (isTRUE(vegetation$enabled)) {
+    print("WARNING: Vegetation calculation requested but NLCD data path not provided or file does not exist")
+  }
+
+  #######################. COMPUTE TERRAIN SLOPE ###########################
+  # Take slope from the slope grid calculated in the TWI function
+  print("STEP: Computing SLOPE .................")
+  slope <-  slope_function(div_infile = div_infile)
+
+  #######################. COMPUTE ASPECT ###########################
+  # Compute aspect from the DEM 
+  print("STEP: Computing ASPECT .................")
+  aspect <-  aspect_function(div_infile = div_infile)
+
+  # Each table has its own row order, so match them by divide_id
+  computed <- data.frame(divide_id = giuh_dat_values$divide_id, giuh = giuh_dat_values$giuh)
+  tables <- list(
+    twi_dat_values,
+    data.frame(
+      divide_id = nash_params_surface$divide_id,
+      N_nash_surface = nash_params_surface$N_nash,
+      K_nash_surface = nash_params_surface$K_nash
+    ),
+    data.frame(divide_id = slope$divide_id, terrain_slope = slope$mean.slope),
+    data.frame(divide_id = aspect$divide_id, terrain_aspect = aspect$fun.aspect)
+  )
+  if (!is.null(divides_with_veg)) {
+    tables <- c(tables, list(data.frame(
+      divide_id = divides_with_veg$divide_id,
+      IVGTYP_nlcd = divides_with_veg$IVGTYP_nlcd
+    )))
+  }
+
+  for (table in tables) {
+    computed <- join_divide_attributes(computed, table)
+  }
+  computed
+}
+
 ############################# RUN_DRIVER ######################################
 # main runner function
 RunDriver <- function(gage_id = NULL, 
@@ -367,110 +480,16 @@ RunDriver <- function(gage_id = NULL,
   time.taken <- as.numeric(Sys.time() - start.time, units = "secs") #end.time - start.time
   print (paste0("Time (dem func) = ", time.taken))
 
-  ############################### GENERATE TWI ##################################
-  # Note: The default distribution = 'quantiles'
-  
-  print("STEP: Computing TWI and Width function .................")
-  start.time <- Sys.time()
-  
-  twi <- ComputeTWI(div_infile = outfile,
-                    distribution = 'simple', 
-                    nclasses = 30)
-
-  width_dist <- ComputeWidth(div_infile = outfile)
-
-  twi_dat_values = data.frame(ID = twi$divide_id, twi = twi$fun.twi,
-                              width_dist = width_dist$fun.downslope_fp_length)
-
-  # write TWI and width function layers to the geopackage
-  names(twi_dat_values)
-  colnames(twi_dat_values) <- c('divide_id', 'twi', 'width_dist')
-  names(twi_dat_values)
-
-  time.taken <- as.numeric(Sys.time() - start.time, units = "secs")
-  print (paste0("Time (twi func) = ", time.taken))
-  
-  ############################### GENERATE GIUH ################################
-  # There are many "model" options to specify the velocity.
-  # Here we are using a simple approach: constant velocity as a function of upstream drainage area.
-  
-  print("STEP: Computing GIUH.................")
-  start.time <- Sys.time()
-  vel_channel     <- 1.0  # meter/second
-  vel_overland    <- 0.1  # Fred: 0.1
-  vel_gully       <- 0.2 # meter per second
-  gully_threshold <- 30.0 # m (longest , closer to 10-30 m, Refs) 
-
-  giuh_compute <- ComputeGIUH(div_infile = outfile, 
-                              vel_channel, 
-                              vel_overland, 
-                              vel_gully, 
-                              gully_threshold)
-  
-  # write GIUH layer to the geopackage
-  giuh_dat_values = data.frame(ID = giuh_compute$divide_id, giuh = giuh_compute$fun.giuh_minute)
-  colnames(giuh_dat_values) <- c('divide_id', 'giuh')
-
-  time.taken <- as.numeric(Sys.time() - start.time, units = "secs")
-  print (paste0("Time (giuh ftn) = ", time.taken))
-
-  #######################. COMPUTE NASH CASCADE PARAMS ###########################
-
-  print("STEP: Computing Nash Cascade parameters .............")
-  start.time <- Sys.time()
-  nash_params_surface <- GetNashParams(giuh_dat_values, calib_n_k = FALSE)
-
-  time.taken <- as.numeric(Sys.time() - start.time, units = "secs") #end.time - start.time
-  print (paste0("Time (nash func) = ", time.taken))
-
-  ####################### CALCULATE VEGETATION TYPE ############################
-  # Calculate vegetation type from NLCD data if enabled
-  divides_with_veg <- NULL
-  if (config$vegetation$enabled && file.exists(config$vegetation$nlcd_path)) {
-    print("STEP: Computing vegetation type from NLCD data .................")
-    start.time <- Sys.time()
-
-    # Calculate vegetation type
-    divides_with_veg <- ComputeVegTypeNLCD(
-      outfile,
-      config$vegetation$nlcd_path,
-      config$vegetation$method,
-      nclasses = 2
-    )
-
-    time.taken <- as.numeric(Sys.time() - start.time, units = "secs")
-    print (paste0("Time (vegetation calc) = ", time.taken))
-  } else if (config$vegetation$enabled) {
-    print("WARNING: Vegetation calculation requested but NLCD data path not provided or file does not exist")
-  }
-
-  #######################. COMPUTE TERRAIN SLOPE ###########################
-  # Take slope from the slope grid calculated in the TWI function
-  print("STEP: Computing SLOPE .................")
-  slope <-  slope_function(div_infile = outfile)
-
-  #######################. COMPUTE ASPECT ###########################
-  # Compute aspect from the DEM 
-  print("STEP: Computing ASPECT .................")
-  aspect <-  aspect_function(div_infile = outfile)
+  computed <- ComputeDivideAttributes(outfile, config$vegetation)
 
   ####################### WRITE MODEL ATTRIBUTE FILE ###########################
   # Append GIUH, TWI, width function, slope, and Nash cascade N and K parameters
-  # to model attributes layers
+  # to the model attributes layer, matched by divide_id
   
   d_attr <- suppressWarnings(
     sf::read_sf(outfile, "divide-attributes")
   )
-
-  d_attr$giuh <- giuh_dat_values$giuh             # append GIUH column to the model attributes layer
-  d_attr$twi  <- twi_dat_values$twi               # append TWI column to the model attributes layer
-  d_attr$width_dist <- twi_dat_values$width_dist  # append width distribution column to the model attributes layer
-
-  d_attr$N_nash_surface <- nash_params_surface$N_nash
-
-  d_attr$K_nash_surface <- nash_params_surface$K_nash
-  d_attr$terrain_slope <- slope$mean.slope
-  d_attr$terrain_aspect <- aspect$fun.aspect
+  d_attr <- join_divide_attributes(d_attr, computed)
 
   # Fix attribute naming issues (specific to PR hydrofabric)
   if ("mode.bexp_Time=_soil_layers_stag=1" %in% names(d_attr)) {
@@ -479,11 +498,6 @@ RunDriver <- function(gage_id = NULL,
 
   if ("mean.refkdt_Time=" %in% names(d_attr)) {
     d_attr <- dplyr::rename(d_attr, `mean.refkdt` = `mean.refkdt_Time=`)
-  }
-
-  # Add vegetation type if calculated
-  if (!is.null(divides_with_veg)) {
-    d_attr$IVGTYP_nlcd <- divides_with_veg$IVGTYP_nlcd
   }
 
   sf::st_write(d_attr, outfile, layer = "divide-attributes", append = FALSE, overwrite = TRUE)

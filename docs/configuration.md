@@ -324,6 +324,7 @@ full set of gages available to workflow steps.
 | `output_dir` | Root directory for generated configurations, realizations, simulation outputs, and calibration artifacts. A full path, or relative to this file's folder. |
 | `resource_layout` | Resource organization. Options: `gage` or `resource`. Use one layout consistently within a project. |
 | `domain` | Common project domain: `conus`, `hi`, `ak`, or `prvi`. `pr` and `vi` are accepted as aliases for `prvi`. Set this for batch subsetting to avoid a USGS metadata request for every gage. |
+| `divide_attributes` | Optional parquet file with the divide attributes that `sandbox --conf` reads, instead of the `divide-attributes` layer of each geopackage. See [Divide attributes from a parquet file](#divide-attributes-from-a-parquet-file). |
 | `gages.option` | How the project gage set is defined. Options: `ids`, `file`, or `gpkg`. |
 | `gages.ids` | Gage ID list used with `option: ids`. Quote IDs so leading zeros are preserved. USGS gage IDs may contain 8 to 15 digits. |
 | `gages.file.path` | CSV file used with `option: file`. |
@@ -471,7 +472,7 @@ and vegetation attributes.
 | `hydrofabric.version` | Source hydrofabric version. NextGenSandbox supports `"2.2"` only, the default. Leave the `hydrofabric` block out to subset from the NextGenSandbox hydrofabric. |
 | `hydrofabric.gpkg_path` | Source hydrofabric geopackage. Its version must match `hydrofabric.version`. Leave it out to use the [NextGenSandbox hydrofabric](https://zenodo.org/records/25265509), which `sandbox --subset` downloads to `$SANDBOX_DATA_DIR/hydrofabric` the first time. |
 | `hydrofabric.compute_divide_attributes` | Compute DEM-derived divide attributes during subsetting. Default `false`, for a geopackage that already contains them, such as the [NextGenSandbox hydrofabric](https://zenodo.org/records/25265509). Set `true` to subset from Lynker Spatial's hydrofabric; the attributes are then computed from `dem` (and `vegetation`, if enabled), which needs internet access. |
-| `dem.input_file` | Your own DEM file or VRT, used when `compute_divide_attributes` is `true`. When omitted, Sandbox uses Lynker Spatial's USGS 3DEP DEM, `s3://lynker-spatial/gridded/3DEP/USGS_seamless_DEM_13.vrt`. |
+| `dem.input_file` | Your own DEM file or VRT, with elevations in meters, used when `compute_divide_attributes` is `true`. When omitted, Sandbox uses Lynker Spatial's USGS 3DEP DEM, `s3://lynker-spatial/gridded/3DEP/USGS_seamless_DEM_13.vrt`. |
 | `dem.output_dir` | Retained DEM output location. Use `dem` for the project resource layout or an explicit path; use null/empty to remove temporary DEM files. |
 | `dem.aggregate_factor` | Integer greater than or equal to 1 used to coarsen DEM resolution. |
 | `vegetation.enabled` | Enable vegetation attribute calculation. |
@@ -538,7 +539,36 @@ subsetting:
 ```
 
 **Geopackages you already have:** skip `sandbox --subset` and list them with
-`general.gages.option: gpkg` (see [Gage list](#gage-list)).
+`general.gages.option: gpkg` (see [Gage list](#gage-list)). To generate terrain
+rasters and attributes for a whole region, such as `hi_ngen.gpkg`, use
+[`sandbox terrain`](terrain.md).
+
+#### Divide attributes from a parquet file
+
+`sandbox --conf` reads soil, groundwater, land cover, and terrain attributes for
+each divide. By default they come from the `divide-attributes` layer of each
+gage's geopackage. To read them from a parquet file instead, such as one written
+by [`sandbox terrain`](terrain.md), name it under `general`:
+
+```yaml
+general:
+  divide_attributes: "/path/to/combined_divide_attributes.parquet"
+```
+
+One file can cover a whole region: each gage uses the rows of its own divides,
+matched by `divide_id`. The geopackages then need no `divide-attributes` layer,
+and one that exists is not read. The file must have:
+
+- a `divide_id` column, with one row for every divide of the selected gages;
+- the same columns as the layer. `sandbox terrain` writes them all only when its
+  geopackage has a `divide-attributes` layer. Otherwise its file has the terrain
+  attributes alone, and `--conf` stops and lists what is missing.
+
+Divides of type `landscape` (`lnd-…`), the inland sinks in Hydrofabric v4.0, have no
+flowpath. `--conf` skips them with a warning, so the file does not need them.
+
+After changing the file, run `sandbox --conf` again. `--run` does not read it.
+LSTM and dHBV read their own attribute files, as before.
 
 ### `forcings`
 

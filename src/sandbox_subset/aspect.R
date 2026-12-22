@@ -11,9 +11,14 @@ aspect_function <- function(div_infile) {
   
   div <- read_sf(div_infile, 'divides')
 
-  dem <- rast(glue("{dem_output_dir}/dem_corr.tif"))
-  aspect <- wbt_aspect(dem, glue("{dem_output_dir}/aspect.tif"))
-  aspect <- rast(glue("{dem_output_dir}/aspect.tif"))
+  aspect_file <- glue("{dem_output_dir}/aspect.tif")
+  if (file.exists(aspect_file)) {
+    message("dem/aspect.tif file exists, so skipping generating aspect..")
+  } else {
+    dem <- rast(glue("{dem_output_dir}/dem_corr.tif"))
+    wbt_aspect(dem, aspect_file)
+  }
+  aspect <- rast(aspect_file)
   div <- align_sf_to_raster_crs(div, aspect, "hydrofabric divide polygons")
 
   aspect_cat <- zonal::execute_zonal(data = aspect,
