@@ -205,6 +205,21 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   workflow also runs the first tutorial run read-only and as a user, as
   Apptainer does. See "Run in a Container" in `docs/launcher.md`, and
   "Apptainer (HPC)" in `docs/container.md`.
+- `sandbox download usgs_streamflow -i <config>` downloads the streamflow a
+  Sandbox or Sandbox Launcher configuration needs: its gages, from the start
+  of its first simulation period (spinup included) to the end of its last, into
+  the folder of `observations.streamflow.path`. It shows them and asks before
+  it downloads (`--yes` for scripts). `--jobs` downloads up to 3 gages at a
+  time, and `--skip-existing` resumes. `sandbox download all` does not include
+  it. For a longer record or another folder, use
+  `utils/python/download_usgs_streamflow.py` as before.
+- A Sandbox Launcher example, `examples/tutorial/3_launcher`: five gages read
+  from a CSV file, calibrated on water year 2016 (5 DDS iterations) and
+  validated on water year 2017 with PET, CFE, and t-route.
+  `launcher_config.yaml` runs it with the models built on your computer, and
+  `launcher_config_container.yaml` in the container image. The new
+  `docs/tutorial_launcher.md`, optional step 8 of Getting Started, has every
+  step: subsetting, forcing, streamflow, and the campaign.
 - `./bootstrap.sh --all --skip STEP` leaves out a step of `--all`
   (`sandbox`, `subset`, `ngen`, `models`, or `troute`), and that step's
   prerequisite checks: on macOS, R for `subset` and Homebrew for `troute`.

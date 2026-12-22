@@ -646,7 +646,8 @@ Multiple variables, such as streamflow and ET, may be configured together.
 
 #### Observation examples
 
-**Streamflow downloaded with `download_usgs_streamflow.py`** (see
+**Streamflow downloaded with `sandbox download usgs_streamflow`** or
+`download_usgs_streamflow.py` (see
 [Prepare streamflow](workflow.md#prepare-streamflow)):
 
 ```yaml

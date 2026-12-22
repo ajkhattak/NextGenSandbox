@@ -3664,9 +3664,12 @@ def run_experiment(
         cmd = command_with_launcher_environment(ctx, sandbox_run_command)
         if dryrun:
             if stage in {"restart", "validation"}:
+                conf_command = sandbox_command(
+                    ctx, ["--conf", "-i", str(sandbox_file)], dryrun=True
+                )
                 print(
                     f"[DRYRUN] [{gage_id}] Would generate {stage} "
-                    f"configs: sandbox --conf -i {sandbox_file}"
+                    f"configs: {' '.join(conf_command)}"
                 )
             print(
                 f"[DRYRUN] [{gage_id}] Would run locally: "
@@ -3687,15 +3690,13 @@ def run_experiment(
     if not use_slurm:
         time.sleep(delay_seconds)
         if stage in {"restart", "validation"}:
+            conf_command = sandbox_command(ctx, ["--conf", "-i", str(sandbox_file)])
             print(
                 f"[{gage_id}] Generating {stage} configs: "
-                f"sandbox --conf -i {sandbox_file}"
+                f"{' '.join(conf_command)}"
             )
             subprocess.run(
-                command_with_launcher_environment(
-                    ctx,
-                    sandbox_command(ctx, ["--conf", "-i", str(sandbox_file)]),
-                ),
+                command_with_launcher_environment(ctx, conf_command),
                 check=True,
             )
         print(f"[{gage_id}] Running locally: {' '.join(sandbox_run_command)}")

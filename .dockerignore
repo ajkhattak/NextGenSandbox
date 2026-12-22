@@ -13,6 +13,9 @@ test/
 sandbox_settings*.sh
 examples/tutorial/*/output/
 examples/tutorial/2_online/input/
+examples/tutorial/3_launcher/input/
+examples/tutorial/3_launcher/observations/
 *.log
+*.sif
 *.sqlite
 .DS_Store

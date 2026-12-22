@@ -129,6 +129,16 @@ Docker. Make an image file once, in a folder with a few GB free:
 apptainer pull nextgen-sandbox.sif docker://ghcr.io/ajkhattak/nextgen-sandbox
 ```
 
+Apptainer itself needs these programs, which some compute nodes don't have;
+ask your HPC administrators if one is missing:
+
+- **To make the image file**: `mksquashfs` (squashfs-tools), and more memory
+  than a small job has. A job with 4 GB was not enough: `mksquashfs` ends with
+  `signal: killed`. Use a node with more memory.
+- **To run it**: `squashfuse` on every node that runs the image, the login
+  node included, unless Apptainer is installed with setuid. Without it,
+  Apptainer says `squashfuse not found, will not be able to mount SIF`.
+
 For subsetting, pull the full image instead
 (`docker://ghcr.io/ajkhattak/nextgen-sandbox:full`).
 

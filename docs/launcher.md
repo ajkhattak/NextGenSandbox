@@ -5,7 +5,10 @@ runs across many gages, formulations, and optional calibration scenarios. Use
 it after a normal single-gage `sandbox --conf` and `sandbox --run` succeeds.
 It prepares per-gage configuration files, resumes incomplete calibrations,
 submits Slurm jobs when requested, and reports campaign progress. It does not
-subset hydrofabric or download forcing data.
+subset hydrofabric or download forcing or streamflow data.
+
+For a complete campaign to run first, with every step from a CSV file of gages
+to the results, see [Launcher Example](tutorial_launcher.md).
 
 ## Start With a Sandbox Configuration
 

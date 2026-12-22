@@ -35,7 +35,7 @@ so you can inspect the files before a run.
 | 1. Check the configuration | `sandbox validate` | Always. |
 | 2. Prepare the hydrofabric | `sandbox --subset` | Unless the configuration lists geopackages you already have. |
 | 2. Prepare forcing | `sandbox --forc` | Unless the configuration points to forcing you already have, with `rechunk: false`. |
-| 2. Prepare streamflow | `download_usgs_streamflow.py` | When `observations.streamflow` is set: calibration without internet access, or more than a few gages. |
+| 2. Prepare streamflow | `sandbox download usgs_streamflow` | When `observations.streamflow` is set: calibration without internet access, or more than a few gages. |
 | 3. Generate model files | `sandbox --conf` | Always. |
 | 4. Inspect the run | `sandbox --dryrun` | Recommended before a real run. |
 | 5. Run | `sandbox --run` | Always. |
@@ -100,9 +100,21 @@ Otherwise calibration downloads each gage's streamflow itself, and you can skip
 it.
 
 For more than a few gages, set your USGS API key first; see
-[API key](observations.md#api-key). Then download the streamflow for the
-forcing period into the folder that `observations.streamflow.path` points to.
-After `sandbox --subset`, the gage IDs can come from the geopackages under
+[API key](observations.md#api-key). Then download the streamflow your
+configuration needs:
+
+```bash
+sandbox download usgs_streamflow -i configs/my_project.yaml
+```
+
+It takes the gages, the simulation periods (spinup included), and the folder
+of `observations.streamflow.path` from the configuration, shows them, and asks
+before it downloads. `--jobs 3` downloads three gages at a time, the most USGS's
+request limits allow.
+
+To download a longer record than the simulation periods, or to another folder,
+use the script, which takes the gages, times, and folder as options. After
+`sandbox --subset`, the gage IDs can come from the geopackages under
 `input_dir`:
 
 ```bash
@@ -117,7 +129,7 @@ Instead of `--gpkg-pattern`, list the IDs with `--gages 01308000 01491000`,
 or read them from the same CSV file as `general.gages.file` with
 `--gages-file gages.csv --id-column gage_id`.
 
-It writes one `gage_<gage_id>_hourly_streamflow.csv` per gage, and a coverage
+Both write one `gage_<gage_id>_hourly_streamflow.csv` per gage, and a coverage
 report, `hourly_streamflow_qc.csv`, that marks gages with too many missing
 hours. If USGS stops the download at its request limit, rerun the same
 command with `--skip-existing` to download only the gages still missing. See

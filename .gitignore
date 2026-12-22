@@ -118,3 +118,7 @@ test/*
 !examples/tutorial/*/data/
 examples/tutorial/*/output/
 examples/tutorial/2_online/input/
+examples/tutorial/3_launcher/input/
+examples/tutorial/3_launcher/observations/
+# Logs of sandbox --subset or --forc with --jobs, run from this folder
+/logs/

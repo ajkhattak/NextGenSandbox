@@ -49,6 +49,11 @@ and how Sandbox turns a gage into a NextGen run.
     Apply working configuration templates across many gages and formulations,
     run locally, or submit jobs through Slurm.
 
+8. **[Launcher example, 5 gages](tutorial_launcher.md)** *(optional)*
+
+    Read five gages from a CSV file, prepare their inputs, and calibrate and
+    validate them with Sandbox Launcher, with or without the container.
+
 ## Reference Guides
 
 Use the navigation menu or search to find focused guidance about directory
