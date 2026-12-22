@@ -16,10 +16,8 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   `conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg`
   (https://zenodo.org/records/25265509) was made with the first of these errors:
   the same attributes are misplaced in every VPU, and `IVGTYP_nlcd` in 10 of the
-  21. Write a repaired copy with
-  `python utils/python/repair_divide_attributes.py INPUT.gpkg OUTPUT.gpkg`, set
-  `subsetting.hydrofabric.gpkg_path` to it, then subset the gages again and
-  repeat `--conf` and any calibration.
+  21. A corrected file will be published on Zenodo. Once it is, subset the gages
+  again from it and repeat `--conf` and any calibration.
 - **Linux: rebuild the Sandbox environment for the CPU-only PyTorch.** On
   Linux, PyTorch now comes from PyTorch's CPU-only index
   (`torch 2.12.1+cpu`) instead of PyPI, whose Linux build also installs the
@@ -201,10 +199,6 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   geopackage. One file can cover a whole region; rows are matched by `divide_id`.
   Without it, nothing changes. See "Divide attributes from a parquet file" in
   `docs/configuration.md`.
-- `utils/python/repair_divide_attributes.py` moves computed divide attributes
-  that were saved to the wrong divides back, in a copy of the geopackage. It
-  checks every VPU first and leaves correct values alone. See
-  `utils/README.md`.
 - `sandbox terrain GPKG --dem FILE --output DIR` generates the terrain rasters
   (TWI, GIUH travel time, flowpath length, slope, aspect) for the whole area of
   a geopackage, and writes the attributes of each divide to

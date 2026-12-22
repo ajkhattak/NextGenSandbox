@@ -11,15 +11,15 @@
 
 terrain:
   # One geopackage, a pattern, or a list of them. Results are named after each file.
-  gpkgs: "/Users/ahmadjankhattak/Core/hydrofabric/hf4.0/Hydrofabric_v4.0/prvi_ngen.gpkg"
+  gpkgs: "/path/to/hydrofabric/*.gpkg"
 
   # DEM in meters: a file or VRT, or an s3:// or https:// address. Not needed when
   # all rasters are reused.
-  dem: "/Users/ahmadjankhattak/Core/geo_spatial/hydro_atlas_dem/DEM90.tif"
+  dem: "/path/to/dem.tif"
 
   # Results: dem/<name>/ (rasters) and <name>_divide_attributes.parquet. Rasters
   # already here are reused; add --rebuild to the command to generate them again.
-  output_dir: "/Users/ahmadjankhattak/Core/input_data/hydro_atlas_90m_dems/vpus_PRVI_2026_12_22"
+  output_dir: "/path/to/output"
 
   # Reuse rasters from another folder. * stands for what * matches in gpkgs: with
   # gpkgs "/path/to/HUC_VPUID*.gpkg", HUC_VPUID09.gpkg uses /path/to/dem/VPUID09.
