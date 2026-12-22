@@ -1,0 +1,33 @@
+# Settings for `sandbox terrain`, which generates terrain rasters and divide
+# attributes for whole geopackages:
+#
+#   sandbox terrain -i configs/terrain_config.yaml
+#
+# Most users do not need this: the NextGenSandbox hydrofabric that
+# `sandbox --subset` downloads already has these attributes. It is a one-time
+# step for preparing a hydrofabric. See docs/terrain.md.
+#
+# Paths may be relative to this file's folder.
+
+terrain:
+  # One geopackage, a pattern, or a list of them. Results are named after each file.
+  gpkgs: "/path/to/hydrofabric/*.gpkg"
+
+  # DEM in meters: a file or VRT, or an s3:// or https:// address. Not needed when
+  # all rasters are reused.
+  dem: "/path/to/dem.tif"
+
+  # Results: dem/<name>/ (rasters) and <name>_divide_attributes.parquet. Rasters
+  # already here are reused; add --rebuild to the command to generate them again.
+  output_dir: "/path/to/output"
+
+  # Reuse rasters from another folder. * stands for what * matches in gpkgs: with
+  # gpkgs "/path/to/HUC_VPUID*.gpkg", HUC_VPUID09.gpkg uses /path/to/dem/VPUID09.
+  # rasters: "/path/to/dem/VPUID*"
+
+  # Coarsen the DEM by this factor first. Default 1, its own resolution.
+  # aggregate_factor: 1
+
+  # Also write the attributes of all geopackages to one file,
+  # combined_divide_attributes.parquet.
+  combined_parquet: false

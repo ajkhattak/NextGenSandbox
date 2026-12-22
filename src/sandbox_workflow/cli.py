@@ -31,6 +31,7 @@ from .calibration_config import absolutize_optimizer_settings_file
 from .config_schema import check_config, load_and_validate
 from .context import SandboxContext
 from .formulations_registry import get_supported_formulations
+from .terrain import main as terrain_main
 
 # Repository folder: src/sandbox_workflow/cli.py -> repository root.
 sandbox_dir = Path(__file__).resolve().parents[2]
@@ -424,6 +425,8 @@ def write_gage_override_config(
 
 
 OTHER_COMMANDS_HELP = """other commands:
+  sandbox terrain GPKG         generate terrain rasters and divide attributes for a
+                               whole geopackage, or several with -i FILE
   sandbox validate [-i FILE]   check a configuration file and list every problem
   sandbox download NAME        download data into $SANDBOX_DATA_DIR ahead of time
                                (NAME: all, hydrofabric, dhbv, or lstm)
@@ -565,7 +568,16 @@ def run_download(argv) -> int:
     return 0
 
 
-SUBCOMMANDS = {"validate": run_validate, "download": run_download}
+def run_terrain(argv) -> int:
+    def find_rscript():
+        sandbox_build_dir, rscript = configure_runtime_environment()
+        check_sandbox_venv(sandbox_build_dir)
+        return rscript
+
+    return terrain_main(argv, sandbox_dir, find_rscript)
+
+
+SUBCOMMANDS = {"validate": run_validate, "download": run_download, "terrain": run_terrain}
 
 
 def check_config_before_run(path) -> None:

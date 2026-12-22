@@ -103,6 +103,18 @@ class SandboxContext:
             return f"{name}_{self.simulation_label}"
         return name
 
+    def load_divide_attributes_config(self):
+        """The parquet file that --conf reads divide attributes from, if one is set."""
+        path = self.sandbox_config["general"].get("divide_attributes")
+        self.divide_attributes = Path(path) if path else None
+        # --run uses the generated configuration files, so it does not need it.
+        if self.divide_attributes is None or self.mode == "run":
+            return
+        if self.divide_attributes.suffix.lower() != ".parquet":
+            raise ValueError(f"general.divide_attributes must be a .parquet file: {path}")
+        if not self.divide_attributes.is_file():
+            raise FileNotFoundError(f"general.divide_attributes does not exist: {path}")
+
     def load_config(self):
 
         with open(self.sandbox_config_path, "r") as file:
@@ -128,6 +140,7 @@ class SandboxContext:
         if self.resource_layout not in {"gage", "resource"}:
             raise ValueError("general.resource_layout must be one of: gage, resource")
 
+        self.load_divide_attributes_config()
         self.project_gages = load_general_gages(self.sandbox_config)
 
         self.load_formulation_config()
