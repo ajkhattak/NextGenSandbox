@@ -415,7 +415,7 @@ def write_gage_override_config(
 
 OTHER_COMMANDS_HELP = """other commands:
   sandbox terrain GPKG         generate terrain rasters and divide attributes for a
-                               whole geopackage; reuses rasters unless --rebuild
+                               whole geopackage, or several with -i FILE
   sandbox validate [-i FILE]   check a configuration file and list every problem
   sandbox download NAME        download data into $SANDBOX_DATA_DIR ahead of time
                                (NAME: all, hydrofabric, dhbv, or lstm)

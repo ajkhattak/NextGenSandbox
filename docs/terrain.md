@@ -2,13 +2,18 @@
 
 `sandbox terrain` generates terrain rasters from a DEM for the whole area of a
 geopackage, such as a hydrologic region or an island, and summarizes them for
-each divide in a parquet file. It needs no gage ID, no configuration file, and
-no `divide-attributes` layer, and it does not change the geopackage.
+each divide in a parquet file. It needs no gage ID and no `divide-attributes`
+layer, and it does not change the geopackage.
+
+Most users do not need it: the [NextGenSandbox hydrofabric](https://zenodo.org/records/25265509)
+that `sandbox --subset` downloads already has these attributes. It is a one-time
+step for preparing another hydrofabric, so its settings are not part of
+`sandbox_config.yaml`.
 
 For the basins of individual gages, use `sandbox --subset` instead (see
 [Configure Your Project](configuration.md#subsetting)).
 
-## Run It
+## One Geopackage
 
 ```bash
 sandbox terrain /path/to/hi_ngen.gpkg --dem /path/to/DEM90.tif --output /path/to/hawaii
@@ -26,6 +31,41 @@ sandbox terrain /path/to/hi_ngen.gpkg --dem /path/to/DEM90.tif --output /path/to
 The DEM is cropped to the bounding box of the divides plus 2 km. Time and memory
 grow with the number of DEM cells in that box, so use a coarser DEM, or
 `--aggregate-factor`, for a large region.
+
+## Several Geopackages
+
+List them in a configuration file. Copy `configs/terrain_config.yaml` and edit it:
+
+```yaml
+terrain:
+  gpkgs: "/path/to/hydrofabric/HUC_VPUID*.gpkg"   # one file, a pattern, or a list
+  dem: "/path/to/DEM90.tif"
+  output_dir: "/path/to/output"
+  combined_parquet: true
+```
+
+```bash
+sandbox terrain -i terrain_config.yaml
+sandbox terrain -i terrain_config.yaml --resume    # skip those already done
+sandbox terrain -i terrain_config.yaml --rebuild   # generate all rasters again
+```
+
+| Setting | Meaning |
+|---|---|
+| `gpkgs` | A geopackage, a pattern, or a list of them. Results are named after each file, so the names must differ. |
+| `dem` | As `--dem`. |
+| `output_dir` | As `--output`, for all geopackages. |
+| `rasters` | As `--rasters`. With several geopackages, `*` stands for what `*` matches in `gpkgs`: with the pattern above, `/path/to/dem/VPUID*` is `/path/to/dem/VPUID09` for `HUC_VPUID09.gpkg`. |
+| `aggregate_factor` | As `--aggregate-factor`. |
+| `combined_parquet` | `true` also writes the attributes of all geopackages to `combined_divide_attributes.parquet`. Default `false`. |
+
+Relative paths are taken from the folder of the configuration file. All
+geopackages are checked first, and nothing runs if one has a problem. They then
+run one after another; if one fails, the others still run, the failed ones are
+listed at the end, and the combined file is not written. `--resume` skips a
+geopackage that has a parquet file, whatever settings it was made with. The
+combined file needs the same columns in every geopackage, and divide IDs that are
+in only one of them.
 
 ## Reuse Rasters
 

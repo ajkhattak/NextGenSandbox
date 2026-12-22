@@ -203,8 +203,10 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 - `sandbox terrain GPKG --dem FILE --output DIR` generates the terrain rasters
   (TWI, GIUH travel time, flowpath length, slope, aspect) for the whole area of
   a geopackage, and writes the attributes of each divide to
-  `<name>_divide_attributes.parquet`. It needs no gage ID, configuration file,
-  or `divide-attributes` layer, and does not change the geopackage. Hawaii,
+  `<name>_divide_attributes.parquet`. It needs no gage ID or
+  `divide-attributes` layer, and does not change the geopackage. For several
+  geopackages, `sandbox terrain -i FILE` reads `configs/terrain_config.yaml`,
+  which can also combine their attributes in one parquet file. Hawaii,
   Alaska, and Puerto Rico use their own projections. Rasters from an earlier
   run, or in the folder given with `--rasters`, are reused; `--rebuild` generates
   them again. `sandbox --conf` does not
