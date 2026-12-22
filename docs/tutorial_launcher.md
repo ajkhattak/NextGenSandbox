@@ -134,8 +134,11 @@ sandbox-launcher run --backend local --config examples/tutorial/3_launcher/launc
 
 This needs only the Sandbox environment (`./bootstrap.sh --sandbox`) and
 Apptainer, on Linux; [Apptainer](container.md#apptainer-hpc) lists what it
-needs on the compute nodes. Make the image file once, in the repository
-folder:
+needs on the compute nodes. On HPC, load only the Apptainer module in
+`sandbox_settings.sh`, not the compiler, MPI, and NetCDF modules; if you also
+run the campaign above, see
+[Separate Settings for the Container](launcher.md#separate-settings-for-the-container).
+Make the image file once, in the repository folder:
 
 ```bash
 apptainer pull nextgen-sandbox.sif docker://ghcr.io/ajkhattak/nextgen-sandbox
@@ -201,7 +204,8 @@ and your computer build the models with different compilers and libraries.
   `.out` and `.err` files in `output/host/logs/` (or `output/container/logs/`).
   See [the launcher guide](launcher.md) for each state.
 - **`apptainer or singularity` not found**: load its module in
-  `sandbox_settings.sh`, which every job reads.
+  `sandbox_settings.sh`, which every job reads. If it conflicts with other
+  modules there, load only Apptainer.
 
 ## Use It for Your Gages
 

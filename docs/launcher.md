@@ -269,9 +269,20 @@ the Sandbox environment (`./bootstrap.sh --sandbox`) and Apptainer.
     Use the image of the version you run the launcher from: `latest` for
     `main`, or a release's tag, such as `:1.2.3` for `v1.2.3`.
 
-2. Load Apptainer in `sandbox_settings.sh` (for example
-   `module load apptainer`), so the login node, the coordinator, and every
-   worker job find it.
+2. In `sandbox_settings.sh`, load only the Apptainer module, so the login
+   node, the coordinator, and every worker job find it:
+
+    ```bash
+    module purge
+    module load apptainer     # the name on your system
+    export SANDBOX_BUILD_DIR="/scratch/me/sandbox_build"
+    export SANDBOX_DATA_DIR="/scratch/me/sandbox_data"
+    ```
+
+    Leave out the compiler, MPI, NetCDF, and other modules that ngen is built
+    with: the image has its own, and on some systems they conflict with the
+    Apptainer module. If you also run without the container, see
+    [Separate Settings for the Container](#separate-settings-for-the-container).
 
 3. Name the image in the launcher YAML:
 
@@ -279,16 +290,23 @@ the Sandbox environment (`./bootstrap.sh --sandbox`) and Apptainer.
     launcher:
       container:
         image: /scratch/me/nextgen-sandbox.sif
-        bind: [/project/me/forcing]   # optional
+        # bind: [/project/me/basefiles]   # rarely needed, see below
     ```
 
     Relative paths are taken from the launcher YAML's folder.
 
 The container sees these folders at their own paths, so the paths in your
-configuration work unchanged: the campaign's output folder, its input folder,
-the launcher YAML's folder, and `SANDBOX_DATA_DIR`. List any other folder the
-runs read, such as a geopackage, forcing, or observation folder elsewhere,
-under `bind`.
+configuration work unchanged:
+
+- the campaign's output folder, its input folder, and the launcher YAML's
+  folder;
+- `SANDBOX_DATA_DIR`;
+- the folders of the files the configuration names, such as your forcing,
+  observation, and geopackage folders, wherever they are.
+
+List a folder under `bind` only if the runs read something else from it: a
+model `basefile` or `calib_params_file` given by its full path, or the folder
+that files lead to when they are symbolic links.
 
 Runs start with a clean environment (`--cleanenv`): only `SANDBOX_DATA_DIR`,
 the job's temporary folder (`TMPDIR`, used by `outputs.local_routing_output`),
@@ -296,6 +314,23 @@ and the values in `slurm.environment` are passed in. ngen runs with the
 image's own OpenMPI on the job's node, as each worker job uses one node.
 `sandbox-launcher check` shows the image, the container command it found, and
 the folders it mounts.
+
+#### Separate Settings for the Container
+
+To use both your own build of ngen and the container, keep
+`sandbox_settings.sh`, with the modules ngen was built with, as it is. Put the
+container's settings from step 2 in a second file in the repository folder,
+`sandbox_settings_container.sh`, with the same `SANDBOX_BUILD_DIR` as in
+`sandbox_settings.sh`, so that both use the same Sandbox environment. Select it
+in a new terminal, then submit container campaigns from there:
+
+```bash
+export SANDBOX_SETTINGS=sandbox_settings_container.sh
+source ./sandbox_activate.sh
+```
+
+The campaign's jobs load the same settings file. Other terminals keep using
+`sandbox_settings.sh`.
 
 ## Calibration Scenarios
 

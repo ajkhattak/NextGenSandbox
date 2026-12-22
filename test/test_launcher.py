@@ -4548,6 +4548,60 @@ class TestLauncherContainer(unittest.TestCase):
                         patch.dict(os.environ, {"TMPDIR": value}):
                     self.assertEqual(launcher.container_temporary_dir(), expected)
 
+    def test_container_mounts_the_folders_the_configuration_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            top = Path(tmp).resolve()
+            root = top / "campaign"
+            root.mkdir()
+            context = self.make_context(root, bind=[root / "extra"])
+            for name in ("obs", "forcing", "nlcd", "gpkgs", "elsewhere"):
+                (top / name).mkdir()
+            (top / "nlcd" / "nlcd.tif").write_text("")
+            (root / "inputs" / "linked").symlink_to(top / "elsewhere")
+            context.sandbox_cfg = {
+                "general": {
+                    "input_dir": str(root / "inputs"),
+                    "gages": {"gpkg": {"dir": str(top / "gpkgs")}},
+                },
+                "observations": {
+                    "streamflow": {"path": f"{top}/obs/gage_<gage_id>_<variable>.csv"},
+                    "swe": {"path": f"{root}/inputs/linked/*<gage_id>*.csv"},
+                },
+                "forcings": {"forcing_dir": f"{top}/forcing/<gage_id>/forcing.nc"},
+                "subsetting": {
+                    "hydrofabric": {"gpkg_path": str(top / "missing" / "conus.gpkg")},
+                    "vegetation": {"nlcd_path": str(top / "nlcd" / "nlcd.tif")},
+                },
+            }
+            with patch.dict(os.environ, {"SANDBOX_DATA_DIR": ""}):
+                paths = launcher.container_bind_paths(context)
+
+            self.assertEqual(
+                paths,
+                [
+                    str(root / "outputs"),
+                    str(root / "inputs"),
+                    str(root),
+                    str(top / "gpkgs"),
+                    str(top / "nlcd"),
+                    str(top / "forcing"),
+                    str(top / "obs"),
+                    # Where the link inside the mounted input folder leads.
+                    str(top / "elsewhere"),
+                    str(root / "extra"),
+                ],
+            )
+
+    def test_container_never_mounts_the_root_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            context = self.make_context(Path(tmp).resolve())
+            context.sandbox_cfg = {
+                "observations": {"streamflow": {"path": "/<gage_id>/flow.csv"}},
+                "forcings": {"forcing_dir": "s3://bucket/<gage_id>.nc"},
+            }
+
+            self.assertNotIn("/", launcher.container_bind_paths(context))
+
     def test_container_command_leaves_out_a_missing_data_folder(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

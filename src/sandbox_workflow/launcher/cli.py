@@ -86,7 +86,11 @@ HARD_FAILURE_STATES = {
 }
 from sandbox_workflow import helper
 from sandbox_workflow.config_schema import check_launcher_sandbox_config
-from sandbox_workflow.config_paths import resolve_config_paths, resolve_path  # how sandbox reads paths too
+from sandbox_workflow.config_paths import (  # how sandbox reads paths too
+    named_folders,
+    resolve_config_paths,
+    resolve_path,
+)
 from sandbox_workflow.calibration_config import (
     absolutize_optimizer_settings_file,
     load_calibration_settings,
@@ -325,12 +329,20 @@ def container_data_dir(ctx: LauncherContext) -> Path | None:
 
 
 def container_bind_paths(ctx: LauncherContext) -> list[str]:
-    """Host folders mounted at the same path, so configuration paths work."""
+    """Host folders mounted at the same path, so configuration paths work:
+    the campaign's, the data folder, those of the files the configuration
+    names (forcing, observations, geopackages, ...), and container.bind."""
     folders = [ctx.output_dir, ctx.input_dir, ctx.launcher_dir]
     data_dir = container_data_dir(ctx)
     if data_dir is not None:
         folders.append(data_dir)
     paths = [str(Path(folder).expanduser().resolve()) for folder in folders]
+    for folder in named_folders(getattr(ctx, "sandbox_cfg", None)):
+        # Second, the real folder: a link inside a mounted folder leads there.
+        for path in (folder, folder.resolve()):
+            if not any(path.is_relative_to(mounted) for mounted in paths):
+                paths.append(str(path))
+                break
     paths.extend(str(folder) for folder in ctx.container.bind)
     for path in paths:
         if "," in path or ":" in path:

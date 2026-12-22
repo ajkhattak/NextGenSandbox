@@ -113,7 +113,8 @@ Paste the listed lines into `sandbox_settings.sh` and source
 put its lines in `sandbox_settings_intel.sh`, and load it with:
 
 ```bash
-SANDBOX_SETTINGS=sandbox_settings_intel.sh source ./sandbox_activate.sh
+export SANDBOX_SETTINGS=sandbox_settings_intel.sh
+source ./sandbox_activate.sh
 ```
 
 If a launcher YAML sets `launcher.environment_script` to an old copy, point it

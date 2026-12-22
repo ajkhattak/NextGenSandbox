@@ -100,10 +100,10 @@ launcher:
 
   # Optional: run every sandbox command in the Apptainer image, so this
   # computer needs only ./bootstrap.sh --sandbox (docs/launcher.md, "Run in a
-  # Container"). bind: other host folders the runs read.
+  # Container"). bind: rarely needed, for folders this file does not name.
   # container:
   #   image: /scratch/me/nextgen-sandbox.sif
-  #   bind: [/project/me/forcing]
+  #   bind: [/project/me/basefiles]
 
   local:
     max_workers: 2

@@ -136,7 +136,8 @@ source ./sandbox_activate.sh
 ```
 
 On HPC, first set the build and data folders in `sandbox_settings.sh`, and load
-the Apptainer module there.
+the Apptainer module there. It is the only module you need: leave out the
+compiler, MPI, and NetCDF modules, which can conflict with it.
 
 Subsetting (`sandbox --subset`) needs the full image,
 `ghcr.io/ajkhattak/nextgen-sandbox:full`.

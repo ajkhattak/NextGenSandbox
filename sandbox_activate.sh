@@ -13,7 +13,8 @@
 # sandbox_settings.sh, which this script creates the first time it runs.
 # To use another settings file, name it sandbox_settings_<name>.sh (for
 # example, sandbox_settings_intel.sh for a separate Intel build) and run:
-#   SANDBOX_SETTINGS=sandbox_settings_<name>.sh source ./sandbox_activate.sh
+#   export SANDBOX_SETTINGS=sandbox_settings_<name>.sh
+#   source ./sandbox_activate.sh
 
 if [ -n "${BASH_VERSION:-}" ]; then
     if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

@@ -199,8 +199,9 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   `--conf` while preparing, and `--conf` and `--run` in local runs and Slurm
   worker jobs. The computer running the launcher then needs only
   `./bootstrap.sh --sandbox` and Apptainer. The campaign's output and input
-  folders, the launcher YAML's folder, `SANDBOX_DATA_DIR`, and the folders in
-  `launcher.container.bind` are mounted at their own paths; runs start with a
+  folders, the launcher YAML's folder, `SANDBOX_DATA_DIR`, the folders of the
+  files the configuration names (forcing, observations, geopackages), and those
+  in `launcher.container.bind` are mounted at their own paths; runs start with a
   clean environment, plus the job's temporary folder (`TMPDIR`), which
   `outputs.local_routing_output` needs. Without the setting, nothing changes.
   The Container
@@ -417,6 +418,12 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
+- The documentation now selects a second settings file with
+  `export SANDBOX_SETTINGS=sandbox_settings_<name>.sh`, then
+  `source ./sandbox_activate.sh`. Written on one line without `export`, as
+  before, the choice ended with that command, so Sandbox Launcher jobs loaded
+  `sandbox_settings.sh` instead. If you submit campaigns with a second settings
+  file, use the two commands.
 - Sandbox Launcher Slurm jobs no longer end within seconds, without a message,
   while loading `sandbox_activate.sh`. It happened when the Sandbox environment
   had no `etc/conda/activate.d` folder, which not every environment has: the
