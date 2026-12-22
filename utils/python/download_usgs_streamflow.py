@@ -1,5 +1,9 @@
 """Download hourly USGS streamflow observations for NextGenSandbox.
 
+``sandbox download usgs_streamflow -i <config>`` runs this script with the
+gages, simulation periods, and folder of a configuration. Run it directly for a
+longer record, another folder, or its other options.
+
 Exactly one gage source is required:
 
 1. Read IDs from a CSV file (extra columns are ignored)::

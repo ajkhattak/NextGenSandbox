@@ -76,7 +76,8 @@ each its own `SANDBOX_BUILD_DIR`, and select one when sourcing
 `sandbox_activate.sh`:
 
 ```bash
-SANDBOX_SETTINGS=sandbox_settings_<name>.sh source ./sandbox_activate.sh
+export SANDBOX_SETTINGS=sandbox_settings_<name>.sh
+source ./sandbox_activate.sh
 ```
 
 For example, an Intel build should use a separate settings file and build
@@ -93,7 +94,8 @@ export SANDBOX_BUILD_DIR="$SANDBOX_REPO/build/intel"
 Select it with:
 
 ```bash
-SANDBOX_SETTINGS=sandbox_settings_intel.sh source ./sandbox_activate.sh
+export SANDBOX_SETTINGS=sandbox_settings_intel.sh
+source ./sandbox_activate.sh
 ```
 
 `SANDBOX_SETTINGS` stays set in that shell, and Sandbox Launcher jobs inherit

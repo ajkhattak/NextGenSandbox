@@ -15,7 +15,18 @@ from pathlib import Path
 import platform
 
 
-from . import batch, datasets, forcing, driver, helper, launcher_files, network_check, runner, trained_models
+from . import (
+    batch,
+    datasets,
+    forcing,
+    driver,
+    helper,
+    launcher_files,
+    network_check,
+    runner,
+    streamflow_download,
+    trained_models,
+)
 from .calibration_config import absolutize_optimizer_settings_file
 from .config_schema import check_config, load_and_validate
 from .context import SandboxContext
@@ -417,6 +428,9 @@ OTHER_COMMANDS_HELP = """other commands:
   sandbox download NAME        download data into $SANDBOX_DATA_DIR ahead of time
                                (NAME: all, hydrofabric, dhbv, or lstm)
   sandbox download --list      list that data and what is downloaded
+  sandbox download usgs_streamflow -i FILE
+                               download the streamflow a configuration needs,
+                               after showing the period and folder and asking
 Run "sandbox validate -h" or "sandbox download -h" for their options."""
 
 
@@ -453,6 +467,9 @@ def run_validate(argv) -> int:
     return 0 if report.ok else 1
 
 
+STREAMFLOW = "usgs_streamflow"
+
+
 def run_download(argv) -> int:
     names = sorted(datasets.DOWNLOADS)
     parser = argparse.ArgumentParser(
@@ -460,16 +477,20 @@ def run_download(argv) -> int:
         description=(
             "Download data that Sandbox uses into $SANDBOX_DATA_DIR ahead of time, "
             "for example on a login node with internet access. Steps that need the "
-            "data also download it themselves the first time."
+            "data also download it themselves the first time. usgs_streamflow is "
+            "different: it downloads one project's streamflow, for the gages, the "
+            "simulation periods, and the observations.streamflow folder of its "
+            "configuration (-i), and asks you to confirm them first."
         ),
     )
     parser.add_argument(
         "name",
         nargs="?",
-        choices=["all", *names],
+        choices=["all", *names, STREAMFLOW],
         help="; ".join(
-            ["all: every dataset below"]
+            [f"all: every dataset below except {STREAMFLOW}"]
             + [f"{name}: {datasets.DOWNLOAD_HELP[name]}" for name in names]
+            + [f"{STREAMFLOW}: the USGS streamflow that the configuration given with -i needs"]
         ),
     )
     parser.add_argument(
@@ -477,7 +498,41 @@ def run_download(argv) -> int:
         action="store_true",
         help="list the datasets, their sizes, and which are downloaded; downloads nothing",
     )
+    project = parser.add_argument_group(f"options for {STREAMFLOW}")
+    project.add_argument("-i", dest="config", metavar="FILE", help="Sandbox or Sandbox Launcher configuration file")
+    project.add_argument(
+        "--jobs", type=int, metavar="N", choices=range(1, streamflow_download.MAX_JOBS + 1),
+        help=(
+            f"download N gages at a time, 1 to {streamflow_download.MAX_JOBS} because USGS "
+            f"limits requests (default: {streamflow_download.DEFAULT_JOBS})"
+        ),
+    )
+    project.add_argument(
+        "--skip-existing", action="store_true",
+        help="download only the gages without a file yet, for example after USGS's request limit",
+    )
+    project.add_argument(
+        "--time-series-id", dest="time_series_ids", nargs="+", action="extend", default=[], metavar="ID",
+        help="USGS time series to use for a gage whose discharge series overlap; the download lists them",
+    )
+    project.add_argument("--yes", action="store_true", help="download without asking, for scripts")
     args = parser.parse_args(argv)
+    project_options = args.config or args.jobs or args.skip_existing or args.time_series_ids or args.yes
+    if args.name != STREAMFLOW and project_options:
+        parser.error(f"-i, --jobs, --skip-existing, --time-series-id, and --yes are for {STREAMFLOW} only")
+    if args.name == STREAMFLOW:
+        if args.list:
+            parser.error("use --list on its own")
+        if not args.config:
+            parser.error(f"{STREAMFLOW} needs a configuration file: -i FILE")
+        return streamflow_download.download(
+            Path(args.config),
+            sandbox_dir,
+            jobs=args.jobs or streamflow_download.DEFAULT_JOBS,
+            skip_existing=args.skip_existing,
+            time_series_ids=tuple(args.time_series_ids),
+            assume_yes=args.yes,
+        )
     if args.list:
         if args.name:
             parser.error("use --list on its own")

@@ -86,7 +86,11 @@ HARD_FAILURE_STATES = {
 }
 from sandbox_workflow import helper
 from sandbox_workflow.config_schema import check_launcher_sandbox_config
-from sandbox_workflow.config_paths import resolve_config_paths, resolve_path  # how sandbox reads paths too
+from sandbox_workflow.config_paths import (  # how sandbox reads paths too
+    named_folders,
+    resolve_config_paths,
+    resolve_path,
+)
 from sandbox_workflow.calibration_config import (
     absolutize_optimizer_settings_file,
     load_calibration_settings,
@@ -114,6 +118,24 @@ from sandbox_workflow.time_windows import (
     resolve_time_period,
     start_for_year,
 )
+
+
+# Container runtimes, in the order tried: Apptainer, then SingularityCE.
+CONTAINER_RUNTIMES = ("apptainer", "singularity")
+
+
+@dataclass(frozen=True)
+class ContainerSettings:
+    """launcher.container: run every sandbox command in an Apptainer image."""
+
+    # A .sif file (absolute) or an image URI such as docker://ghcr.io/...
+    image: str
+    # More host folders the runs read, mounted at the same path.
+    bind: tuple[Path, ...] = ()
+
+    @property
+    def image_is_file(self) -> bool:
+        return "://" not in self.image
 
 
 @dataclass(frozen=True)
@@ -147,6 +169,7 @@ class LauncherContext:
     calibration_workers: int
     slurm: dict[str, Any]
     skipped_scenarios: tuple["SkippedScenario", ...] = ()
+    container: ContainerSettings | None = None
 
     @property
     def log_dir(self) -> Path:
@@ -282,6 +305,102 @@ def command_with_launcher_environment(
         str(environment_script),
         *command,
     ]
+
+
+def container_runtime() -> str:
+    """The container command on this computer: apptainer, else singularity."""
+    for name in CONTAINER_RUNTIMES:
+        if shutil.which(name):
+            return name
+    raise FileNotFoundError(
+        "launcher.container needs Apptainer (or SingularityCE), but neither "
+        "apptainer nor singularity was found in PATH. On HPC, load its module "
+        "in sandbox_settings.sh (or in launcher.environment_script)."
+    )
+
+
+def container_data_dir(ctx: LauncherContext) -> Path | None:
+    """The host's data folder, used in the container instead of /data."""
+    value = os.environ.get("SANDBOX_DATA_DIR")
+    if not value:
+        return None
+    path = Path(value).expanduser().resolve()
+    return path if path.is_dir() else None
+
+
+def container_bind_paths(ctx: LauncherContext) -> list[str]:
+    """Host folders mounted at the same path, so configuration paths work:
+    the campaign's, the data folder, those of the files the configuration
+    names (forcing, observations, geopackages, ...), and container.bind."""
+    folders = [ctx.output_dir, ctx.input_dir, ctx.launcher_dir]
+    data_dir = container_data_dir(ctx)
+    if data_dir is not None:
+        folders.append(data_dir)
+    paths = [str(Path(folder).expanduser().resolve()) for folder in folders]
+    for folder in named_folders(getattr(ctx, "sandbox_cfg", None)):
+        # Second, the real folder: a link inside a mounted folder leads there.
+        for path in (folder, folder.resolve()):
+            if not any(path.is_relative_to(mounted) for mounted in paths):
+                paths.append(str(path))
+                break
+    paths.extend(str(folder) for folder in ctx.container.bind)
+    for path in paths:
+        if "," in path or ":" in path:
+            raise ValueError(
+                "launcher.container mounts this folder at the same path in the "
+                f"container, which needs a path without ',' or ':': {path}"
+            )
+    return unique_ordered(paths)
+
+
+def container_temporary_dir() -> str | None:
+    """This process's TMPDIR, when the container can use it. Runs with
+    outputs.local_routing_output write t-route output there."""
+    path = os.environ.get("TMPDIR", "")
+    if not path.startswith("/") or "," in path or ":" in path:
+        return None
+    return path if os.path.isdir(path) and os.access(path, os.W_OK) else None
+
+
+def container_command(
+    ctx: LauncherContext,
+    runtime: str,
+    args: list[str],
+    temporary_dir: str | None = None,
+) -> list[str]:
+    """``<runtime> run`` of the image's entry point, which loads the Sandbox
+    environment, with a clean environment (no host Sandbox, LD_PRELOAD or
+    Slurm variables, so the image's own mpirun starts ngen on this node)."""
+    command = [runtime, "run", "--cleanenv"]
+    data_dir = container_data_dir(ctx)
+    if data_dir is not None:
+        command.extend(["--env", f"SANDBOX_DATA_DIR={data_dir}"])
+    for path in container_bind_paths(ctx):
+        command.extend(["--bind", path])
+    if temporary_dir is not None:
+        command.extend(["--env", f"TMPDIR={temporary_dir}", "--bind", temporary_dir])
+    command.extend([ctx.container.image, "sandbox", *args])
+    return command
+
+
+def sandbox_command(
+    ctx: LauncherContext,
+    args: list[str],
+    *,
+    dryrun: bool = False,
+) -> list[str]:
+    """A sandbox command: on the host, or in launcher.container's image.
+    A dry run only shows the command, so it needs no container runtime."""
+    if getattr(ctx, "container", None) is None:
+        return ["sandbox", *args]
+    if dryrun:
+        runtime = next(
+            (name for name in CONTAINER_RUNTIMES if shutil.which(name)),
+            CONTAINER_RUNTIMES[0],
+        )
+    else:
+        runtime = container_runtime()
+    return container_command(ctx, runtime, args, container_temporary_dir())
 
 
 def default_config_file() -> Path:
@@ -1039,6 +1158,47 @@ def stage_mpi_tasks(ctx: Any, model_mpi_tasks: int, stage: str) -> int:
     return model_mpi_tasks * stage_worker_count(ctx, stage)
 
 
+def load_container_settings(
+    value: Any,
+    launcher_dir: Path,
+) -> ContainerSettings | None:
+    """Read launcher.container; relative paths are taken from launcher_dir."""
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise TypeError(
+            "launcher.container must be a YAML dictionary/object with an image"
+        )
+    unknown = sorted(set(value) - {"image", "bind"})
+    if unknown:
+        raise ValueError(
+            "launcher.container contains unsupported field(s): "
+            f"{', '.join(unknown)}. Use image and bind."
+        )
+    image = value.get("image")
+    if not isinstance(image, str) or not image.strip():
+        raise ValueError(
+            "launcher.container.image must be the path of an Apptainer image "
+            "(.sif), for example one made with: apptainer pull "
+            "nextgen-sandbox.sif docker://ghcr.io/ajkhattak/nextgen-sandbox"
+        )
+    image = image.strip()
+    if "://" not in image:
+        image = str(resolve_path(launcher_dir, image).resolve())
+
+    bind = []
+    for entry in as_list(value.get("bind"), "launcher.container.bind"):
+        if not entry.strip():
+            raise ValueError("launcher.container.bind entries must be folder paths")
+        if "," in entry or ":" in entry:
+            raise ValueError(
+                "launcher.container.bind lists host folders, mounted at the "
+                f"same path in the container; remove ',' and ':' from: {entry}"
+            )
+        bind.append(resolve_path(launcher_dir, entry).resolve())
+    return ContainerSettings(image=image, bind=tuple(bind))
+
+
 def load_context(config_file: Path, *, status_only: bool = False) -> LauncherContext:
     config_file = config_file.expanduser()
     if not config_file.is_absolute():
@@ -1107,6 +1267,7 @@ def load_context(config_file: Path, *, status_only: bool = False) -> LauncherCon
         set(launcher_settings)
         - {
             "campaign_name",
+            "container",
             "environment_script",
             "local",
             "slurm",
@@ -1259,6 +1420,10 @@ def load_context(config_file: Path, *, status_only: bool = False) -> LauncherCon
         calibration_workers=calibration_workers,
         slurm=slurm,
         skipped_scenarios=skipped_scenarios,
+        container=load_container_settings(
+            launcher_settings.get("container"),
+            launcher_dir,
+        ),
     )
 
 
@@ -1370,6 +1535,7 @@ def validate_context(ctx: LauncherContext) -> None:
                 "mutually exclusive. Load modules in the environment script "
                 "or list them under slurm.modules, but not both."
             )
+    validate_container_settings(getattr(ctx, "container", None))
     validate_slurm_config(ctx.slurm)
     if ctx.slurm:
         slurm_settings_for_stage(
@@ -1521,12 +1687,34 @@ def resolve_launcher_forcing(
     )
 
 
+def validate_container_settings(container: ContainerSettings | None) -> None:
+    """The image file and the extra folders of launcher.container exist."""
+    if container is None:
+        return
+    if container.image_is_file and not Path(container.image).is_file():
+        raise FileNotFoundError(
+            "launcher.container.image does not exist or is not a file: "
+            f"{container.image}\nMake it with: apptainer pull "
+            "nextgen-sandbox.sif docker://ghcr.io/ajkhattak/nextgen-sandbox"
+        )
+    for folder in container.bind:
+        if not folder.is_dir():
+            raise NotADirectoryError(
+                f"launcher.container.bind folder does not exist: {folder}"
+            )
+
+
 def validate_launcher_resources(
     ctx: LauncherContext,
     *,
     verbose: bool = False,
 ) -> None:
     errors = []
+    if getattr(ctx, "container", None) is not None:
+        try:
+            container_runtime()
+        except FileNotFoundError as error:
+            errors.append(f"container: {error}")
     resolved = []
     for gage_id in ctx.map_cfg["mapping"]:
         try:
@@ -2106,12 +2294,10 @@ def generate_config_files_for_gage(
         subprocess.run(
             command_with_launcher_environment(
                 ctx,
-                [
-                    "sandbox",
-                    "--conf",
-                    "-i",
-                    str(paths["sandbox_main"]),
-                ],
+                sandbox_command(
+                    ctx,
+                    ["--conf", "-i", str(paths["sandbox_main"])],
+                ),
             ),
             check=True,
         )
@@ -2679,7 +2865,10 @@ def build_slurm_submit_command(
 def render_slurm_worker_script(
     slurm: dict[str, Any],
     environment_script: Path | None = None,
+    container_run: list[str] | None = None,
 ) -> str:
+    """The worker job script. container_run is the container command after
+    the runtime (run ... <image> sandbox), from launcher.container."""
     lines = [
         "#!/usr/bin/env bash",
         "",
@@ -2725,6 +2914,10 @@ def render_slurm_worker_script(
             if isinstance(value, bool):
                 value = str(value).lower()
             lines.append(f"export {name}={shlex.quote(str(value))}")
+
+    if container_run is not None:
+        lines.extend(render_container_worker_lines(environment, container_run))
+        return "\n".join(lines) + "\n"
 
     lines.extend(
         [
@@ -2772,11 +2965,87 @@ def render_slurm_worker_script(
     return "\n".join(lines) + "\n"
 
 
+def render_container_worker_lines(
+    environment: dict[str, Any],
+    container_run: list[str],
+) -> list[str]:
+    """Worker steps that run sandbox in launcher.container's image."""
+    # The image and "sandbox" come last, after the job's own options.
+    options = " ".join(shlex.quote(part) for part in container_run[:-2])
+    image = " ".join(shlex.quote(part) for part in container_run[-2:])
+    lines = [
+        "",
+        "unset PYTHONPATH",
+        "if command -v apptainer >/dev/null 2>&1; then",
+        "    CONTAINER_RUNTIME=apptainer",
+        "    CONTAINER_ENV_PREFIX=APPTAINERENV_",
+        "elif command -v singularity >/dev/null 2>&1; then",
+        "    CONTAINER_RUNTIME=singularity",
+        "    CONTAINER_ENV_PREFIX=SINGULARITYENV_",
+        "else",
+        '    echo "ERROR: launcher.container needs apptainer or singularity in this Slurm job."',
+        '    echo "Load its module in sandbox_settings.sh, launcher.environment_script, or launcher.slurm.modules."',
+        "    exit 1",
+        "fi",
+    ]
+    if environment:
+        lines.append("# slurm.environment, passed into the clean container environment")
+        lines.extend(
+            f'export "${{CONTAINER_ENV_PREFIX}}{name}=${{{name}}}"'
+            for name in environment
+        )
+    lines.extend(
+        [
+            f'SANDBOX_COMMAND=("$CONTAINER_RUNTIME" {options})',
+            "# The job's temporary folder, used by outputs.local_routing_output",
+            'case "${TMPDIR:-}" in',
+            "    *[:,]*) ;;",
+            "    /*)",
+            '        if [ -d "$TMPDIR" ] && [ -w "$TMPDIR" ]; then',
+            '            SANDBOX_COMMAND+=(--env "TMPDIR=$TMPDIR" --bind "$TMPDIR")',
+            "        fi",
+            "        ;;",
+            "esac",
+            f"SANDBOX_COMMAND+=({image})",
+            "",
+            'if [ -z "${SANDBOX_FILE:-}" ]; then',
+            '    echo "ERROR: SANDBOX_FILE must be exported by the launcher."',
+            "    exit 1",
+            "fi",
+            'if [ "${SANDBOX_STAGE:-}" != "calibration" ] && [ "${SANDBOX_STAGE:-}" != "restart" ] && [ "${SANDBOX_STAGE:-}" != "validation" ]; then',
+            '    echo "ERROR: SANDBOX_STAGE must be calibration, restart, or validation."',
+            "    exit 1",
+            "fi",
+            "",
+            'echo "Container: ${SANDBOX_COMMAND[*]}"',
+            'echo "SANDBOX_FILE = $SANDBOX_FILE"',
+            'echo "SANDBOX_STAGE = $SANDBOX_STAGE"',
+            "",
+            'if [ -n "${START_DELAY:-}" ] && [ "$START_DELAY" -gt 0 ]; then',
+            '    echo "Applying startup delay: ${START_DELAY}s"',
+            '    sleep "$START_DELAY"',
+            "fi",
+            "",
+            'if [ "$SANDBOX_STAGE" = "restart" ] || [ "$SANDBOX_STAGE" = "validation" ]; then',
+            '    echo "Generating ${SANDBOX_STAGE} configuration files..."',
+            '    "${SANDBOX_COMMAND[@]}" --conf -i "$SANDBOX_FILE"',
+            "fi",
+            '"${SANDBOX_COMMAND[@]}" --run -i "$SANDBOX_FILE"',
+        ]
+    )
+    return lines
+
+
 def write_slurm_worker_script(ctx: LauncherContext) -> Path:
     path = worker_script_path(ctx)
+    container_run = None
+    if getattr(ctx, "container", None) is not None:
+        # The runtime is found in the job itself ("$CONTAINER_RUNTIME").
+        container_run = container_command(ctx, "RUNTIME", [])[1:]
     content = render_slurm_worker_script(
         ctx.slurm,
         getattr(ctx, "environment_script", None),
+        container_run,
     )
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists() or path.read_text() != content:
@@ -3423,18 +3692,20 @@ def run_experiment(
         else:
             print(f"[{gage_id}] Submitting: {' '.join(cmd)}")
     else:
-        sandbox_run_command = [
-            "sandbox",
-            "--run",
-            "-i",
-            str(sandbox_file),
-        ]
+        sandbox_run_command = sandbox_command(
+            ctx,
+            ["--run", "-i", str(sandbox_file)],
+            dryrun=dryrun,
+        )
         cmd = command_with_launcher_environment(ctx, sandbox_run_command)
         if dryrun:
             if stage in {"restart", "validation"}:
+                conf_command = sandbox_command(
+                    ctx, ["--conf", "-i", str(sandbox_file)], dryrun=True
+                )
                 print(
                     f"[DRYRUN] [{gage_id}] Would generate {stage} "
-                    f"configs: sandbox --conf -i {sandbox_file}"
+                    f"configs: {' '.join(conf_command)}"
                 )
             print(
                 f"[DRYRUN] [{gage_id}] Would run locally: "
@@ -3455,15 +3726,13 @@ def run_experiment(
     if not use_slurm:
         time.sleep(delay_seconds)
         if stage in {"restart", "validation"}:
+            conf_command = sandbox_command(ctx, ["--conf", "-i", str(sandbox_file)])
             print(
                 f"[{gage_id}] Generating {stage} configs: "
-                f"sandbox --conf -i {sandbox_file}"
+                f"{' '.join(conf_command)}"
             )
             subprocess.run(
-                command_with_launcher_environment(
-                    ctx,
-                    ["sandbox", "--conf", "-i", str(sandbox_file)],
-                ),
+                command_with_launcher_environment(ctx, conf_command),
                 check=True,
             )
         print(f"[{gage_id}] Running locally: {' '.join(sandbox_run_command)}")
@@ -5106,6 +5375,17 @@ def print_check_report(ctx: LauncherContext) -> None:
     )
     print("Sandbox settings: top-level blocks in the launcher configuration")
     print("Formulations    : resolved from the formulations block")
+    container = getattr(ctx, "container", None)
+    if container is None:
+        print("Container       : none (sandbox runs on this computer)")
+    else:
+        runtime = next(
+            (name for name in CONTAINER_RUNTIMES if shutil.which(name)),
+            "NOT FOUND (load the apptainer module)",
+        )
+        print(f"Container       : {container.image}")
+        print(f"Container tool  : {runtime}")
+        print("Container binds : " + ", ".join(container_bind_paths(ctx)))
     print(f"Worker script   : {worker_script_path(ctx)} (generated for Slurm runs)")
     print(f"Input dir       : {ctx.input_dir}")
     print(f"Output dir      : {ctx.output_dir}")

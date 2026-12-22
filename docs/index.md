@@ -15,7 +15,8 @@ and how Sandbox turns a gage into a NextGen run.
 1. **[Install NextGenSandbox](install.md)**
 
     Build the environments, ngen, models, and t-route with one command,
-    `./bootstrap.sh --all`.
+    `./bootstrap.sh --all`, or use the container image (preview), which has
+    them built.
 
 2. **[First run, offline](tutorial_offline.md)**
 
@@ -48,6 +49,11 @@ and how Sandbox turns a gage into a NextGen run.
 
     Apply working configuration templates across many gages and formulations,
     run locally, or submit jobs through Slurm.
+
+8. **[Launcher example, 5 gages](tutorial_launcher.md)** *(optional)*
+
+    Read five gages from a CSV file, prepare their inputs, and calibrate and
+    validate them with Sandbox Launcher, with or without the container.
 
 ## Reference Guides
 

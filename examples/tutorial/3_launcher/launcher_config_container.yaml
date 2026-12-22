@@ -1,0 +1,117 @@
+# NextGenSandbox tutorial, stage 3: the campaign of launcher_config.yaml, run in
+# the container image with Apptainer.
+#
+# Only output_dir, campaign_name, and launcher.container differ from
+# launcher_config.yaml. It uses the same input/ and observations/ folders.
+#
+#   sandbox-launcher check  --config examples/tutorial/3_launcher/launcher_config_container.yaml
+#   sandbox-launcher submit --config examples/tutorial/3_launcher/launcher_config_container.yaml
+#
+# Guide: docs/tutorial_launcher.md
+
+general:
+  input_dir: "input"
+  output_dir: "output/container"
+  resource_layout: gage
+  domain: conus
+  gages:
+    option: file
+    file:
+      path: "gages.csv"
+      column: STAID
+
+subsetting:
+  hydrofabric:
+    version: "2.2"   # without gpkg_path: the NextGenSandbox CONUS hydrofabric
+    compute_divide_attributes: false
+  vegetation:
+    enabled: false
+  gages: all
+
+forcings:
+  format: ".nc"
+  use_corrected: true
+  rechunk: true
+  time:
+    start: "2015-10-01"
+    end: "2017-09-30 23:00:00"
+  gages: all
+
+# Downloaded beforehand, because compute nodes often have no internet access.
+observations:
+  streamflow:
+    layout: point
+    path: "observations/streamflow/*<gage_id>*.csv"
+    time_column: value_time
+    value_column: value
+    units: "m3/s"
+
+calibration:
+  optimizer:
+    algorithm: dds
+    iterations: 5      # shows how a campaign works; a real one needs hundreds
+    random_seed: 444
+  objective:
+    function: kge
+
+formulations:
+  pet_cfe:
+    models: "PET, CFE, T-ROUTE"
+    verbosity: 0
+    selection: all     # every gage in gages.csv
+
+simulation:
+  tasks: [calibration, validation]
+  gages: all
+  time:
+    calibration:
+      start: "2015-10-01"
+      spinup: "3 months"
+      evaluation: "9 months"
+    validations:
+      - name: validation
+        start: "2016-10-01"
+        spinup: "3 months"
+        evaluation: "9 months"
+  outputs:
+    divide_variables: {}
+  partitioning:
+    mode: parallel
+    max_nexus_per_proc: 15
+    max_procs: 4
+
+launcher:
+  campaign_name: tutorial_container
+
+  # Every sandbox command, and ngen, runs in this image. Make it once, in the
+  # repository folder (docs/container.md). A full path works too.
+  container:
+    image: "../../../nextgen-sandbox.sif"
+
+  # sandbox-launcher run --backend local
+  local:
+    max_workers: 2
+    startup_delay_seconds: 1
+
+  # sandbox-launcher submit
+  slurm:
+    # account: project_account   # set these if your site requires them
+    # partition: shared
+    max_active_jobs: 5
+    max_total_mpi_tasks: 20
+    max_total_allocated_cpus: 40
+    max_failed_attempts: 2
+    startup_delay_seconds: 1
+    coordinator:
+      mode: persistent
+      poll_interval_seconds: 60
+      renew_before_seconds: 600
+      time: "04:00:00"
+    environment:
+      OMP_NUM_THREADS: "1"
+    calibration:
+      time: "01:00:00"
+      memory: "8G"
+    validation:
+      time: "01:00:00"
+      memory: "8G"

@@ -20,6 +20,9 @@ those.
 Install the development packages, with headers, not only the runtime
 libraries.
 
+The [container image](container.md) (preview) needs none of these: ngen, the
+models, and t-route come already built in it.
+
 ## Where They Come From
 
 - **HPC systems.** Load them as modules in `sandbox_settings.sh` (see

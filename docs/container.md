@@ -11,8 +11,12 @@ the same build as [Install](install.md), on Ubuntu 24.04. There are two images:
 | `ghcr.io/ajkhattak/nextgen-sandbox:full` | `./bootstrap.sh --all` | the same, and subsetting (`sandbox --subset`), with the R subsetting environment |
 
 !!! note "Preview"
-    Apptainer on HPC systems, and running Sandbox Launcher jobs in the
-    container, come later.
+    The images are checked with Docker before they are published. With
+    Apptainer, they have been used on one HPC system: a Sandbox Launcher
+    campaign (`launcher.container`) calibrated and validated 5 gages with PET,
+    CASAM, and t-route, on 1 to 8 MPI tasks, and its calibration scores matched
+    the same campaign without the container. Other HPC systems, and subsetting
+    with Apptainer, are not checked yet.
 
 ## What Is in the Images
 
@@ -118,3 +122,54 @@ docker run --rm -it -v "$PWD:/work" ghcr.io/ajkhattak/nextgen-sandbox
 ```
 
 On Linux, files written to `/work` belong to root, Docker's default user.
+
+## Apptainer (HPC)
+
+HPC systems run containers with Apptainer (or SingularityCE) instead of
+Docker. Make an image file once, in a folder with a few GB free:
+
+```bash
+apptainer pull nextgen-sandbox.sif docker://ghcr.io/ajkhattak/nextgen-sandbox
+```
+
+Apptainer itself needs these programs, which some compute nodes don't have;
+ask your HPC administrators if one is missing:
+
+- **To make the image file**: `mksquashfs` (squashfs-tools), and more memory
+  than a small job has. A job with 4 GB was not enough: `mksquashfs` ends with
+  `signal: killed`. Use a node with more memory.
+- **To run it**: `squashfuse` on every node that runs the image, the login
+  node included, unless Apptainer is installed with setuid. Without it,
+  Apptainer says `squashfuse not found, will not be able to mount SIF`.
+
+For subsetting, pull the full image instead
+(`docker://ghcr.io/ajkhattak/nextgen-sandbox:full`).
+
+Apptainer runs the image as you, read-only, and mounts your home folder and
+the current folder at their own paths (many sites also mount scratch and
+project folders; add others with `--bind /path`). So configurations use your
+usual paths, and outputs go to your folders:
+
+```bash
+apptainer run --cleanenv --env SANDBOX_DATA_DIR=/path/to/sandbox_data \
+  nextgen-sandbox.sif --conf --run -i my_project.yaml
+```
+
+- `--cleanenv` keeps your shell's settings, such as a loaded Sandbox
+  environment or modules, out of the container.
+- `SANDBOX_DATA_DIR` is your data folder: the image's `/data` is read-only.
+- `apptainer run`, not `apptainer exec`: `run` loads the Sandbox environment
+  first, as `docker run` does.
+
+The [first run](tutorial_offline.md), with its output kept in the current
+folder:
+
+```bash
+apptainer run --cleanenv nextgen-sandbox.sif bash -c \
+  "cp -r /opt/sandbox/examples/tutorial/1_offline . &&
+   sandbox --conf --run -i 1_offline/sandbox_config.yaml &&
+   python /opt/sandbox/examples/tutorial/plot_hydrograph.py 1_offline/sandbox_config.yaml"
+```
+
+To run Sandbox Launcher campaigns in the image, see
+[Run in a Container](launcher.md#run-in-a-container).

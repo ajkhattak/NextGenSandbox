@@ -11,7 +11,6 @@ on:
   push:
     branches:
       - main
-      - ajk/container
     tags:
       - "v*"
     # Not checked for tag pushes: a version tag always builds and publishes.
@@ -115,6 +114,31 @@ jobs:
             "sandbox --conf --run -i $config && python /opt/sandbox/examples/tutorial/plot_hydrograph.py $config" \
             | tee tutorial.txt
           grep -E "CFE +KGE +-16\.08 +NSE +-304\.87" tutorial.txt
+
+      # Apptainer (HPC, launcher.container) runs the image read-only and as
+      # the user, not root: the same run that way, as in docs/container.md.
+      - name: Run the first tutorial run read-only, as a user
+        run: |
+          set -o pipefail
+          mkdir -p user_work
+          docker run --rm --read-only --tmpfs /tmp --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -v "$PWD/user_work:/work" ${{ matrix.tag }} bash -c \
+            "cp -r /opt/sandbox/examples/tutorial/1_offline . &&
+             sandbox --conf --run -i 1_offline/sandbox_config.yaml &&
+             python /opt/sandbox/examples/tutorial/plot_hydrograph.py 1_offline/sandbox_config.yaml" \
+            | tee tutorial_user.txt
+          grep -E "CFE +KGE +-16\.08 +NSE +-304\.87" tutorial_user.txt
+
+      # The check sandbox --subset runs first (R packages, WhiteboxTools).
+      - name: Check the R subsetting environment read-only, as a user
+        if: matrix.image == 'full'
+        run: |
+          docker run --rm --read-only --tmpfs /tmp --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp ${{ matrix.tag }} bash -c \
+            'subset_env="$SANDBOX_BUILD_DIR/rvenv/venv_subset" &&
+             PATH="$subset_env/bin:$PATH" R_LIBS_USER="$subset_env/lib/R/library" \
+             PROJ_LIB="$subset_env/share/proj" \
+             Rscript "$SANDBOX_DIR/src/sandbox_subset/install_load_libs.R" --check'
 
       # Publishes the image tested above, not a new build of it.
       - name: Log in to the GitHub Container Registry

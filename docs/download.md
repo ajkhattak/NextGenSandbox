@@ -66,7 +66,10 @@ is no internet.
 
 Not downloaded here: each gage's forcing and streamflow. They depend on the
 gage and period, so `sandbox --forc` downloads the forcing (AORC, from AWS)
-and calibration downloads the streamflow (USGS), for each project.
+and calibration downloads the streamflow (USGS), for each project. To download
+a project's streamflow ahead of time, use
+`sandbox download usgs_streamflow -i <config>`; see
+[Prepare streamflow](workflow.md#prepare-streamflow).
 
 ## Download the Hydrofabric Yourself
 

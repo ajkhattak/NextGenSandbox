@@ -192,8 +192,37 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   (`.github/workflows/container.yml`) builds both, checks the R subsetting
   packages in the full one, and checks the first tutorial run's scores in
   each; on `main` it then publishes them as `latest` and `full`, and a version
-  tag `v1.2.3` as `1.2.3`, `1.2`, `1.2.3-full` and `1.2-full`. See
-  `docs/container.md`.
+  tag `v1.2.3` as `1.2.3`, `1.2`, `1.2.3-full` and `1.2-full`. See "Use the
+  Container" in `docs/install.md`, and `docs/container.md`.
+- `launcher.container` runs every `sandbox` command of a Sandbox Launcher
+  campaign in the container image with Apptainer (or SingularityCE):
+  `--conf` while preparing, and `--conf` and `--run` in local runs and Slurm
+  worker jobs. The computer running the launcher then needs only
+  `./bootstrap.sh --sandbox` and Apptainer. The campaign's output and input
+  folders, the launcher YAML's folder, `SANDBOX_DATA_DIR`, the folders of the
+  files the configuration names (forcing, observations, geopackages), and those
+  in `launcher.container.bind` are mounted at their own paths; runs start with a
+  clean environment, plus the job's temporary folder (`TMPDIR`), which
+  `outputs.local_routing_output` needs. Without the setting, nothing changes.
+  The Container
+  workflow also runs the first tutorial run read-only and as a user, as
+  Apptainer does. See "Run in a Container" in `docs/launcher.md`, and
+  "Apptainer (HPC)" in `docs/container.md`.
+- `sandbox download usgs_streamflow -i <config>` downloads the streamflow a
+  Sandbox or Sandbox Launcher configuration needs: its gages, from the start
+  of its first simulation period (spinup included) to the end of its last, into
+  the folder of `observations.streamflow.path`. It shows them and asks before
+  it downloads (`--yes` for scripts). `--jobs` downloads up to 3 gages at a
+  time, and `--skip-existing` resumes. `sandbox download all` does not include
+  it. For a longer record or another folder, use
+  `utils/python/download_usgs_streamflow.py` as before.
+- A Sandbox Launcher example, `examples/tutorial/3_launcher`: five gages read
+  from a CSV file, calibrated on water year 2016 (5 DDS iterations) and
+  validated on water year 2017 with PET, CFE, and t-route.
+  `launcher_config.yaml` runs it with the models built on your computer, and
+  `launcher_config_container.yaml` in the container image. The new
+  `docs/tutorial_launcher.md`, optional step 8 of Getting Started, has every
+  step: subsetting, forcing, streamflow, and the campaign.
 - `./bootstrap.sh --all --skip STEP` leaves out a step of `--all`
   (`sandbox`, `subset`, `ngen`, `models`, or `troute`), and that step's
   prerequisite checks: on macOS, R for `subset` and Homebrew for `troute`.
@@ -389,6 +418,17 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
+- The documentation now selects a second settings file with
+  `export SANDBOX_SETTINGS=sandbox_settings_<name>.sh`, then
+  `source ./sandbox_activate.sh`. Written on one line without `export`, as
+  before, the choice ended with that command, so Sandbox Launcher jobs loaded
+  `sandbox_settings.sh` instead. If you submit campaigns with a second settings
+  file, use the two commands.
+- Sandbox Launcher Slurm jobs no longer end within seconds, without a message,
+  while loading `sandbox_activate.sh`. It happened when the Sandbox environment
+  had no `etc/conda/activate.d` folder, which not every environment has: the
+  coordinator's log stopped after "Environment profile", its `.err` file was
+  empty, and `sandbox-launcher status` showed the coordinator as `MISSING`.
 - On Linux, `./bootstrap.sh --subset` no longer compiles the duckdb R package
   from source, which took about 40 minutes on four cores. CRAN's
   dataRetrieval now imports duckdb, so installing hfsubsetR from GitHub built

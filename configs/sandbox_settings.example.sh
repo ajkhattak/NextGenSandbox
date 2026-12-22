@@ -22,6 +22,12 @@
 # module load udunits/2.2.28
 # module load cmake/3.20.0
 # module load netcdf-fortran/<version-built-with-gcc>
+#
+# To run only in the container (docs/launcher.md, "Run in a Container"), load
+# Apptainer and none of the modules above, which can conflict with it:
+#
+# module --force purge
+# module load apptainer
 
 # --- Boost -------------------------------------------------------------------
 # ngen needs Boost 1.86 or newer. Load a Boost module above, or point
@@ -93,7 +99,8 @@
 # To keep several setups side by side (compiler stacks, clusters, build types),
 # copy this file to sandbox_settings_<name>.sh, give each its own
 # SANDBOX_BUILD_DIR, and select one with:
-#   SANDBOX_SETTINGS=sandbox_settings_<name>.sh source ./sandbox_activate.sh
+#   export SANDBOX_SETTINGS=sandbox_settings_<name>.sh
+#   source ./sandbox_activate.sh
 #
 # For example, an Intel build alongside GCC in sandbox_settings_intel.sh, with
 # Intel-built MPI, NetCDF, and supporting libraries:

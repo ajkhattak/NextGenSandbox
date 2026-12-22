@@ -98,6 +98,13 @@ launcher:
   # Jobs inherit SANDBOX_SETTINGS, so they load the same settings file.
   # environment_script: "./sandbox_activate.sh"
 
+  # Optional: run every sandbox command in the Apptainer image, so this
+  # computer needs only ./bootstrap.sh --sandbox (docs/launcher.md, "Run in a
+  # Container"). bind: rarely needed, for folders this file does not name.
+  # container:
+  #   image: /scratch/me/nextgen-sandbox.sif
+  #   bind: [/project/me/basefiles]
+
   local:
     max_workers: 2
     startup_delay_seconds: 5

@@ -30,6 +30,7 @@ nav:
       - "5. Configure Your Project": configuration.md
       - "6. Run Your Project": workflow.md
       - "7. Scale with Launcher": launcher.md
+      - "8. Launcher Example (5 Gages)": tutorial_launcher.md
   - Resources:
       - Directory Layout: directory_layout.md
       - Check Subset Basins: basin_area_check.md

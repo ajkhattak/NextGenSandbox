@@ -69,6 +69,37 @@ def _parents(node: Any, keys: tuple[str, ...], where: str = "") -> Iterator[tupl
         yield from _parents(child, rest, name)
 
 
+def _existing_folder(text: str) -> Path | None:
+    """The folder of a path, which may name files by pattern (<gage_id>, *)."""
+    path = Path(text)
+    for index, part in enumerate(path.parts):
+        if any(character in part for character in "<*?["):
+            path = Path(*path.parts[:index])
+            break
+    if path.is_file():
+        path = path.parent
+    return path if path != Path(path.anchor) and path.is_dir() else None
+
+
+def named_folders(config: Any) -> list[Path]:
+    """Return the existing folders of the full paths in ``config``, in order."""
+    found = []
+    if not isinstance(config, dict):
+        return found
+    for keys, _ in PATH_KEYS:
+        for mapping, key, _ in _parents(config, keys):
+            value = mapping[key]
+            if not isinstance(value, (str, Path)):
+                continue
+            text = str(value).strip()
+            if _left_as_written(text) or not Path(text).is_absolute():
+                continue
+            folder = _existing_folder(text)
+            if folder is not None and folder not in found:
+                found.append(folder)
+    return found
+
+
 def relative_paths(config: Any) -> list[str]:
     """Return the dotted keys whose paths are relative or start with ``~``."""
     found = []

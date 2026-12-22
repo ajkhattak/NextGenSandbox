@@ -5,7 +5,10 @@ runs across many gages, formulations, and optional calibration scenarios. Use
 it after a normal single-gage `sandbox --conf` and `sandbox --run` succeeds.
 It prepares per-gage configuration files, resumes incomplete calibrations,
 submits Slurm jobs when requested, and reports campaign progress. It does not
-subset hydrofabric or download forcing data.
+subset hydrofabric or download forcing or streamflow data.
+
+For a complete campaign to run first, with every step from a CSV file of gages
+to the results, see [Launcher Example](tutorial_launcher.md).
 
 ## Start With a Sandbox Configuration
 
@@ -153,6 +156,10 @@ launcher:
   # Optional override for the currently loaded SANDBOX_PROFILE.
   environment_script: "./sandbox_activate.sh"
 
+  # Optional: run sandbox in the Apptainer image (Run in a Container).
+  # container:
+  #   image: /scratch/me/nextgen-sandbox.sif
+
   local:
     max_workers: 2
     startup_delay_seconds: 5
@@ -243,6 +250,87 @@ compiler/MPI stack and build directory. Do not also configure
 `OMP_NUM_THREADS`; it does not run shell commands. Slurm can still leave a
 submitted worker pending because of cluster priority, available nodes, memory,
 or account limits.
+
+### Run in a Container
+
+With `launcher.container`, every `sandbox` command the launcher starts runs in
+the [container image](container.md) with Apptainer (or SingularityCE):
+`sandbox --conf` while it prepares experiments, and `sandbox --conf` and
+`sandbox --run` in local runs and Slurm worker jobs. ngen, the models, and
+t-route come from the image, so the computer running the launcher needs only
+the Sandbox environment (`./bootstrap.sh --sandbox`) and Apptainer.
+
+1. Make the image file once (see [Apptainer](container.md#apptainer-hpc)):
+
+    ```bash
+    apptainer pull nextgen-sandbox.sif docker://ghcr.io/ajkhattak/nextgen-sandbox
+    ```
+
+    Use the image of the version you run the launcher from: `latest` for
+    `main`, or a release's tag, such as `:1.2.3` for `v1.2.3`.
+
+2. In `sandbox_settings.sh`, load only the Apptainer module, so the login
+   node, the coordinator, and every worker job find it:
+
+    ```bash
+    module purge
+    module load apptainer     # the name on your system
+    export SANDBOX_BUILD_DIR="/scratch/me/sandbox_build"
+    export SANDBOX_DATA_DIR="/scratch/me/sandbox_data"
+    ```
+
+    Leave out the compiler, MPI, NetCDF, and other modules that ngen is built
+    with: the image has its own, and on some systems they conflict with the
+    Apptainer module. If you also run without the container, see
+    [Separate Settings for the Container](#separate-settings-for-the-container).
+
+3. Name the image in the launcher YAML:
+
+    ```yaml
+    launcher:
+      container:
+        image: /scratch/me/nextgen-sandbox.sif
+        # bind: [/project/me/basefiles]   # rarely needed, see below
+    ```
+
+    Relative paths are taken from the launcher YAML's folder.
+
+The container sees these folders at their own paths, so the paths in your
+configuration work unchanged:
+
+- the campaign's output folder, its input folder, and the launcher YAML's
+  folder;
+- `SANDBOX_DATA_DIR`;
+- the folders of the files the configuration names, such as your forcing,
+  observation, and geopackage folders, wherever they are.
+
+List a folder under `bind` only if the runs read something else from it: a
+model `basefile` or `calib_params_file` given by its full path, or the folder
+that files lead to when they are symbolic links.
+
+Runs start with a clean environment (`--cleanenv`): only `SANDBOX_DATA_DIR`,
+the job's temporary folder (`TMPDIR`, used by `outputs.local_routing_output`),
+and the values in `slurm.environment` are passed in. ngen runs with the
+image's own OpenMPI on the job's node, as each worker job uses one node.
+`sandbox-launcher check` shows the image, the container command it found, and
+the folders it mounts.
+
+#### Separate Settings for the Container
+
+To use both your own build of ngen and the container, keep
+`sandbox_settings.sh`, with the modules ngen was built with, as it is. Put the
+container's settings from step 2 in a second file in the repository folder,
+`sandbox_settings_container.sh`, with the same `SANDBOX_BUILD_DIR` as in
+`sandbox_settings.sh`, so that both use the same Sandbox environment. Select it
+in a new terminal, then submit container campaigns from there:
+
+```bash
+export SANDBOX_SETTINGS=sandbox_settings_container.sh
+source ./sandbox_activate.sh
+```
+
+The campaign's jobs load the same settings file. Other terminals keep using
+`sandbox_settings.sh`.
 
 ## Calibration Scenarios
 
@@ -482,7 +570,7 @@ state and whether the coordinator is running; `--detailed`, or a filter such as
 | `OUT_OF_MEMORY` | The worker needed more memory than it requested. | Submits it again with the same memory and counts one failed attempt. | Increase `slurm.calibration.memory` or `mem_per_cpu` (or the validation ones) and [submit again](#submit-again-with-new-settings). |
 | `BLOCKED` | Its checkpoint or a progress file is unusable or missing, or validation was requested before calibration finished. | Skips it and runs the rest; never restarts it from iteration 0. Rebuilds an unreadable `best_params.txt` by itself when it can. | Unless status says the file will be rebuilt: restore the file, or deliberately restart it from iteration 0 by moving its worker directory aside (see [Blocked Experiments](#blocked-experiments)). |
 | Coordinator heartbeat `BLOCKED`, "Automatic retry limits reached" | An experiment failed `max_failed_attempts` times since its last successful job. | Stops submitting that experiment; the coordinator ends when nothing else is left. | Fix the cause from its logs, then `sandbox-launcher submit --reset`. |
-| `Coordinator status: MISSING while campaign work remains` | The coordinator ended: it was cancelled, failed, or stopped as `BLOCKED`. | Nothing; no new workers are submitted. | Check its log, `<output_dir>/logs/<campaign>_launcher_<job_id>.out`, and its state file, `<output_dir>/launcher/<campaign>_coordinator_state.yaml`, then `sandbox-launcher submit`. |
+| `Coordinator status: MISSING while campaign work remains` | The coordinator ended: it was cancelled, failed, or stopped as `BLOCKED`. | Nothing; no new workers are submitted. | Check its log, `<output_dir>/logs/<campaign>_launcher_<job_id>.out`, the `.err` file next to it, and its state file, `<output_dir>/launcher/<campaign>_coordinator_state.yaml`, then `sandbox-launcher submit`. |
 
 #### Submit Again With New Settings
 

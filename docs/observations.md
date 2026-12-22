@@ -52,6 +52,12 @@ the NextGenSandbox repository with the Sandbox environment active.
 API; set an API key first for more than a few gages (see
 [USGS Water Data API](#usgs-water-data-api)).
 
+When your configuration has the gages, periods, and streamflow folder already,
+`sandbox download usgs_streamflow -i <config>` runs this utility with them,
+after showing them and asking; see
+[Prepare streamflow](workflow.md#prepare-streamflow). Use the utility itself
+for a longer record, another folder, or the options below.
+
 Select gages in exactly one of three ways.
 
 ### Read Gages From CSV
