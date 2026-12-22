@@ -306,7 +306,7 @@ configuration work unchanged:
 
 - the campaign's output folder, its input folder, and the launcher YAML's
   folder;
-- `SANDBOX_DATA_DIR`;
+- `SANDBOX_DATA_DIR`, which the launcher creates if it does not exist yet;
 - the folders of the files the configuration names, such as your forcing,
   observation, and geopackage folders, wherever they are;
 - the folder of `initialization.best_path` in your PSO settings, when given as
@@ -320,8 +320,9 @@ Runs start with a clean environment (`--cleanenv`): only `SANDBOX_DATA_DIR`,
 the job's temporary folder (`TMPDIR`, used by `outputs.local_routing_output`),
 and the values in `slurm.environment` are passed in. ngen runs with the
 image's own OpenMPI on the job's node, as each worker job uses one node.
-`sandbox-launcher check` shows the image, the container command it found, and
-the folders it mounts.
+`sandbox-launcher check` shows the image, the container command it found, the
+folders it mounts, and the data folder. It reports a data folder that is missing
+and cannot be created.
 
 #### Separate Settings for the Container
 

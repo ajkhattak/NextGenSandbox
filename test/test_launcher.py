@@ -1,5 +1,6 @@
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -4748,15 +4749,69 @@ class TestLauncherContainer(unittest.TestCase):
 
             self.assertNotIn("/", launcher.container_bind_paths(context))
 
-    def test_container_command_leaves_out_a_missing_data_folder(self):
+    def test_a_missing_data_folder_is_created_and_used(self):
+        """Without it, a first LSTM or dHBV download would go to the image's
+        read-only /data. Sandbox creates the folder itself on the host."""
+        for name, build in (
+            ("command", lambda context: launcher.sandbox_command(context, ["--conf"])),
+            ("job", launcher.write_slurm_worker_script),
+        ):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve() / "campaign"
+                root.mkdir()
+                context = self.make_context(root)
+                data = root.parent / "data" / "sandbox"
+                with patch.dict(os.environ, {"SANDBOX_DATA_DIR": str(data)}), \
+                        patch.object(launcher, "container_runtime", return_value="apptainer"):
+                    # A dry run shows the same command and creates nothing.
+                    shown = launcher.sandbox_command(context, ["--conf"], dryrun=True)
+                    self.assertFalse(data.exists())
+                    built = build(context)
+
+                self.assertTrue(data.is_dir())
+                text = shlex.join(built) if name == "command" else built.read_text()
+                for command in (shlex.join(shown), text):
+                    self.assertIn(f"--env SANDBOX_DATA_DIR={data}", command)
+                    self.assertIn(f"--bind {data}", command)
+
+    def test_check_reports_a_data_folder_that_cannot_be_created(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             context = self.make_context(root)
-            with patch.dict(os.environ, {"SANDBOX_DATA_DIR": str(root / "missing")}):
+            context.map_cfg = {"mapping": {}}
+            context.sandbox_cfg = {}
+            (root / "file").write_text("")
+            with patch.object(launcher, "container_runtime", return_value="apptainer"):
+                for value, valid in (
+                    ("", True),
+                    (str(root / "data"), True),
+                    (str(root / "new" / "folder"), True),
+                    (str(root / "file"), False),
+                    (str(root / "file" / "folder"), False),
+                ):
+                    with self.subTest(value=value), \
+                            patch.dict(os.environ, {"SANDBOX_DATA_DIR": value}):
+                        if valid:
+                            launcher.validate_launcher_resources(context)
+                            continue
+                        message = "SANDBOX_DATA_DIR cannot be created"
+                        with self.assertRaisesRegex(FileNotFoundError, message):
+                            launcher.validate_launcher_resources(context)
+                        with self.assertRaisesRegex(FileNotFoundError, message):
+                            launcher.sandbox_command(context, ["--conf"])
+            self.assertFalse((root / "new").exists())
+            # Runs on the host are not affected.
+            context.container = None
+            with patch.dict(os.environ, {"SANDBOX_DATA_DIR": str(root / "file")}):
+                launcher.validate_launcher_resources(context)
+
+    def test_without_a_data_folder_setting_nothing_is_passed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            context = self.make_context(Path(tmp).resolve())
+            with patch.dict(os.environ, {"SANDBOX_DATA_DIR": ""}):
                 command = launcher.container_command(context, "apptainer", [])
 
             self.assertNotIn("--env", command)
-            self.assertNotIn(str(root / "missing"), command)
 
     def test_singularity_is_used_without_apptainer(self):
         with patch.object(
@@ -4832,7 +4887,7 @@ class TestLauncherContainer(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             context = self.make_context(root, slurm={"environment": {"FOO": "a b"}})
-            with patch.dict(os.environ, {"SANDBOX_DATA_DIR": str(root / "missing")}):
+            with patch.dict(os.environ, {"SANDBOX_DATA_DIR": ""}):
                 path = launcher.write_slurm_worker_script(context)
             tools = root / "bin"
             tools.mkdir()

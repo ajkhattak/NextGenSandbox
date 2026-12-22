@@ -199,14 +199,13 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   `--conf` while preparing, and `--conf` and `--run` in local runs and Slurm
   worker jobs. The computer running the launcher then needs only
   `./bootstrap.sh --sandbox` and Apptainer. The campaign's output and input
-  folders, the launcher YAML's folder, `SANDBOX_DATA_DIR`, the folders of the
-  files the configuration names (forcing, observations, geopackages), the
-  folder a PSO run starts from (`initialization.best_path`), and those in
-  `launcher.container.bind` are mounted at their own paths; runs start with a
-  clean environment, plus the job's temporary folder (`TMPDIR`), which
-  `outputs.local_routing_output` needs. Without the setting, nothing changes.
-  The Container
-  workflow also runs the first tutorial run read-only and as a user, as
+  folders, the launcher YAML's folder, `SANDBOX_DATA_DIR` (created if it does
+  not exist yet), the folders of the files the configuration names (forcing,
+  observations, geopackages), the folder a PSO run starts from
+  (`initialization.best_path`), and those in `launcher.container.bind` are
+  mounted at their own paths; runs start with a clean environment, plus the
+  job's temporary folder (`TMPDIR`), which `outputs.local_routing_output`
+  needs. Without the setting, nothing changes. The Container workflow also runs the first tutorial run read-only and as a user, as
   Apptainer does. See "Run in a Container" in `docs/launcher.md`, and
   "Apptainer (HPC)" in `docs/container.md`.
 - `sandbox download usgs_streamflow -i <config>` downloads the streamflow a

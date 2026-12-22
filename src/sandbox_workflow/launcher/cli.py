@@ -324,12 +324,41 @@ def container_runtime() -> str:
 
 
 def container_data_dir(ctx: LauncherContext) -> Path | None:
-    """The host's data folder, used in the container instead of /data."""
+    """The host's data folder, used in the container instead of /data, which
+    is read-only there. It may not exist yet: see create_container_data_dir."""
     value = os.environ.get("SANDBOX_DATA_DIR")
-    if not value:
+    return Path(value).expanduser().resolve() if value else None
+
+
+def container_data_dir_problem(ctx: LauncherContext) -> str | None:
+    """Why the data folder is missing and cannot be created, or None."""
+    data_dir = container_data_dir(ctx)
+    if data_dir is None or os.path.isdir(data_dir):
         return None
-    path = Path(value).expanduser().resolve()
-    return path if path.is_dir() else None
+    parent = data_dir
+    # os.path: a folder that may not be read counts as missing, not an error.
+    while not os.path.exists(parent):
+        parent = parent.parent
+    if os.path.isdir(parent) and os.access(parent, os.W_OK | os.X_OK):
+        return None
+    return (
+        f"SANDBOX_DATA_DIR cannot be created: {data_dir} ({parent} is not a "
+        "folder you can write to). Set it in sandbox_settings.sh to a folder "
+        "that exists or that you can create."
+    )
+
+
+def create_container_data_dir(ctx: LauncherContext) -> None:
+    """Create a missing data folder, as Sandbox does on the host when it first
+    downloads data: a container can only mount a folder that exists."""
+    data_dir = container_data_dir(ctx)
+    if data_dir is None or os.path.isdir(data_dir):
+        return
+    problem = container_data_dir_problem(ctx)
+    if problem is not None:
+        raise FileNotFoundError(problem)
+    data_dir.mkdir(parents=True, exist_ok=True)
+    print(f"[INFO] Created the data folder (SANDBOX_DATA_DIR): {data_dir}")
 
 
 def pso_start_folder(ctx: LauncherContext) -> Path | None:
@@ -420,6 +449,7 @@ def sandbox_command(
         )
     else:
         runtime = container_runtime()
+        create_container_data_dir(ctx)
     return container_command(ctx, runtime, args, container_temporary_dir())
 
 
@@ -1740,6 +1770,9 @@ def validate_launcher_resources(
             container_runtime()
         except FileNotFoundError as error:
             errors.append(f"container: {error}")
+        problem = container_data_dir_problem(ctx)
+        if problem is not None:
+            errors.append(f"container: {problem}")
     resolved = []
     for gage_id in ctx.map_cfg["mapping"]:
         try:
@@ -3089,6 +3122,7 @@ def write_slurm_worker_script(ctx: LauncherContext) -> Path:
     path = worker_script_path(ctx)
     container_run = None
     if getattr(ctx, "container", None) is not None:
+        create_container_data_dir(ctx)
         # The runtime is found in the job itself ("$CONTAINER_RUNTIME").
         container_run = container_command(ctx, "RUNTIME", [])[1:]
     content = render_slurm_worker_script(
@@ -5436,6 +5470,15 @@ def print_check_report(ctx: LauncherContext) -> None:
         print(f"Container       : {container.image}")
         print(f"Container tool  : {runtime}")
         print("Container binds : " + ", ".join(container_bind_paths(ctx)))
+        data_dir = container_data_dir(ctx)
+        if data_dir is None:
+            print("Container data  : none (SANDBOX_DATA_DIR is not set)")
+        elif os.path.isdir(data_dir):
+            print(f"Container data  : {data_dir}")
+        elif container_data_dir_problem(ctx) is None:
+            print(f"Container data  : {data_dir} (missing; the first run creates it)")
+        else:
+            print(f"Container data  : {data_dir} (MISSING, and cannot be created)")
     print(f"Worker script   : {worker_script_path(ctx)} (generated for Slurm runs)")
     print(f"Input dir       : {ctx.input_dir}")
     print(f"Output dir      : {ctx.output_dir}")
