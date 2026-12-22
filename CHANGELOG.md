@@ -322,6 +322,9 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Changed
 
+- `sandbox --conf` takes `lengthkm` from `flowpaths` when `divides` has no such
+  column, as in Hydrofabric v4.0, and skips v4.0's `landscape` divides (inland
+  sinks without a flowpath) with a warning. Hydrofabric v2.2 is not affected.
 - `./bootstrap.sh --all` ends with your next steps: load the environment, the
   first run (`examples/tutorial/1_offline`), `sandbox download all`, then the
   full workflow (`docs/tutorial_online.md`). It no longer suggests

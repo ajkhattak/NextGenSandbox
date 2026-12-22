@@ -564,6 +564,9 @@ and one that exists is not read. The file must have:
   geopackage has a `divide-attributes` layer. Otherwise its file has the terrain
   attributes alone, and `--conf` stops and lists what is missing.
 
+Divides of type `landscape` (`lnd-…`), the inland sinks in Hydrofabric v4.0, have no
+flowpath. `--conf` skips them with a warning, so the file does not need them.
+
 After changing the file, run `sandbox --conf` again. `--run` does not read it.
 LSTM and dHBV read their own attribute files, as before.
 

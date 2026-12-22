@@ -105,6 +105,36 @@ def read_divide_attributes(gpkg_file, divide_ids, parquet_file=None):
     return attributes.loc[list(divide_ids)]
 
 
+def read_divides(gpkg_file):
+    """Return the divides to configure, indexed by divide_id, without landscape divides.
+
+    Hydrofabric v4.0 marks inland sinks as 'landscape' (lnd-...). They have no
+    flowpath yet, so they are left out until the hydrofabric is fixed.
+    """
+    divides = gpd.read_file(gpkg_file, layer='divides').set_index("divide_id")
+    if "type" not in divides:
+        return divides
+    landscape = divides["type"] == "landscape"
+    if landscape.any():
+        print(
+            f"WARNING: skipping {landscape.sum()} of {len(divides)} divides in {gpkg_file}: "
+            "they are of type 'landscape' and have no flowpath."
+        )
+        divides = divides[~landscape]
+    if divides.empty:
+        sys.exit(f"ERROR: {gpkg_file} has only landscape divides, so there is nothing to configure.")
+    return divides
+
+
+def divide_lengths(gpkg_file, divides):
+    """Return lengthkm of each divide: its own, or that of its flowpath (Hydrofabric v4.0)."""
+    if "lengthkm" in divides:
+        return divides["lengthkm"]
+    flowpaths = gpd.read_file(gpkg_file, layer='flowpaths', ignore_geometry=True)
+    lengths = flowpaths.dropna(subset=["divide_id"]).set_index("divide_id")["lengthkm"]
+    return lengths.reindex(divides.index)
+
+
 class SandboxData:
 
     def __init__(self, ctx, gage_id, gpkg_file, output_dir, config_dir=None):
@@ -150,9 +180,7 @@ class SandboxData:
 
     def read_gpkg_file(self, ctx):
         #ctx = self.ctx
-        gdf_div = gpd.read_file(self.gpkg_file, layer='divides')
-        gdf_div = gdf_div.to_crs("EPSG:4326")
-        gdf_div.set_index("divide_id", inplace=True)
+        gdf_div = read_divides(self.gpkg_file).to_crs("EPSG:4326")
 
         # The same divides in the same order as gdf_div
         parquet_file = getattr(ctx, "divide_attributes", None)
@@ -186,7 +214,7 @@ class SandboxData:
         gdf_soil['impervious_mean']  = gdf_soil[params['impervious_mean']].fillna(0.0) / 100. # convert percent to fraction
         gdf_soil['terrain_slope']    = gdf_soil[params['terrain_slope']].fillna(0.0)
         gdf_soil['divide_area']      = gdf_div["areasqkm"].fillna(1.0)
-        gdf_soil['flowpath_length']  = gdf_div["lengthkm"].fillna(1.0)
+        gdf_soil['flowpath_length']  = divide_lengths(self.gpkg_file, gdf_div).fillna(1.0)
         
         if ctx.schema_type == 'dangermond':
             gdf_soil['elevation_mean'] = gdf_soil['elevation_mean'] / 100.0
@@ -240,8 +268,7 @@ class SandboxData:
             gdf["IVGTYP_nlcd"] = gdf_soil[params["IVGTYP_nlcd"]]
          
 
-        df_cats = gpd.read_file(self.gpkg_file, layer='divides')
-        catids = [int(re.findall('[0-9]+', s)[0]) for s in df_cats['divide_id']]
+        catids = [int(re.findall('[0-9]+', s)[0]) for s in gdf_div.index]
 
         return gdf, catids
 

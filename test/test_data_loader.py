@@ -3,6 +3,8 @@
 Run from the repository root with the Sandbox environment active:
     python -m unittest test.test_data_loader
 """
+import contextlib
+import io
 import shutil
 import sqlite3
 import sys
@@ -94,6 +96,45 @@ class TestDivideAttributesParquet(unittest.TestCase):
         shapes = gpd.read_file(GPKG, layer="divides").to_crs("EPSG:4326").set_index("divide_id").geometry
         loaded = self.load(GPKG, self.parquet).gdf.geometry
         self.assertTrue(all(loaded[i].equals(shapes[i]) for i in self.ids))
+
+    def edited(self, *statements):
+        gpkg = self.folder / "edited.gpkg"
+        shutil.copy(GPKG, gpkg)
+        connection = sqlite3.connect(gpkg)
+        for (trigger,) in connection.execute("SELECT name FROM sqlite_master WHERE type = 'trigger'").fetchall():
+            connection.execute(f'DROP TRIGGER "{trigger}"')
+        for statement in statements:
+            connection.execute(statement)
+        connection.commit()
+        connection.close()
+        return gpkg
+
+    def test_length_comes_from_the_flowpath_when_divides_have_none(self):
+        expected = self.load(GPKG, None).gdf["flowpath_length"]
+        loaded = self.load(self.edited("ALTER TABLE divides DROP COLUMN lengthkm"), None).gdf["flowpath_length"]
+        self.assertGreater(expected.nunique(), 1)
+        pd.testing.assert_series_equal(loaded, expected)
+
+    def test_length_of_the_divide_is_used_first(self):
+        gpkg = self.edited("UPDATE flowpaths SET lengthkm = 99")
+        self.assertNotIn(99, list(self.load(gpkg, None).gdf["flowpath_length"]))
+
+    def test_landscape_divides_are_skipped_and_need_no_attributes(self):
+        landscape = self.ids[0]
+        gpkg = self.edited(
+            f"UPDATE divides SET type = 'landscape', divide_id = 'lnd-1' WHERE divide_id = '{landscape}'",
+            f"DELETE FROM \"divide-attributes\" WHERE divide_id = '{landscape}'",
+        )
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            loaded = self.load(gpkg, None)
+        self.assertEqual(list(loaded.gdf.index), self.ids[1:])
+        self.assertEqual([f"cat-{i}" for i in loaded.catids], self.ids[1:])
+        self.assertIn(f"skipping 1 of {len(self.ids)} divides", output.getvalue())
+
+    def test_only_landscape_divides_stop(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assert_stops("only landscape divides", gpkg=self.edited("UPDATE divides SET type = 'landscape'"))
 
     def assert_stops(self, message, gpkg=GPKG, parquet=None):
         with self.assertRaises(SystemExit) as stop:
