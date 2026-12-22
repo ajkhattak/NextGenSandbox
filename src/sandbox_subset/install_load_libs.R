@@ -64,7 +64,7 @@ if (Sys.info()['sysname'] == "Windows") {
 cran_packages <- c(
   "whitebox", "Metrics", "dplyr", "glue", "magrittr", "raster",
   "jsonlite", "ggplot2", "pbapply", "yaml",
-  "dataRetrieval", "exactextractr", "sf", "terra", "santoku"
+  "dataRetrieval", "exactextractr", "sf", "terra", "santoku", "arrow"
 )
 
 # GitHub packages are pinned to tested commits. Each commit was the tip of the

@@ -6,6 +6,12 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Upgrade notes
 
+- **Recompute geopackages subset with `compute_divide_attributes: true`.** Two
+  errors affected the computed attributes (`giuh`, `twi`, `width_dist`,
+  `N_nash_surface`, `K_nash_surface`, `terrain_slope`, `terrain_aspect`); see
+  "Fixed". Values could be saved to the wrong divides, and with the default
+  DEM, elevations were 100 times too small. Run `sandbox --subset` again for
+  these gages, then `--conf` and any calibration.
 - **Linux: rebuild the Sandbox environment for the CPU-only PyTorch.** On
   Linux, PyTorch now comes from PyTorch's CPU-only index
   (`torch 2.12.1+cpu`) instead of PyPI, whose Linux build also installs the
@@ -182,6 +188,13 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Added
 
+- `sandbox terrain GPKG --dem FILE --output DIR` generates the terrain rasters
+  (TWI, GIUH travel time, flowpath length, slope, aspect) for the whole area of
+  a geopackage, and writes the attributes of each divide to
+  `<name>_divide_attributes.parquet`. It needs no gage ID, configuration file,
+  or `divide-attributes` layer, and does not change the geopackage. Hawaii,
+  Alaska, and Puerto Rico use their own projections. `sandbox --conf` does not
+  read the parquet file yet. See `docs/terrain.md`.
 - Container images (preview), `ghcr.io/ajkhattak/nextgen-sandbox`: ngen, the
   models, t-route, and the Sandbox and forcing environments, built from
   `docker/Dockerfile` by `./bootstrap.sh --all --skip subset` on Ubuntu 24.04
@@ -398,6 +411,13 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   (`simulation.outputs.divide_variables: {}`, the default). The crash came from
   ngen's handling of disabled catchment output at the old pin; the new ngen
   pin no longer has that code. Linux builds were not affected.
+- `sandbox --subset` with `compute_divide_attributes: true` saves each computed
+  attribute to its own divide. They were written by row position, although the
+  calculation returns the divides sorted by ID, so a geopackage with divides in
+  another order got values that belong to other divides.
+- The default DEM (`USGS_seamless_DEM_13.vrt`) is no longer multiplied by 0.01.
+  It is in meters, not centimeters, so slopes were about 100 times too small,
+  which also changed TWI. Your own `dem.input_file` was not affected.
 - Building ngen no longer leaves models at ngen's own commits. Checking out
   ngen moves the models in its submodules (Noah-OWP-Modular, CFE, PET,
   SoilFreezeThaw, SoilMoistureProfiles) to the commits ngen records, and
