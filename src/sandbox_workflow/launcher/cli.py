@@ -125,6 +125,10 @@ from sandbox_workflow.time_windows import (
 
 # Container runtimes, in the order tried: Apptainer, then SingularityCE.
 CONTAINER_RUNTIMES = ("apptainer", "singularity")
+
+# The user's USGS API key, for runs that download observations. It is passed into
+# the container as APPTAINERENV_<name>: --env would show it in the process list.
+CONTAINER_KEY = "API_USGS_PAT"
 MAKE_IMAGE = (
     "Make it from the image of the version you run the launcher from: "
     "apptainer pull --force nextgen-sandbox.sif "
@@ -304,14 +308,23 @@ def command_with_launcher_environment(
     ctx: LauncherContext,
     command: list[str],
 ) -> list[str]:
-    """Run a child command after sourcing the configured runtime profile."""
+    """Run a child command after sourcing the configured runtime profile. A
+    container also gets the USGS API key, which may be set in that profile."""
     environment_script = getattr(ctx, "environment_script", None)
+    pass_key = ""
+    if command[0] in CONTAINER_RUNTIMES:
+        pass_key = (
+            f'if [ -n "${{{CONTAINER_KEY}:-}}" ]; then '
+            f'export "{command[0].upper()}ENV_{CONTAINER_KEY}=${CONTAINER_KEY}"; fi; '
+        )
     if environment_script is None:
-        return command
+        if not pass_key:
+            return command
+        return ["bash", "-c", pass_key + 'exec "$@"', "sandbox-container", *command]
     return [
         "bash",
         "-c",
-        'source "$1" || exit $?; shift; exec "$@"',
+        'source "$1" || exit $?; shift; ' + pass_key + 'exec "$@"',
         "sandbox-profile",
         str(environment_script),
         *command,
@@ -3203,6 +3216,10 @@ def render_container_worker_lines(
         )
     lines.extend(
         [
+            "# The USGS API key, for runs that download observations",
+            f'if [ -n "${{{CONTAINER_KEY}:-}}" ]; then',
+            f'    export "${{CONTAINER_ENV_PREFIX}}{CONTAINER_KEY}=${{{CONTAINER_KEY}}}"',
+            "fi",
             f'SANDBOX_COMMAND=("$CONTAINER_RUNTIME" {options})',
             "# The job's temporary folder, used by outputs.local_routing_output",
             'case "${TMPDIR:-}" in',

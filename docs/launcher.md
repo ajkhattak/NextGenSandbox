@@ -318,7 +318,10 @@ that files lead to when they are symbolic links.
 
 Runs start with a clean environment (`--cleanenv`): only `SANDBOX_DATA_DIR`,
 the job's temporary folder (`TMPDIR`, used by `outputs.local_routing_output`),
-and the values in `slurm.environment` are passed in. ngen runs with the
+your USGS [API key](observations.md#api-key) (`API_USGS_PAT`, when it is set, for
+example in `sandbox_settings.sh`), and the values in `slurm.environment` are
+passed in. The key is not written to the job script or the logs, so keep it out
+of `slurm.environment`. ngen runs with the
 image's own OpenMPI on the job's node, as each worker job uses one node.
 `sandbox-launcher check` shows the image, the container command it found, the
 folders it mounts, and the data folder. It reports a data folder that is missing

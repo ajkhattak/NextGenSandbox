@@ -5069,6 +5069,63 @@ class TestLauncherContainer(unittest.TestCase):
             )
 
 
+    KEY = "secret-key"
+
+    def fake_runtime(self, root, name="apptainer"):
+        """A container runtime that records its arguments and the key it gets."""
+        tools = root / "bin"
+        tools.mkdir()
+        fake = tools / name
+        fake.write_text(
+            "#!/usr/bin/env bash\n"
+            'printf "%s\\n" "$@" > "$CALLS"\n'
+            f'echo "KEY=${{{name.upper()}ENV_API_USGS_PAT-unset}}" > "$CALLS.key"\n'
+        )
+        fake.chmod(0o755)
+        return {"PATH": f"{tools}:/usr/bin:/bin", "CALLS": str(root / "calls")}
+
+    def test_worker_script_passes_the_usgs_key_without_showing_it(self):
+        for name in ("apptainer", "singularity"):
+            for key in (self.KEY, None):
+                with self.subTest(name=name, key=key), tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp).resolve()
+                    environment = self.fake_runtime(root, name)
+                    given = {"API_USGS_PAT": key} if key else {}
+                    with patch.dict(os.environ, given):
+                        path = launcher.write_slurm_worker_script(self.make_context(root))
+                    result = subprocess.run(
+                        ["bash", str(path)], check=True, capture_output=True, text=True,
+                        env={**environment, **given, "SANDBOX_FILE": "/x.yaml", "SANDBOX_STAGE": "calibration"},
+                    )
+                    self.assertEqual((root / "calls.key").read_text(), f"KEY={key or 'unset'}\n")
+                    for text in (path.read_text(), result.stdout, result.stderr, (root / "calls").read_text()):
+                        self.assertNotIn(self.KEY, text)
+
+    def test_direct_runs_pass_the_usgs_key_without_showing_it(self):
+        for where in ("environment", "profile", None):
+            with self.subTest(where=where), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                environment = self.fake_runtime(root)
+                context = self.make_context(root)
+                if where == "environment":
+                    environment["API_USGS_PAT"] = self.KEY
+                elif where == "profile":
+                    context.environment_script = root / "profile.sh"
+                    context.environment_script.write_text(f'export API_USGS_PAT="{self.KEY}"\n')
+                with patch.dict(os.environ, environment):
+                    command = launcher.command_with_launcher_environment(
+                        context, launcher.sandbox_command(context, ["--conf", "-i", "a b.yaml"])
+                    )
+                self.assertNotIn(self.KEY, " ".join(command))
+                subprocess.run(command, check=True, env=environment)
+                self.assertEqual((root / "calls.key").read_text(), f"KEY={self.KEY if where else 'unset'}\n")
+                self.assertEqual((root / "calls").read_text().splitlines()[-4:], ["sandbox", "--conf", "-i", "a b.yaml"])
+
+    def test_runs_on_the_host_are_not_wrapped_for_the_key(self):
+        with patch.dict(os.environ, {"API_USGS_PAT": self.KEY}):
+            command = launcher.command_with_launcher_environment(SimpleNamespace(), ["sandbox", "--conf"])
+        self.assertEqual(command, ["sandbox", "--conf"])
+
     def test_worker_script_passes_the_jobs_temporary_folder(self):
         """outputs.local_routing_output needs TMPDIR, which --cleanenv drops."""
         with tempfile.TemporaryDirectory() as tmp:

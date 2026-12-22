@@ -234,7 +234,7 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   (`initialization.best_path`), and those in `launcher.container.bind` are
   mounted at their own paths; runs start with a clean environment, plus the
   job's temporary folder (`TMPDIR`), which `outputs.local_routing_output`
-  needs. The launcher checks the image once when a campaign starts, and in
+  needs, and your USGS API key (`API_USGS_PAT`), if set. The launcher checks the image once when a campaign starts, and in
   `sandbox-launcher check`: that it runs, and that its Sandbox accepts the
   campaign's configuration. Without the setting, nothing changes. The Container
   workflow also runs the first tutorial run read-only and as a user, as
