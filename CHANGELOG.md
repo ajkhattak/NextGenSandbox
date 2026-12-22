@@ -194,6 +194,17 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   each; on `main` it then publishes them as `latest` and `full`, and a version
   tag `v1.2.3` as `1.2.3`, `1.2`, `1.2.3-full` and `1.2-full`. See
   `docs/container.md`.
+- `launcher.container` runs every `sandbox` command of a Sandbox Launcher
+  campaign in the container image with Apptainer (or SingularityCE):
+  `--conf` while preparing, and `--conf` and `--run` in local runs and Slurm
+  worker jobs. The computer running the launcher then needs only
+  `./bootstrap.sh --sandbox` and Apptainer. The campaign's output and input
+  folders, the launcher YAML's folder, `SANDBOX_DATA_DIR`, and the folders in
+  `launcher.container.bind` are mounted at their own paths; runs start with a
+  clean environment. Without the setting, nothing changes. The Container
+  workflow also runs the first tutorial run read-only and as a user, as
+  Apptainer does. See "Run in a Container" in `docs/launcher.md`, and
+  "Apptainer (HPC)" in `docs/container.md`.
 - `./bootstrap.sh --all --skip STEP` leaves out a step of `--all`
   (`sandbox`, `subset`, `ngen`, `models`, or `troute`), and that step's
   prerequisite checks: on macOS, R for `subset` and Homebrew for `troute`.

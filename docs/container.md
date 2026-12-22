@@ -11,8 +11,9 @@ the same build as [Install](install.md), on Ubuntu 24.04. There are two images:
 | `ghcr.io/ajkhattak/nextgen-sandbox:full` | `./bootstrap.sh --all` | the same, and subsetting (`sandbox --subset`), with the R subsetting environment |
 
 !!! note "Preview"
-    Apptainer on HPC systems, and running Sandbox Launcher jobs in the
-    container, come later.
+    Docker and the images are checked on every change. Apptainer, and
+    Sandbox Launcher campaigns in the container (`launcher.container`), are
+    new and not yet checked on many HPC systems.
 
 ## What Is in the Images
 
@@ -118,3 +119,34 @@ docker run --rm -it -v "$PWD:/work" ghcr.io/ajkhattak/nextgen-sandbox
 ```
 
 On Linux, files written to `/work` belong to root, Docker's default user.
+
+## Apptainer (HPC)
+
+HPC systems run containers with Apptainer (or SingularityCE) instead of
+Docker. Make an image file once, in a folder with a few GB free:
+
+```bash
+apptainer pull nextgen-sandbox.sif docker://ghcr.io/ajkhattak/nextgen-sandbox
+```
+
+For subsetting, pull the full image instead
+(`docker://ghcr.io/ajkhattak/nextgen-sandbox:full`).
+
+Apptainer runs the image as you, read-only, and mounts your home folder and
+the current folder at their own paths (many sites also mount scratch and
+project folders; add others with `--bind /path`). So configurations use your
+usual paths, and outputs go to your folders:
+
+```bash
+apptainer run --cleanenv --env SANDBOX_DATA_DIR=/path/to/sandbox_data \
+  nextgen-sandbox.sif --conf --run -i my_project.yaml
+```
+
+- `--cleanenv` keeps your shell's settings, such as a loaded Sandbox
+  environment or modules, out of the container.
+- `SANDBOX_DATA_DIR` is your data folder: the image's `/data` is read-only.
+- `apptainer run`, not `apptainer exec`: `run` loads the Sandbox environment
+  first, as `docker run` does.
+
+To run Sandbox Launcher campaigns in the image, see
+[Run in a Container](launcher.md#run-in-a-container).

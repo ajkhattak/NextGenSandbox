@@ -4382,5 +4382,279 @@ class TestLauncherSelection(unittest.TestCase):
             launcher.local_worker(args)
 
 
+
+class TestLauncherContainer(unittest.TestCase):
+    """launcher.container: sandbox runs in an Apptainer image."""
+
+    def make_context(self, root, *, bind=(), image=None, slurm=None):
+        for name in ("outputs", "inputs", "data", "extra"):
+            (root / name).mkdir(exist_ok=True)
+        image = image or str(root / "sandbox.sif")
+        return SimpleNamespace(
+            container=launcher.ContainerSettings(image=image, bind=tuple(bind)),
+            output_dir=root / "outputs",
+            input_dir=root / "inputs",
+            launcher_dir=root,
+            slurm=slurm or {},
+            environment_script=None,
+            campaign_name="campaign",
+        )
+
+    def test_settings_take_relative_paths_from_the_launcher_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            settings = launcher.load_container_settings(
+                {"image": "images/sandbox.sif", "bind": ["extra"]},
+                root,
+            )
+
+            self.assertEqual(settings.image, str(root / "images" / "sandbox.sif"))
+            self.assertTrue(settings.image_is_file)
+            self.assertEqual(settings.bind, (root / "extra",))
+
+    def test_settings_keep_image_uris(self):
+        uri = "docker://ghcr.io/ajkhattak/nextgen-sandbox:latest"
+
+        settings = launcher.load_container_settings({"image": uri}, Path("/project"))
+
+        self.assertEqual(settings.image, uri)
+        self.assertFalse(settings.image_is_file)
+        self.assertEqual(settings.bind, ())
+
+    def test_settings_are_optional(self):
+        self.assertIsNone(launcher.load_container_settings(None, Path("/project")))
+
+    def test_settings_reject_wrong_values(self):
+        cases = [
+            ("sandbox.sif", TypeError, "dictionary"),
+            ({}, ValueError, "image must be the path"),
+            ({"image": "  "}, ValueError, "image must be the path"),
+            ({"image": "a.sif", "options": "-B /x"}, ValueError, "unsupported field"),
+            ({"image": "a.sif", "bind": ["/data:/data"]}, ValueError, "same path"),
+            ({"image": "a.sif", "bind": ["/a,/b"]}, ValueError, "same path"),
+            ({"image": "a.sif", "bind": [""]}, ValueError, "folder paths"),
+        ]
+        for value, error, message in cases:
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(error, message):
+                    launcher.load_container_settings(value, Path("/project"))
+
+    def test_load_context_reads_launcher_container(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            config_file = root / "launcher_dds.yaml"
+            config_file.write_text(
+                yaml.safe_dump(
+                    {
+                        "general": {
+                            "input_dir": "inputs",
+                            "output_dir": "outputs",
+                            "resource_layout": "gage",
+                            "gages": {"option": "ids", "ids": ["01109403"]},
+                        },
+                        "forcings": {"gages": "all"},
+                        "calibration": {
+                            "optimizer": {"algorithm": "dds", "iterations": 25},
+                            "objective": {"function": "kge"},
+                        },
+                        "simulation": {
+                            "tasks": ["calibration", "validation"],
+                            "gages": "all",
+                            "time": {
+                                "calibration": {
+                                    "start": "2015-10-01",
+                                    "spinup": "12 months",
+                                    "evaluation": "2 years",
+                                }
+                            },
+                        },
+                        "formulations": {
+                            "pet_cfe": {
+                                "models": "PET, CFE, T-route",
+                                "selection": "all",
+                            }
+                        },
+                        "launcher": {
+                            "campaign_name": "launcher_dds",
+                            "container": {"image": "nextgen-sandbox.sif"},
+                        },
+                    }
+                )
+            )
+
+            context = launcher.load_context(config_file)
+
+            self.assertEqual(
+                context.container,
+                launcher.ContainerSettings(
+                    image=str(root / "nextgen-sandbox.sif"),
+                ),
+            )
+
+    def test_without_a_container_sandbox_runs_on_the_host(self):
+        context = SimpleNamespace(container=None)
+
+        self.assertEqual(
+            launcher.sandbox_command(context, ["--run", "-i", "x.yaml"]),
+            ["sandbox", "--run", "-i", "x.yaml"],
+        )
+        self.assertEqual(
+            launcher.sandbox_command(SimpleNamespace(), ["--conf"]),
+            ["sandbox", "--conf"],
+        )
+
+    def test_container_command_mounts_the_campaign_folders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            context = self.make_context(root, bind=[root / "extra"])
+            with patch.dict(os.environ, {"SANDBOX_DATA_DIR": str(root / "data")}), \
+                    patch.object(
+                        launcher.shutil,
+                        "which",
+                        side_effect=lambda name: f"/usr/bin/{name}" if name == "apptainer" else None,
+                    ):
+                command = launcher.sandbox_command(context, ["--conf", "-i", "x.yaml"])
+
+            self.assertEqual(
+                command,
+                [
+                    "apptainer", "run", "--cleanenv",
+                    "--env", f"SANDBOX_DATA_DIR={root / 'data'}",
+                    "--bind", str(root / "outputs"),
+                    "--bind", str(root / "inputs"),
+                    "--bind", str(root),
+                    "--bind", str(root / "data"),
+                    "--bind", str(root / "extra"),
+                    str(root / "sandbox.sif"),
+                    "sandbox", "--conf", "-i", "x.yaml",
+                ],
+            )
+
+    def test_container_command_leaves_out_a_missing_data_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            context = self.make_context(root)
+            with patch.dict(os.environ, {"SANDBOX_DATA_DIR": str(root / "missing")}):
+                command = launcher.container_command(context, "apptainer", [])
+
+            self.assertNotIn("--env", command)
+            self.assertNotIn(str(root / "missing"), command)
+
+    def test_singularity_is_used_without_apptainer(self):
+        with patch.object(
+            launcher.shutil,
+            "which",
+            side_effect=lambda name: "/usr/bin/singularity" if name == "singularity" else None,
+        ):
+            self.assertEqual(launcher.container_runtime(), "singularity")
+
+    def test_missing_runtime_names_the_module_to_load(self):
+        with patch.object(launcher.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(FileNotFoundError, "sandbox_settings.sh"):
+                launcher.container_runtime()
+            # A dry run only shows the command.
+            with tempfile.TemporaryDirectory() as tmp:
+                context = self.make_context(Path(tmp).resolve())
+                command = launcher.sandbox_command(context, ["--run"], dryrun=True)
+            self.assertEqual(command[:3], ["apptainer", "run", "--cleanenv"])
+
+    def test_validation_checks_the_image_and_bind_folders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            image = root / "sandbox.sif"
+            with self.assertRaisesRegex(FileNotFoundError, "apptainer pull"):
+                launcher.validate_container_settings(
+                    launcher.ContainerSettings(image=str(image)),
+                )
+            image.write_text("")
+            launcher.validate_container_settings(
+                launcher.ContainerSettings(image=str(image)),
+            )
+            launcher.validate_container_settings(
+                launcher.ContainerSettings(image="docker://ghcr.io/x/y"),
+            )
+            with self.assertRaisesRegex(NotADirectoryError, "bind folder"):
+                launcher.validate_container_settings(
+                    launcher.ContainerSettings(
+                        image=str(image),
+                        bind=(root / "missing",),
+                    ),
+                )
+            launcher.validate_container_settings(None)
+
+    def test_worker_script_runs_sandbox_in_the_container(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            context = self.make_context(
+                root,
+                slurm={"environment": {"OMP_NUM_THREADS": 2}},
+            )
+            with patch.dict(os.environ, {"SANDBOX_DATA_DIR": str(root / "data")}):
+                path = launcher.write_slurm_worker_script(context)
+            script = path.read_text()
+
+            self.assertIn("CONTAINER_RUNTIME=apptainer", script)
+            self.assertIn("CONTAINER_RUNTIME=singularity", script)
+            self.assertIn(
+                'export "${CONTAINER_ENV_PREFIX}OMP_NUM_THREADS=${OMP_NUM_THREADS}"',
+                script,
+            )
+            self.assertIn(
+                'SANDBOX_COMMAND=("$CONTAINER_RUNTIME" run --cleanenv ',
+                script,
+            )
+            self.assertIn(f"{root / 'sandbox.sif'} sandbox)", script)
+            self.assertIn('"${SANDBOX_COMMAND[@]}" --conf -i "$SANDBOX_FILE"', script)
+            self.assertIn('"${SANDBOX_COMMAND[@]}" --run -i "$SANDBOX_FILE"', script)
+            # The host's Sandbox environment is not needed in the job.
+            self.assertNotIn("SANDBOX_ENV", script)
+            subprocess.run(["bash", "-n", str(path)], check=True)
+
+    def test_worker_script_runs_the_command_it_shows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            context = self.make_context(root, slurm={"environment": {"FOO": "a b"}})
+            with patch.dict(os.environ, {"SANDBOX_DATA_DIR": str(root / "missing")}):
+                path = launcher.write_slurm_worker_script(context)
+            tools = root / "bin"
+            tools.mkdir()
+            fake = tools / "apptainer"
+            fake.write_text(
+                "#!/usr/bin/env bash\n"
+                'printf "%s\\n" "$@" > "$CALLS"\n'
+                'echo "FOO=$APPTAINERENV_FOO" >> "$CALLS"\n'
+            )
+            fake.chmod(0o755)
+            calls = root / "calls.txt"
+            subprocess.run(
+                ["bash", str(path)],
+                check=True,
+                capture_output=True,
+                env={
+                    "PATH": f"{tools}:/usr/bin:/bin",
+                    "CALLS": str(calls),
+                    "FOO": "a b",
+                    "SANDBOX_FILE": "/project/x.yaml",
+                    "SANDBOX_STAGE": "calibration",
+                },
+            )
+            lines = calls.read_text().splitlines()
+
+            # The fake apptainer prints its arguments, then the variable the
+            # script passed into the clean environment.
+            self.assertEqual(lines[:3], ["run", "--cleanenv", "--bind"])
+            self.assertEqual(
+                lines[-6:],
+                [
+                    str(root / "sandbox.sif"),
+                    "sandbox",
+                    "--run",
+                    "-i",
+                    "/project/x.yaml",
+                    "FOO=a b",
+                ],
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

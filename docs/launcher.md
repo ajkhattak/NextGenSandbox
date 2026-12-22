@@ -153,6 +153,10 @@ launcher:
   # Optional override for the currently loaded SANDBOX_PROFILE.
   environment_script: "./sandbox_activate.sh"
 
+  # Optional: run sandbox in the Apptainer image (Run in a Container).
+  # container:
+  #   image: /scratch/me/nextgen-sandbox.sif
+
   local:
     max_workers: 2
     startup_delay_seconds: 5
@@ -243,6 +247,50 @@ compiler/MPI stack and build directory. Do not also configure
 `OMP_NUM_THREADS`; it does not run shell commands. Slurm can still leave a
 submitted worker pending because of cluster priority, available nodes, memory,
 or account limits.
+
+### Run in a Container
+
+With `launcher.container`, every `sandbox` command the launcher starts runs in
+the [container image](container.md) with Apptainer (or SingularityCE):
+`sandbox --conf` while it prepares experiments, and `sandbox --conf` and
+`sandbox --run` in local runs and Slurm worker jobs. ngen, the models, and
+t-route come from the image, so the computer running the launcher needs only
+the Sandbox environment (`./bootstrap.sh --sandbox`) and Apptainer.
+
+1. Make the image file once (see [Apptainer](container.md#apptainer-hpc)):
+
+    ```bash
+    apptainer pull nextgen-sandbox.sif docker://ghcr.io/ajkhattak/nextgen-sandbox
+    ```
+
+    Use the image of the version you run the launcher from: `latest` for
+    `main`, or a release's tag, such as `:1.2.3` for `v1.2.3`.
+
+2. Load Apptainer in `sandbox_settings.sh` (for example
+   `module load apptainer`), so the login node, the coordinator, and every
+   worker job find it.
+
+3. Name the image in the launcher YAML:
+
+    ```yaml
+    launcher:
+      container:
+        image: /scratch/me/nextgen-sandbox.sif
+        bind: [/project/me/forcing]   # optional
+    ```
+
+    Relative paths are taken from the launcher YAML's folder.
+
+The container sees these folders at their own paths, so the paths in your
+configuration work unchanged: the campaign's output folder, its input folder,
+the launcher YAML's folder, and `SANDBOX_DATA_DIR`. List any other folder the
+runs read, such as a geopackage or forcing folder elsewhere, under `bind`.
+
+Runs start with a clean environment (`--cleanenv`): only `SANDBOX_DATA_DIR`
+and the values in `slurm.environment` are passed in. ngen runs with the
+image's own OpenMPI on the job's node, as each worker job uses one node.
+`sandbox-launcher check` shows the image, the container command it found, and
+the folders it mounts.
 
 ## Calibration Scenarios
 
