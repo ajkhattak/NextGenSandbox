@@ -324,6 +324,17 @@ image's own OpenMPI on the job's node, as each worker job uses one node.
 folders it mounts, and the data folder. It reports a data folder that is missing
 and cannot be created.
 
+`check` also starts the image and lets its own Sandbox check your
+configuration, one gage for each formulation. So does the coordinator (or a
+local run) once, before it prepares any gage; polling and `status` never start
+the image for this. A campaign stops there when the image cannot run on that
+computer, is not a NextGenSandbox image, or is of a version that does not accept
+the configuration. `sandbox-launcher status` then shows the coordinator as
+`FAILED`, and the reason is in the coordinator's `.err` log. `submit` itself only looks at the image file, so an empty or
+wrong file stops before anything is submitted. An image of another version that
+accepts the configuration is not reported, so keep the launcher and the image at
+the same version.
+
 #### Separate Settings for the Container
 
 To use both your own build of ngen and the container, keep

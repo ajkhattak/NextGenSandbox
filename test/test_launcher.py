@@ -4781,6 +4781,7 @@ class TestLauncherContainer(unittest.TestCase):
             context.map_cfg = {"mapping": {}}
             context.sandbox_cfg = {}
             (root / "file").write_text("")
+            (root / "sandbox.sif").write_bytes(self.SIF_HEADER)
             with patch.object(launcher, "container_runtime", return_value="apptainer"):
                 for value, valid in (
                     ("", True),
@@ -4854,6 +4855,145 @@ class TestLauncherContainer(unittest.TestCase):
                     ),
                 )
             launcher.validate_container_settings(None)
+
+    def test_preflight_rejects_a_file_that_is_not_an_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            image = root / "sandbox.sif"
+            context = self.make_context(root)
+            context.map_cfg = {"mapping": {}}
+            context.sandbox_cfg = {}
+            with patch.object(launcher, "container_runtime", return_value="apptainer"), \
+                    patch.dict(os.environ, {"SANDBOX_DATA_DIR": ""}):
+                for content, message in (
+                    (b"", "is empty"),
+                    (b"<html>Not found</html>" * 5, "is not an Apptainer image"),
+                ):
+                    image.write_bytes(content)
+                    with self.assertRaisesRegex(FileNotFoundError, message):
+                        launcher.validate_launcher_resources(context)
+                image.write_bytes(self.SIF_HEADER)
+                launcher.validate_launcher_resources(context)
+            # An image address is downloaded later.
+            address = launcher.ContainerSettings(image="docker://ghcr.io/x/y")
+            self.assertIsNone(launcher.container_image_problem(address))
+
+    SIF_HEADER = b"#!/usr/bin/env run-singularity\n".ljust(32, b"\0") + b"SIF_MAGIC\0"
+
+    def check_image(self, root, script, models="PET, CFE, T-route"):
+        """check_container_image with ``script`` as the image's bash."""
+        tools = root / "bin"
+        tools.mkdir(exist_ok=True)
+        runtime = tools / "apptainer"
+        # Skip the options and the image; keep the program and its arguments.
+        runtime.write_text(
+            "#!/usr/bin/env bash\n"
+            'printf "%s\\n" "$@" > "$CALLS"\n'
+            'while [ "$1" != bash ]; do shift; done\n' + script
+        )
+        runtime.chmod(0o755)
+        context = self.make_context(root, image=str(root / "sandbox.sif"))
+        context.output_dir = root / "not_there_yet"
+        window = {"start": "2015-10-01", "spinup": "12 months", "evaluation": "2 years"}
+        context.sandbox_cfg = {
+            "general": {"input_dir": str(root / "inputs")},
+            "forcings": {
+                "gages": "all",
+                "time": {"start": "2014-10-01", "end": "2017-09-30"},
+            },
+            "calibration": {
+                "optimizer": {"algorithm": "dds", "iterations": 25},
+                "objective": {"function": "kge"},
+            },
+            "simulation": {"time": {"calibration": window}},
+        }
+        context.map_cfg = {
+            "formulations": {"one": {"models": models}, "two": {"models": models}},
+            "mapping": {"01109403": ["one", "two"], "01109404": ["one"]},
+        }
+        scenarios = (launcher.CalibrationScenario(name=None, calibration=window),)
+        context.calibration_scenarios = dict.fromkeys(context.map_cfg["mapping"], scenarios)
+        environment = {
+            "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+            "CALLS": str(root / "calls.txt"),
+            "SANDBOX_DATA_DIR": "",
+        }
+        output = StringIO()
+        with patch.dict(os.environ, environment), redirect_stdout(output):
+            launcher.check_container_image(context)
+        return output.getvalue(), (root / "calls.txt").read_text().splitlines()
+
+    # What the image's bash runs, with this checkout's sandbox.
+    REAL_SANDBOX = (
+        f'sandbox() {{ "{sys.executable}" -m sandbox_workflow.cli "$@"; }}\n'
+        'export -f sandbox\nexec "$@"\n'
+    )
+
+    def test_image_check_runs_the_images_sandbox_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            output, call = self.check_image(root, self.REAL_SANDBOX)
+
+            self.assertIn("accepts the campaign's configuration", output)
+            # One start, and one configuration for each formulation.
+            self.assertEqual(sum("formulation_" in item for item in call), 2)
+            self.assertIn(str(root / "inputs"), call)
+            # The output folder does not exist before the first run.
+            self.assertNotIn(str(root / "not_there_yet"), call)
+            self.assertFalse((root / "not_there_yet").exists())
+
+    def test_image_check_explains_what_is_wrong(self):
+        rejects = (
+            "echo 'Checked x: 1 error, 0 warnings'\n"
+            "echo '  ERROR   simulation.new_setting: unknown key'\nexit 1\n"
+        )
+        cases = [
+            # The image's Sandbox does not know a setting that this one does.
+            (rejects, "PET, CFE, T-route", RuntimeError, "(?s)new_setting.*another version"),
+            # An error of the configuration itself is not the image's fault.
+            (self.REAL_SANDBOX, "PET, NOPE", ValueError, "configuration has an error"),
+            ("echo 'squashfuse not found'\nexit 255\n", "PET, CFE, T-route",
+             RuntimeError, "(?s)does not run Sandbox.*exit code 255.*squashfuse"),
+            ("echo 'sandbox: command not found'\nexit 1\n", "PET, CFE, T-route",
+             RuntimeError, "does not run Sandbox"),
+            # Another image, whose entry point ignores the command.
+            ("echo hello\n", "PET, CFE, T-route", RuntimeError, "does not run Sandbox"),
+        ]
+        for script, models, error, message in cases:
+            with self.subTest(message=message), tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaisesRegex(error, message):
+                    self.check_image(Path(tmp).resolve(), script, models)
+
+    def test_image_check_runs_at_campaign_start_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            context = self.make_context(Path(tmp).resolve())
+            cycles = [launcher.LauncherCycleResult(True), launcher.LauncherCycleResult(False)]
+
+            def coordinate(**check):
+                with patch.dict(os.environ, {"SLURM_JOB_ID": "123"}), \
+                        patch.object(launcher, "runner", side_effect=cycles) as runner, \
+                        patch.object(launcher.time, "sleep"), \
+                        patch.object(launcher, "check_container_image", **check) as image, \
+                        redirect_stdout(StringIO()):
+                    try:
+                        launcher.run_persistent_coordinator(context)
+                    finally:
+                        coordinate.calls = image.call_count, runner.call_count
+                return coordinate.calls
+
+            # Once, not in each polling cycle.
+            self.assertEqual(coordinate(), (1, 2))
+            # A bad image stops the campaign, and its state file says why.
+            with self.assertRaisesRegex(RuntimeError, "bad image"):
+                coordinate(side_effect=RuntimeError("bad image"))
+            self.assertEqual(coordinate.calls, (1, 0))
+            state = launcher.read_coordinator_state(context)
+            self.assertEqual((state["state"], state["message"]), ("FAILED", "bad image"))
+            # The coordinator that takes over from this campaign's earlier one.
+            launcher.write_coordinator_state(
+                context, state="RENEWING", cycle=5, started_at="", successor_job_id="123"
+            )
+            self.assertEqual(coordinate(), (0, 2))
 
     def test_worker_script_runs_sandbox_in_the_container(self):
         with tempfile.TemporaryDirectory() as tmp:
