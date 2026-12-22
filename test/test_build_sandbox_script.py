@@ -392,6 +392,49 @@ class TestBuildSandboxScript(unittest.TestCase):
             self.assertIn("ERROR: Settings file not found", result.stdout)
             self.assertIn("status=1", result.stdout)
 
+    def test_activation_works_with_the_shell_options_of_launcher_jobs(self):
+        # The coordinator and worker jobs source sandbox_activate.sh after
+        # "set -euo pipefail": a command that fails there ends the job without
+        # a message. A pixi environment may have no etc/conda/activate.d.
+        for system in ("Linux", "Darwin"):
+            for scripts in ("no folder", "empty folder", "one script"):
+                with self.subTest(system=system, activate_d=scripts), \
+                        tempfile.TemporaryDirectory() as tmp:
+                    root = self._profile_checkout(Path(tmp) / "NextGenSandbox")
+                    sandbox_env = root / "build" / "venv" / "sandbox"
+                    (sandbox_env / "bin").mkdir(parents=True)
+                    (sandbox_env / "lib").mkdir()
+                    (sandbox_env / "conda-meta").mkdir()
+                    (sandbox_env / "conda-meta" / "pixi").write_text("{}")
+                    python = sandbox_env / "bin" / "python"
+                    python.write_text("#!/usr/bin/env sh\nexit 0\n")
+                    python.chmod(0o755)
+                    activate_d = sandbox_env / "etc" / "conda" / "activate.d"
+                    if scripts != "no folder":
+                        activate_d.mkdir(parents=True)
+                    if scripts == "one script":
+                        (activate_d / "a.sh").write_text("export FROM_ENV=yes\n")
+
+                    env = self._clean_profile_env()
+                    for name in ("LD_LIBRARY_PATH", "LIBRARY_PATH", "LD_PRELOAD", "FROM_ENV"):
+                        env.pop(name, None)
+                    result = subprocess.run(
+                        [
+                            "bash",
+                            "-c",
+                            f"uname() {{ echo {system}; }}; set -euo pipefail; "
+                            'source "$1"; echo "loaded FROM_ENV=${FROM_ENV:-no}"',
+                            "_",
+                            str(root / "sandbox_activate.sh"),
+                        ],
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    expected = "yes" if scripts == "one script" else "no"
+                    self.assertIn(f"loaded FROM_ENV={expected}", result.stdout)
+
     def test_activation_replaces_another_checkouts_environment_in_the_paths(self):
         # Two checkouts in one shell: the one sourced last must come first, or
         # ngen loads one environment's Python with the other's libraries. A

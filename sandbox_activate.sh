@@ -164,8 +164,13 @@ if [ -x "$SANDBOX_ENV/bin/python" ]; then
         # Locked pixi environment: activate it directly, without conda or pixi.
         export CONDA_PREFIX="$SANDBOX_ENV"
         export CONDA_DEFAULT_ENV="sandbox"
-        SANDBOX_ACTIVATE_SCRIPTS="$(find "$SANDBOX_ENV/etc/conda/activate.d" \
-            -name '*.sh' 2>/dev/null | sort)"
+        # Not every environment has this folder. Launcher jobs source this
+        # script with "set -euo pipefail", where a failed find ends the job.
+        SANDBOX_ACTIVATE_SCRIPTS=""
+        if [ -d "$SANDBOX_ENV/etc/conda/activate.d" ]; then
+            SANDBOX_ACTIVATE_SCRIPTS="$(find "$SANDBOX_ENV/etc/conda/activate.d" \
+                -name '*.sh' | sort)"
+        fi
         if [ -n "$SANDBOX_ACTIVATE_SCRIPTS" ]; then
             while IFS= read -r SANDBOX_ACTIVATE_SCRIPT; do
                 . "$SANDBOX_ACTIVATE_SCRIPT"

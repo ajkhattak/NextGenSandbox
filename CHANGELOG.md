@@ -400,6 +400,11 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
+- Sandbox Launcher Slurm jobs no longer end within seconds, without a message,
+  while loading `sandbox_activate.sh`. It happened when the Sandbox environment
+  had no `etc/conda/activate.d` folder, which not every environment has: the
+  coordinator's log stopped after "Environment profile", its `.err` file was
+  empty, and `sandbox-launcher status` showed the coordinator as `MISSING`.
 - On Linux, `./bootstrap.sh --subset` no longer compiles the duckdb R package
   from source, which took about 40 minutes on four cores. CRAN's
   dataRetrieval now imports duckdb, so installing hfsubsetR from GitHub built
