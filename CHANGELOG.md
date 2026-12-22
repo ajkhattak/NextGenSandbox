@@ -418,6 +418,10 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
+- Running a `control` simulation again in the same output folder no longer stops
+  ngen when `simulation.outputs.per_formulation_nexus_files` is `true`. ngen does
+  not replace an existing `formulation_default_nexuses.nc`; `sandbox --run` now
+  removes the old one first. Calibration and validation were not affected.
 - The documentation now selects a second settings file with
   `export SANDBOX_SETTINGS=sandbox_settings_<name>.sh`, then
   `source ./sandbox_activate.sh`. Written on one line without `export`, as

@@ -215,6 +215,10 @@ class Runner:
             if not self.ctx.dryrun:
                 print(f"Running basin {gage_id} on cores {self.num_procs} ********", flush=True)
                 print(f"Run command: {command_text}", flush=True)
+                # ngen replaces its other output files, but stops if this one
+                # exists (outputs.per_formulation_nexus_files).
+                for old_file in Path(o_dir, "outputs", "div").glob("formulation_*_nexuses.nc"):
+                    old_file.unlink()
                 result = subprocess.run(run_cmd, env=run_env)
                 if result.returncode != 0:
                     raise RuntimeError(

@@ -142,6 +142,10 @@ ask your HPC administrators if one is missing:
   node included, unless Apptainer is installed with setuid. Without it,
   Apptainer says `squashfuse not found, will not be able to mount SIF`.
 
+The first command on a node takes longer, since Apptainer reads the image file
+then: about 40 seconds in our tests, and more when several jobs start at once.
+The next ones start in a few seconds. Keep the image file on fast storage.
+
 For subsetting, pull the full image instead
 (`docker://ghcr.io/ajkhattak/nextgen-sandbox:full`).
 

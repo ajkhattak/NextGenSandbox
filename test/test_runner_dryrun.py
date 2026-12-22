@@ -164,6 +164,59 @@ class TestRunnerDryRun(unittest.TestCase):
                 config_dir=config_dir,
             )
 
+    def test_control_rerun_removes_the_nexus_file_ngen_does_not_replace(self):
+        for dryrun in (True, False):
+            with self.subTest(dryrun=dryrun), tempfile.TemporaryDirectory() as temp_dir:
+                root = Path(temp_dir)
+                output_dir = root / "12345678"
+                config_dir = output_dir / "configs" / "control"
+                config_dir.mkdir(parents=True)
+                (config_dir / "realization_test.json").touch()
+                results = output_dir / "outputs" / "div"
+                results.mkdir(parents=True)
+                nexus_file = results / "formulation_default_nexuses.nc"
+                other_file = results / "cat-1.csv"
+                nexus_file.touch()
+                other_file.touch()
+                gpkg_file = root / "gage_12345678.gpkg"
+                gpkg_file.touch()
+                runner = Runner(
+                    SimpleNamespace(
+                        gage_ids=["12345678"],
+                        gpkg_dirs=[gpkg_file],
+                        output_dirs=[output_dir],
+                        forcing_files=[root / "forcing.nc"],
+                        ngen_dir=root / "ngen",
+                        sandbox_dir=root,
+                        sandbox_config={"simulation": {"partitioning": {}}},
+                        simulation_time={},
+                        dryrun=dryrun,
+                    )
+                )
+                present_at_start = []
+
+                def run_ngen(*args, **kwargs):
+                    present_at_start.append(nexus_file.exists())
+                    return SimpleNamespace(returncode=0)
+
+                with patch(
+                    "sandbox_workflow.runner.helper.prepare_basin_partitioning",
+                    return_value=(None, 1),
+                ), patch("sandbox_workflow.runner.os.chdir"), patch.object(
+                    runner, "validate_configuration_profile"
+                ), patch.object(
+                    runner, "validate_mpi_launcher"
+                ), patch.object(
+                    runner, "subprocess_environment", return_value={"PYTHONEXECUTABLE": ""}
+                ), patch(
+                    "sandbox_workflow.runner.subprocess.run", side_effect=run_ngen
+                ):
+                    runner.run_ngen_without_calibration()
+
+                self.assertEqual(present_at_start, [] if dryrun else [False])
+                self.assertEqual(nexus_file.exists(), dryrun)
+                self.assertTrue(other_file.exists())
+
     def test_combined_dryrun_skips_validation(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
