@@ -3,6 +3,27 @@
 This directory contains user-facing data utilities and optional platform setup
 templates. Bootstrap implementation files live under `scripts/bootstrap/`.
 
+## Repair Misplaced Divide Attributes
+
+`python/repair_divide_attributes.py` repairs a hydrofabric whose computed
+attributes (`giuh`, `twi`, `width_dist`, `N_nash_surface`, `K_nash_surface`,
+`terrain_slope`, `terrain_aspect`, `IVGTYP_nlcd`) were saved to the wrong
+divides, such as `conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg`. The
+values are correct and only need to move, so it needs no DEM or NLCD data. With
+the Sandbox environment active:
+
+```bash
+python utils/python/repair_divide_attributes.py /path/to/input.gpkg --check
+python utils/python/repair_divide_attributes.py /path/to/input.gpkg /path/to/repaired.gpkg
+```
+
+`--check` only reports. The second command writes a repaired copy, checks it, and
+never changes the input; it needs free disk space for the copy. Each VPU is
+checked against `mean.slope` and `mode.IVGTYP`, which come with the hydrofabric,
+so a correct file is left alone, and the script stops when it cannot tell. It is
+meant for whole VPUs: for the geopackage of one gage, run `sandbox --subset` again
+from a repaired hydrofabric.
+
 ## Check and Correct Hydrofabric Areas
 
 `check_hydrofabric_basin_area.sh` is the primary user-facing shell utility. It

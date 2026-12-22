@@ -8,10 +8,18 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 - **Recompute geopackages subset with `compute_divide_attributes: true`.** Two
   errors affected the computed attributes (`giuh`, `twi`, `width_dist`,
-  `N_nash_surface`, `K_nash_surface`, `terrain_slope`, `terrain_aspect`); see
-  "Fixed". Values could be saved to the wrong divides, and with the default
+  `N_nash_surface`, `K_nash_surface`, `terrain_slope`, `terrain_aspect`, and in
+  some geopackages `IVGTYP_nlcd`); see "Fixed". Values could be saved to the wrong divides, and with the default
   DEM, elevations were 100 times too small. Run `sandbox --subset` again for
   these gages, then `--conf` and any calibration.
+- **The NextGenSandbox CONUS hydrofabric has attributes on the wrong divides.**
+  `conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg`
+  (https://zenodo.org/records/25265509) was made with the first of these errors:
+  the same attributes are misplaced in every VPU, and `IVGTYP_nlcd` in 10 of the
+  21. Write a repaired copy with
+  `python utils/python/repair_divide_attributes.py INPUT.gpkg OUTPUT.gpkg`, set
+  `subsetting.hydrofabric.gpkg_path` to it, then subset the gages again and
+  repeat `--conf` and any calibration.
 - **Linux: rebuild the Sandbox environment for the CPU-only PyTorch.** On
   Linux, PyTorch now comes from PyTorch's CPU-only index
   (`torch 2.12.1+cpu`) instead of PyPI, whose Linux build also installs the
@@ -188,12 +196,18 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Added
 
+- `utils/python/repair_divide_attributes.py` moves computed divide attributes
+  that were saved to the wrong divides back, in a copy of the geopackage. It
+  checks every VPU first and leaves correct values alone. See
+  `utils/README.md`.
 - `sandbox terrain GPKG --dem FILE --output DIR` generates the terrain rasters
   (TWI, GIUH travel time, flowpath length, slope, aspect) for the whole area of
   a geopackage, and writes the attributes of each divide to
   `<name>_divide_attributes.parquet`. It needs no gage ID, configuration file,
   or `divide-attributes` layer, and does not change the geopackage. Hawaii,
-  Alaska, and Puerto Rico use their own projections. `sandbox --conf` does not
+  Alaska, and Puerto Rico use their own projections. Rasters from an earlier
+  run, or in the folder given with `--rasters`, are reused; `--rebuild` generates
+  them again. `sandbox --conf` does not
   read the parquet file yet. See `docs/terrain.md`.
 - Container images (preview), `ghcr.io/ajkhattak/nextgen-sandbox`: ngen, the
   models, t-route, and the Sandbox and forcing environments, built from

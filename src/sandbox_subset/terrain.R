@@ -5,7 +5,10 @@
 # in a parquet file. The geopackage is only read. Run by `sandbox terrain`, which
 # checks the arguments; see docs/terrain.md.
 #
-# Usage: Rscript terrain.R GPKG DEM OUTPUT_DIR AGGREGATE_FACTOR SANDBOX_DIR
+# With RASTERS, a folder of rasters from an earlier run, only the summary is
+# computed, and DEM and AGGREGATE_FACTOR are not used. Otherwise RASTERS is "".
+#
+# Usage: Rscript terrain.R GPKG DEM RASTERS OUTPUT_DIR AGGREGATE_FACTOR SANDBOX_DIR
 
 Sys.setenv("AWS_NO_SIGN_REQUEST" = "YES")
 
@@ -67,11 +70,43 @@ source_divide_attributes <- function(gpkg, divide_ids) {
   attributes
 }
 
-run_terrain <- function(gpkg, dem, output_dir, aggregate_factor) {
+# Rasters that the summary reads. They depend on the DEM and the flowpaths, not on
+# the divides. Keep in step with RASTERS in src/sandbox_workflow/terrain.py.
+SUMMARIZED_RASTERS <- c("slope.tif", "aspect.tif", "twi.tif", "downslope_fp_length.tif", "giuh_minute.tif")
+
+# Make existing rasters available in dem/ as links. The summary only reads them;
+# the rasters it writes, which depend on the divides, are new files in dem/.
+link_rasters <- function(rasters, divides, crs) {
+  for (name in SUMMARIZED_RASTERS) {
+    if (!file.symlink(file.path(rasters, name), file.path("dem", name))) {
+      stop(sprintf("Could not link %s", file.path(rasters, name)), call. = FALSE)
+    }
+  }
+
+  raster <- terra::rast(file.path("dem", "slope.tif"))
+  box <- sf::st_bbox(sf::st_transform(sf::st_geometry(divides), terra::crs(raster)))
+  extent <- as.vector(terra::ext(raster))
+  if (box["xmin"] < extent["xmin"] || box["xmax"] > extent["xmax"] ||
+      box["ymin"] < extent["ymin"] || box["ymax"] > extent["ymax"]) {
+    stop(sprintf(
+      "The rasters in %s do not cover the divides of this geopackage. Use other rasters, or generate them with --dem FILE --rebuild",
+      rasters
+    ), call. = FALSE)
+  }
+  if (!terra::same.crs(raster, crs)) {
+    message(sprintf(
+      "WARNING: these rasters are not in %s, the projection for this area. terrain_aspect is measured from their own grid north.",
+      crs
+    ))
+  }
+}
+
+run_terrain <- function(gpkg, dem, existing_rasters, output_dir, aggregate_factor) {
   name <- tools::file_path_sans_ext(basename(gpkg))
   rasters <- file.path(output_dir, "dem", name)
   parquet <- file.path(output_dir, paste0(name, "_divide_attributes.parquet"))
   work_dir <- file.path(output_dir, paste0(".", name, "_terrain_work"))
+  reuse <- nzchar(existing_rasters)
 
   divides <- read_terrain_divides(gpkg)
   attributes <- source_divide_attributes(gpkg, divides$divide_id)
@@ -79,7 +114,6 @@ run_terrain <- function(gpkg, dem, output_dir, aggregate_factor) {
 
   center <- sf::st_bbox(sf::st_transform(sf::st_as_sfc(sf::st_bbox(divides)), 4326))
   crs <- terrain_crs(mean(center[c("xmin", "xmax")]), mean(center[c("ymin", "ymax")]))
-  cat(sprintf("%d divides; rasters in %s\n", nrow(divides), crs))
 
   # Work in a separate folder, so that results only appear when complete. A
   # folder left by a failed run is started again.
@@ -88,43 +122,55 @@ run_terrain <- function(gpkg, dem, output_dir, aggregate_factor) {
   setwd(work_dir)
   whitebox::wbt_wd(getwd())
 
-  GetDEM(
-    gpkg,
-    dem,
-    aggregate_factor = aggregate_factor,
-    area = terrain_area(divides, crs),
-    crs = crs
-  )
+  if (reuse) {
+    cat(sprintf("%d divides; reusing the rasters in %s\n", nrow(divides), existing_rasters))
+    link_rasters(existing_rasters, divides, crs)
+  } else {
+    cat(sprintf("%d divides; generating rasters in %s\n", nrow(divides), crs))
+    GetDEM(
+      gpkg,
+      dem,
+      aggregate_factor = aggregate_factor,
+      area = terrain_area(divides, crs),
+      crs = crs
+    )
+  }
   computed <- ComputeDivideAttributes(gpkg)
 
   attributes <- join_divide_attributes(attributes, computed)
   arrow::write_parquet(attributes, "attributes.parquet")
 
   setwd(output_dir)
-  unlink(rasters, recursive = TRUE)
-  dir.create(dirname(rasters), recursive = TRUE, showWarnings = FALSE)
-  moved <- file.rename(file.path(work_dir, "dem"), rasters) &&
-    file.rename(file.path(work_dir, "attributes.parquet"), parquet)
+  moved <- TRUE
+  if (!reuse) {
+    unlink(rasters, recursive = TRUE)
+    dir.create(dirname(rasters), recursive = TRUE, showWarnings = FALSE)
+    moved <- file.rename(file.path(work_dir, "dem"), rasters)
+  }
+  moved <- moved && file.rename(file.path(work_dir, "attributes.parquet"), parquet)
   if (!moved) {
     stop(sprintf("Could not move the results from %s to %s", work_dir, output_dir), call. = FALSE)
   }
   unlink(work_dir, recursive = TRUE)
 
-  cat(sprintf("\nRasters          : %s\nDivide attributes: %s\n", rasters, parquet))
+  cat(sprintf(
+    "\nRasters          : %s\nDivide attributes: %s\n",
+    if (reuse) paste(existing_rasters, "(reused)") else rasters, parquet
+  ))
 }
 
 main <- function(args) {
-  if (length(args) != 5) {
-    stop("Usage: Rscript terrain.R GPKG DEM OUTPUT_DIR AGGREGATE_FACTOR SANDBOX_DIR")
+  if (length(args) != 6) {
+    stop("Usage: Rscript terrain.R GPKG DEM RASTERS OUTPUT_DIR AGGREGATE_FACTOR SANDBOX_DIR")
   }
-  subset_dir <- file.path(args[5], "src/sandbox_subset")
+  subset_dir <- file.path(args[6], "src/sandbox_subset")
 
   # Only check and load the R packages; `install_load_libs.R --install` installs them.
   Sys.setenv(SANDBOX_R_DEPS_MODE = "check")
   suppressMessages(source(file.path(subset_dir, "install_load_libs.R")))
   source(file.path(subset_dir, "custom_functions.R"))
 
-  run_terrain(args[1], args[2], args[3], as.integer(args[4]))
+  run_terrain(args[1], args[2], args[3], args[4], as.integer(args[5]))
 }
 
 if (sys.nframe() == 0) {

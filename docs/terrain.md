@@ -17,14 +17,40 @@ sandbox terrain /path/to/hi_ngen.gpkg --dem /path/to/DEM90.tif --output /path/to
 | Argument | Meaning |
 |---|---|
 | `GPKG` | Geopackage with a `divides` layer and a `flowpaths` or `flowlines` layer. |
-| `--dem` | DEM that covers the geopackage, with elevations in meters: a file or VRT, or an `s3://` or `https://` address. |
+| `--dem` | DEM that covers the geopackage, with elevations in meters: a file or VRT, or an `s3://` or `https://` address. Not needed when rasters are reused. |
 | `--output` | Folder for the results. |
+| `--rasters` | Reuse the rasters in this folder (see [Reuse Rasters](#reuse-rasters)). |
+| `--rebuild` | Generate the rasters again from `--dem`, replacing the whole `dem/<name>/` folder in the output folder. |
 | `--aggregate-factor` | Coarsen the DEM by this factor first. Default `1`, the DEM's own resolution. |
-| `--replace-existing` | Replace this geopackage's earlier results in the output folder, including its whole `dem/<name>/` folder. Without it, `sandbox terrain` stops when they exist. |
 
 The DEM is cropped to the bounding box of the divides plus 2 km. Time and memory
 grow with the number of DEM cells in that box, so use a coarser DEM, or
 `--aggregate-factor`, for a large region.
+
+## Reuse Rasters
+
+When the output folder already has this geopackage's rasters, `sandbox terrain`
+reuses them and only computes the divide attributes again, replacing the parquet
+file:
+
+```bash
+sandbox terrain /path/to/hi_ngen.gpkg --output /path/to/hawaii            # reuse
+sandbox terrain /path/to/hi_ngen.gpkg --dem /path/to/DEM90.tif --output /path/to/hawaii --rebuild
+```
+
+To reuse rasters that are elsewhere, such as those `sandbox --subset` kept, name
+their folder with `--rasters`. It is only read, and only the parquet file is
+written to the output folder:
+
+```bash
+sandbox terrain /path/to/HUC_VPUID09.gpkg --rasters /path/to/dem/VPUID09 --output /path/to/attributes
+```
+
+`rasters.json` records the DEM, `--aggregate-factor`, and geopackage that rasters
+were made from. If you give another DEM or factor, or the DEM file has changed,
+`sandbox terrain` stops instead of reusing them. If the geopackage has changed, it
+says so: GIUH depends on the flowpaths, so use `--rebuild` if those changed.
+Rasters without a `rasters.json` are reused with a note.
 
 ## Results
 
@@ -32,6 +58,7 @@ grow with the number of DEM cells in that box, so use a coarser DEM, or
 <output>/
   <name>_divide_attributes.parquet
   dem/<name>/
+    rasters.json                          # what the rasters were made from
     dem.tif, dem_proj.tif, dem_corr.tif   # cropped, projected, depressions breached
     slope.tif, aspect.tif                 # degrees
     sca.tif, twi.tif
