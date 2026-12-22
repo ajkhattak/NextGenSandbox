@@ -36,18 +36,73 @@ DERIVED_DIVIDE_ATTRIBUTES = ("twi", "width_dist", "giuh", "N_nash_surface", "K_n
 NEXTGENSANDBOX_HYDROFABRIC = "https://zenodo.org/records/25265509"
 
 
-def stop_if_derived_attributes_missing(params, gpkg_file):
-    """Stop with an explanation when the geopackage lacks the derived divide attributes."""
+# Attributes that come with the hydrofabric (soil, groundwater, land cover, ...).
+HYDROFABRIC_ATTRIBUTES = (
+    "soil_b", "soil_dksat", "soil_psisat", "soil_smcmax", "soil_smcwlt",
+    "gw_Zmax", "gw_Coeff", "gw_Expon", "slope_1km", "ISLTYP", "IVGTYP",
+    "elevation_mean", "slope_mean", "aspect_mean", "impervious_mean",
+)
+
+
+def stop_if_attributes_missing(params, source, from_parquet=False):
+    """Stop with an explanation when the source of the divide attributes lacks some."""
+    if from_parquet:
+        missing = [
+            name for name in HYDROFABRIC_ATTRIBUTES + DERIVED_DIVIDE_ATTRIBUTES if name not in params
+        ]
+        if missing:
+            sys.exit(
+                f"ERROR: {source} (general.divide_attributes) has no columns for {', '.join(missing)}.\n"
+                "  sandbox --conf needs the soil, groundwater, and land cover attributes of the hydrofabric\n"
+                "  as well as the terrain attributes. sandbox terrain writes both only when the geopackage\n"
+                "  it is given has a 'divide-attributes' layer; otherwise add those columns to the file."
+            )
+        return
+
     missing = [name for name in DERIVED_DIVIDE_ATTRIBUTES if name not in params]
     if not missing:
         return
     sys.exit(
-        f"ERROR: {gpkg_file} has no {', '.join(missing)} in its divide attributes.\n"
+        f"ERROR: {source} has no {', '.join(missing)} in its divide attributes.\n"
         "  Subset from the NextGenSandbox hydrofabric, which includes them:\n"
         f"    {NEXTGENSANDBOX_HYDROFABRIC}\n"
         "  or set subsetting.hydrofabric.compute_divide_attributes: true to compute them,\n"
         "  then run sandbox --subset again."
     )
+
+
+def read_divide_attributes(gpkg_file, divide_ids, parquet_file=None):
+    """Return the attributes of divide_ids, in that order, indexed by divide_id.
+
+    They come from parquet_file (general.divide_attributes), which may cover a
+    whole region, or else from the geopackage's own layer.
+    """
+    if parquet_file:
+        attributes = pd.read_parquet(parquet_file, filters=[("divide_id", "in", list(divide_ids))])
+    else:
+        try:
+            attributes = gpd.read_file(gpkg_file, layer='divide-attributes')
+        except Exception:
+            try:
+                attributes = gpd.read_file(gpkg_file, layer='model_attributes')
+            except Exception:
+                sys.exit(
+                    f"ERROR: {gpkg_file} has no 'divide-attributes' layer.\n"
+                    "  Set general.divide_attributes to a parquet file with the attributes of its divides."
+                )
+
+    source = parquet_file or gpkg_file
+    attributes = attributes.set_index("divide_id")
+    repeated = attributes.index[attributes.index.duplicated()].unique()
+    if len(repeated):
+        sys.exit(f"ERROR: {source} has more than one row for {len(repeated)} divides, for example {repeated[0]}.")
+    missing = [divide_id for divide_id in divide_ids if divide_id not in attributes.index]
+    if missing:
+        sys.exit(
+            f"ERROR: {source} has no attributes for {len(missing)} of the {len(divide_ids)} divides in\n"
+            f"  {gpkg_file}, for example {missing[0]}."
+        )
+    return attributes.loc[list(divide_ids)]
 
 
 class SandboxData:
@@ -95,19 +150,13 @@ class SandboxData:
 
     def read_gpkg_file(self, ctx):
         #ctx = self.ctx
-        try:
-            gdf_soil = gpd.read_file(self.gpkg_file, layer='divide-attributes')
-        except:
-            try:
-                gdf_soil = gpd.read_file(self.gpkg_file, layer='model_attributes')
-            except:
-                print("layer 'divide-attributes or model_attributes does not exist!'")
-                sys.exit(1)
-
-        gdf_soil.set_index("divide_id", inplace=True)
         gdf_div = gpd.read_file(self.gpkg_file, layer='divides')
         gdf_div = gdf_div.to_crs("EPSG:4326")
         gdf_div.set_index("divide_id", inplace=True)
+
+        # The same divides in the same order as gdf_div
+        parquet_file = getattr(ctx, "divide_attributes", None)
+        gdf_soil = read_divide_attributes(self.gpkg_file, gdf_div.index, parquet_file)
 
         layers = fiona.listlayers(self.gpkg_file)
         flowpath_layer = [layer for layer in layers if 'flowpath' in layer][0]
@@ -116,7 +165,7 @@ class SandboxData:
             print("Geopackage layers: ", layers, "\n")
 
         params = schema.get_schema_model_attributes(gdf_soil)
-        stop_if_derived_attributes_missing(params, self.gpkg_file)
+        stop_if_attributes_missing(params, parquet_file or self.gpkg_file, from_parquet=bool(parquet_file))
 
         gdf_soil['soil_b']           = gdf_soil[params['soil_b']].fillna(16)
         gdf_soil['soil_dksat']       = gdf_soil[params['soil_dksat']].fillna(0.00000338)

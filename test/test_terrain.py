@@ -247,10 +247,10 @@ class TestTerrainConfig(unittest.TestCase):
     def test_sandbox_config_is_rejected_and_the_sample_has_known_settings(self):
         with self.assertRaisesRegex(terrain_config.TerrainConfigError, "no terrain section"):
             terrain_config.load(ROOT / "configs" / "sandbox_config.yaml")
-        with self.assertRaises(terrain_config.TerrainConfigError) as caught:
-            terrain_config.load(ROOT / "configs" / "terrain_config.yaml")
-        self.assertEqual(str(caught.exception).count("\n"), 0)  # only the /path/to placeholder
-        self.assertIn("no geopackages match", str(caught.exception))
+        # Only the names: people edit the paths in their copy.
+        sample = yaml.safe_load((ROOT / "configs" / "terrain_config.yaml").read_text())
+        self.assertEqual(list(sample), ["terrain"])
+        self.assertLessEqual(set(sample["terrain"]), set(terrain_config.KEYS))
 
 
 @unittest.skipIf(shutil.which("Rscript") is None, "Rscript is not available")

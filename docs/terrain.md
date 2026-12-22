@@ -113,9 +113,10 @@ The parquet file has one row per `divide_id`, with `giuh`, `twi`, `width_dist`,
 geopackage has a `divide-attributes` layer, its other columns are included too.
 A divide too small for the DEM gets default values, as in `sandbox --subset`.
 
-!!! note
-    `sandbox --conf` does not read the parquet file yet. It still reads the
-    `divide-attributes` layer of each gage's geopackage.
+To use the parquet file in `sandbox --conf`, set `general.divide_attributes` (see
+[Divide attributes from a parquet file](configuration.md#divide-attributes-from-a-parquet-file)).
+`--conf` also needs the soil, groundwater, and land cover attributes, which the
+file has only if the geopackage had a `divide-attributes` layer.
 
 ## Projection
 

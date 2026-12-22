@@ -11,6 +11,9 @@ general:
   output_dir: "<path/to/output/directory>"
   resource_layout: gage  # gage or resource
   domain: conus  # conus, hi, ak, or prvi
+  # Read divide attributes from this parquet file in --conf, instead of the
+  # divide-attributes layer of each geopackage. It may cover a whole region.
+  # divide_attributes: "/path/to/divide_attributes.parquet"
   gages:
     option: ids  # ids, file, or gpkg
     ids: ["01308000", "01109403"]

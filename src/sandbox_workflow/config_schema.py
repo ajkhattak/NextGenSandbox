@@ -204,6 +204,13 @@ class General(Strict):
     )
     resource_layout: exact_choice("gage", "resource") = "gage"
     domain: exact_choice("conus", "hi", "ak", "prvi") = "conus"
+    divide_attributes: Optional[StrictStr] = Field(
+        None,
+        description=(
+            "Parquet file with the divide attributes that --conf reads, for one basin or a whole "
+            "region. Leave it out to read the divide-attributes layer of each geopackage."
+        ),
+    )
     gages: GeneralGages
 
 

@@ -196,6 +196,11 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Added
 
+- `general.divide_attributes` names a parquet file from which `sandbox --conf`
+  reads the divide attributes, instead of the `divide-attributes` layer of each
+  geopackage. One file can cover a whole region; rows are matched by `divide_id`.
+  Without it, nothing changes. See "Divide attributes from a parquet file" in
+  `docs/configuration.md`.
 - `utils/python/repair_divide_attributes.py` moves computed divide attributes
   that were saved to the wrong divides back, in a copy of the geopackage. It
   checks every VPU first and leaves correct values alone. See
@@ -209,8 +214,7 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   which can also combine their attributes in one parquet file. Hawaii,
   Alaska, and Puerto Rico use their own projections. Rasters from an earlier
   run, or in the folder given with `--rasters`, are reused; `--rebuild` generates
-  them again. `sandbox --conf` does not
-  read the parquet file yet. See `docs/terrain.md`.
+  them again. See `docs/terrain.md`.
 - Container images (preview), `ghcr.io/ajkhattak/nextgen-sandbox`: ngen, the
   models, t-route, and the Sandbox and forcing environments, built from
   `docker/Dockerfile` by `./bootstrap.sh --all --skip subset` on Ubuntu 24.04
