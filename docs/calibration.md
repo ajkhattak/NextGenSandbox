@@ -96,7 +96,9 @@ This requires the updated ngen-cal submodule. After updating it, run
 
 Set `algorithm: pso` and point `settings_file` to a PSO settings YAML. Relative
 paths are resolved from the directory containing the project sandbox config.
-When omitted, the default is `configs/optimizers/pso.yaml`.
+When omitted, the default is `configs/optimizers/pso.yaml`. Launcher campaigns
+run with a copy saved for each gage; see
+[Sandbox Launcher](launcher.md#launcher-settings).
 
 ```yaml
 calibration:

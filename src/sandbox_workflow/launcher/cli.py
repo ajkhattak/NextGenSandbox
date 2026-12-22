@@ -87,6 +87,7 @@ HARD_FAILURE_STATES = {
 from sandbox_workflow import helper
 from sandbox_workflow.config_schema import check_launcher_sandbox_config
 from sandbox_workflow.config_paths import (  # how sandbox reads paths too
+    existing_folder,
     named_folders,
     resolve_config_paths,
     resolve_path,
@@ -170,6 +171,9 @@ class LauncherContext:
     slurm: dict[str, Any]
     skipped_scenarios: tuple["SkippedScenario", ...] = ()
     container: ContainerSettings | None = None
+    # The PSO settings behind calibration_workers; None for DDS. Each gage's
+    # configuration names a saved copy, so its job runs with the same values.
+    optimizer_settings: dict[str, Any] | None = None
 
     @property
     def log_dir(self) -> Path:
@@ -328,16 +332,32 @@ def container_data_dir(ctx: LauncherContext) -> Path | None:
     return path if path.is_dir() else None
 
 
+def pso_start_folder(ctx: LauncherContext) -> Path | None:
+    """The folder of initialization.best_path in the PSO settings, if it is a
+    full path that exists: the earlier run the swarm starts from."""
+    settings = getattr(ctx, "optimizer_settings", None) or {}
+    initialization = settings.get("initialization")
+    if not isinstance(initialization, dict) or not initialization.get("best_path"):
+        return None
+    path = Path(str(initialization["best_path"])).expanduser()
+    return existing_folder(str(path)) if path.is_absolute() else None
+
+
 def container_bind_paths(ctx: LauncherContext) -> list[str]:
     """Host folders mounted at the same path, so configuration paths work:
     the campaign's, the data folder, those of the files the configuration
-    names (forcing, observations, geopackages, ...), and container.bind."""
+    names (forcing, observations, geopackages, ...) and the PSO settings'
+    best_path, and container.bind."""
     folders = [ctx.output_dir, ctx.input_dir, ctx.launcher_dir]
     data_dir = container_data_dir(ctx)
     if data_dir is not None:
         folders.append(data_dir)
     paths = [str(Path(folder).expanduser().resolve()) for folder in folders]
-    for folder in named_folders(getattr(ctx, "sandbox_cfg", None)):
+    named = named_folders(getattr(ctx, "sandbox_cfg", None))
+    pso_start = pso_start_folder(ctx)
+    if pso_start is not None:
+        named.append(pso_start)
+    for folder in named:
         # Second, the real folder: a link inside a mounted folder leads there.
         for path in (folder, folder.resolve()):
             if not any(path.is_relative_to(mounted) for mounted in paths):
@@ -1424,6 +1444,11 @@ def load_context(config_file: Path, *, status_only: bool = False) -> LauncherCon
             launcher_settings.get("container"),
             launcher_dir,
         ),
+        optimizer_settings=(
+            calibration_settings.optimizer_settings
+            if calibration_settings.algorithm == "pso"
+            else None
+        ),
     )
 
 
@@ -2144,6 +2169,7 @@ def generated_config_paths(exp_config_dir: Path, gage_id: str) -> dict[str, Path
     return {
         "sandbox_main": gage_dir / f"sandbox_config_{gage_id}.yaml",
         "sandbox_restart": gage_dir / f"sandbox_config_{gage_id}_restart.yaml",
+        "pso_settings": gage_dir / f"pso_settings_{gage_id}.yaml",
         "sandbox_pso_warm_start": (
             gage_dir / f"sandbox_config_{gage_id}_pso_warm_start.yaml"
         ),
@@ -2171,8 +2197,15 @@ def generated_configs_need_refresh(
     expected_output_dir: Path | None = None,
     expected_scenario: str | None = None,
     expected_partitioning: dict[str, Any] | None = None,
+    expected_optimizer_settings: dict[str, Any] | None = None,
 ) -> bool:
     """Return whether launcher-owned YAML files use an obsolete schema."""
+    if expected_optimizer_settings is not None:
+        try:
+            if load_yaml(paths["pso_settings"]) != expected_optimizer_settings:
+                return True
+        except (OSError, yaml.YAMLError, ValueError):
+            return True
     expected_tasks = {
         "sandbox_main": ["calibration"],
         "sandbox_restart": ["restart"],
@@ -2206,6 +2239,10 @@ def generated_configs_need_refresh(
             and (simulation.get("partitioning") or {}) != expected_partitioning
         ):
             return True
+        if expected_optimizer_settings is not None:
+            optimizer = (config.get("calibration") or {}).get("optimizer") or {}
+            if optimizer.get("settings_file") != str(paths["pso_settings"].resolve()):
+                return True
         if expected_label is not None:
             current_label = simulation.get("label") or ""
             if current_label != expected_label:
@@ -2263,6 +2300,18 @@ def generate_config_files_for_gage(
 
     paths["sandbox_main"].parent.mkdir(parents=True, exist_ok=True)
     metadata_index_dir.mkdir(parents=True, exist_ok=True)
+
+    optimizer_settings = getattr(ctx, "optimizer_settings", None)
+    if optimizer_settings is not None:
+        # The job reads the settings when it starts, in a container from the
+        # image's files. This copy keeps it on the values its resources are for.
+        with paths["pso_settings"].open("w") as file:
+            yaml.safe_dump(
+                optimizer_settings, file, default_flow_style=False, sort_keys=False
+            )
+        sandbox_cfg["calibration"]["optimizer"]["settings_file"] = str(
+            paths["pso_settings"].resolve()
+        )
 
     with paths["sandbox_main"].open("w") as file:
         yaml.safe_dump(sandbox_cfg, file, default_flow_style=False, sort_keys=False)
@@ -5065,6 +5114,7 @@ def runner(
             expected_partitioning=(
                 ctx.sandbox_cfg.get("simulation", {}).get("partitioning") or {}
             ),
+            expected_optimizer_settings=getattr(ctx, "optimizer_settings", None),
         )
         if not progress.configured or refresh_generated_configs:
             if not progress.configured and "calibration" not in ctx.stages:

@@ -782,6 +782,7 @@ class TestLauncherSelection(unittest.TestCase):
                 {
                     "sandbox_main",
                     "sandbox_restart",
+                    "pso_settings",
                     "sandbox_pso_warm_start",
                     "pso_warm_start_settings",
                     "sandbox_validation",
@@ -793,6 +794,8 @@ class TestLauncherSelection(unittest.TestCase):
                 str(root / "outputs"),
             )
             self.assertNotIn("scenario", generated["simulation"])
+            self.assertFalse(paths["pso_settings"].exists())
+            self.assertNotIn("settings_file", generated["calibration"]["optimizer"])
             restart = yaml.safe_load(paths["sandbox_restart"].read_text())
             self.assertEqual(
                 restart["simulation"]["tasks"],
@@ -808,6 +811,113 @@ class TestLauncherSelection(unittest.TestCase):
             )
             self.assertEqual(restart["simulation"]["label"], "")
             self.assertNotIn("-j", run.call_args.args[0])
+
+    def test_pso_jobs_run_with_the_settings_their_resources_are_for(self):
+        """The host's default PSO settings and the image's can differ, and the
+        file can change while a job waits; the job uses the saved copy."""
+
+        def write_default(sandbox_dir, pool):
+            settings = sandbox_dir / "configs" / "optimizers" / "pso.yaml"
+            settings.parent.mkdir(parents=True, exist_ok=True)
+            settings.write_text(
+                yaml.safe_dump({"particles": 16, "pool": pool, "options": {"w": 0.9}})
+            )
+            return settings
+
+        for settings_file in (None, "my_pso.yaml"):
+            with self.subTest(settings_file=settings_file), \
+                    tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                host, image = root / "host", root / "image"
+                host_settings = write_default(host, 6)
+                write_default(image, 4)
+                optimizer = {"algorithm": "pso", "iterations": 25}
+                if settings_file is not None:
+                    optimizer["settings_file"] = settings_file
+                    host_settings = host_settings.rename(root / settings_file)
+                config_file = root / "launcher_pso.yaml"
+                config_file.write_text(
+                    yaml.safe_dump(
+                        {
+                            "general": {
+                                "input_dir": "inputs",
+                                "output_dir": "outputs",
+                                "gages": {"option": "ids", "ids": ["01109403"]},
+                            },
+                            "forcings": {"gages": "all"},
+                            "calibration": {
+                                "optimizer": optimizer,
+                                "objective": {"function": "kge"},
+                            },
+                            "simulation": {
+                                "tasks": ["calibration", "validation"],
+                                "gages": "all",
+                                "time": {
+                                    "calibration": {
+                                        "start": "2015-10-01",
+                                        "spinup": "12 months",
+                                        "evaluation": "2 years",
+                                    }
+                                },
+                            },
+                            "formulations": {
+                                "pet_cfe": {
+                                    "models": "PET, CFE, T-route",
+                                    "selection": "all",
+                                }
+                            },
+                            "launcher": {"container": {"image": "sandbox.sif"}},
+                        }
+                    )
+                )
+                paths = launcher.generated_config_paths(root / "outputs", "01109403")
+
+                def load_and_generate():
+                    with patch.object(launcher, "REPO_ROOT", host):
+                        context = launcher.load_context(config_file)
+                    self.assertTrue(
+                        launcher.generated_configs_need_refresh(
+                            paths,
+                            expected_optimizer_settings=context.optimizer_settings,
+                        )
+                    )
+                    launcher.generate_config_files_for_gage(
+                        context,
+                        "pet_cfe",
+                        {"models": "PET, CFE, T-ROUTE"},
+                        "pet_cfe",
+                        "01109403",
+                        root / "outputs",
+                        root / "metadata",
+                        configure=False,
+                    )
+                    self.assertFalse(
+                        launcher.generated_configs_need_refresh(
+                            paths,
+                            expected_optimizer_settings=context.optimizer_settings,
+                        )
+                    )
+                    return context.calibration_workers
+
+                def pools_in_the_image():
+                    pools = set()
+                    for name in ("sandbox_main", "sandbox_restart", "sandbox_validation"):
+                        settings = launcher.load_calibration_settings(
+                            yaml.safe_load(paths[name].read_text()), paths[name], image
+                        )
+                        pools.add(launcher.optimizer_worker_count(settings))
+                    return pools
+
+                self.assertEqual(load_and_generate(), 6)
+                self.assertEqual(pools_in_the_image(), {6})
+
+                # An edit applies to neither until the launcher reads it again.
+                host_settings.write_text(
+                    yaml.safe_dump({"particles": 16, "pool": 8, "options": {"w": 0.9}})
+                )
+                self.assertEqual(pools_in_the_image(), {6})
+                self.assertEqual(load_and_generate(), 8)
+                self.assertEqual(pools_in_the_image(), {8})
 
     def test_stale_generated_configs_are_detected(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -4591,6 +4701,42 @@ class TestLauncherContainer(unittest.TestCase):
                     str(root / "extra"),
                 ],
             )
+
+    def test_container_mounts_the_folder_pso_starts_from(self):
+        """ngen-cal only warns, and starts from the default parameters, when
+        it cannot read initialization.best_path."""
+        with tempfile.TemporaryDirectory() as tmp:
+            top = Path(tmp).resolve()
+            root = top / "campaign"
+            root.mkdir()
+            earlier = top / "earlier" / "pso_global_best"
+            earlier.mkdir(parents=True)
+            state = earlier / "a_parameter_df_state.parquet"
+            state.touch()
+            context = self.make_context(root)
+            campaign = [str(root / "outputs"), str(root / "inputs"), str(root)]
+            cases = [
+                (str(earlier), [str(earlier)]),
+                (str(state), [str(earlier)]),
+                ("~/earlier/pso_global_best", [str(earlier)]),
+                (str(root / "outputs" / "old"), []),
+                (str(top / "missing"), []),
+                ("earlier/pso_global_best", []),
+                (None, []),
+            ]
+            with patch.dict(os.environ, {"SANDBOX_DATA_DIR": "", "HOME": str(top)}):
+                for best_path, mounted in cases:
+                    with self.subTest(best_path=best_path):
+                        context.optimizer_settings = {
+                            "initialization": {"best_path": best_path}
+                        }
+                        self.assertEqual(
+                            launcher.container_bind_paths(context), campaign + mounted
+                        )
+                for settings in (None, {}, {"initialization": None}):
+                    with self.subTest(settings=settings):
+                        context.optimizer_settings = settings
+                        self.assertEqual(launcher.container_bind_paths(context), campaign)
 
     def test_container_never_mounts_the_root_folder(self):
         with tempfile.TemporaryDirectory() as tmp:

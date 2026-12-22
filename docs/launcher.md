@@ -215,6 +215,12 @@ per model produce one Slurm job requesting `32G` and eight MPI ranks. Walltime
 is not multiplied because the particle workers run concurrently. Validation
 uses one worker and its own resource settings.
 
+The launcher saves the PSO settings with each gage's configuration, as
+`pso_settings_<gage_id>.yaml`, and the job runs with that copy, on the host and
+in a container. An edit to your PSO settings file therefore does not reach
+submitted jobs, or a coordinator that is already running. It applies to the
+unfinished gages, with matching resources, the next time you start the launcher.
+
 For either stage, `mem_per_cpu` can replace `memory` (do not set both). The
 launcher multiplies it by the basin's requested MPI tasks per model and, for
 calibration, by the effective PSO pool. It submits the result as one `--mem`
@@ -302,7 +308,9 @@ configuration work unchanged:
   folder;
 - `SANDBOX_DATA_DIR`;
 - the folders of the files the configuration names, such as your forcing,
-  observation, and geopackage folders, wherever they are.
+  observation, and geopackage folders, wherever they are;
+- the folder of `initialization.best_path` in your PSO settings, when given as
+  a full path.
 
 List a folder under `bind` only if the runs read something else from it: a
 model `basefile` or `calib_params_file` given by its full path, or the folder

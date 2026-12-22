@@ -200,8 +200,9 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   worker jobs. The computer running the launcher then needs only
   `./bootstrap.sh --sandbox` and Apptainer. The campaign's output and input
   folders, the launcher YAML's folder, `SANDBOX_DATA_DIR`, the folders of the
-  files the configuration names (forcing, observations, geopackages), and those
-  in `launcher.container.bind` are mounted at their own paths; runs start with a
+  files the configuration names (forcing, observations, geopackages), the
+  folder a PSO run starts from (`initialization.best_path`), and those in
+  `launcher.container.bind` are mounted at their own paths; runs start with a
   clean environment, plus the job's temporary folder (`TMPDIR`), which
   `outputs.local_routing_output` needs. Without the setting, nothing changes.
   The Container
@@ -418,6 +419,13 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
+- PSO launcher jobs now always run with the settings (`particles`, `pool`, and
+  the rest) that their MPI tasks and memory were requested for. The launcher
+  saves them with each gage's configuration, as `pso_settings_<gage_id>.yaml`.
+  Before, the job read the settings file when it started: in a container without
+  `calibration.optimizer.settings_file`, that was the image's own default, and an
+  edit made while a job waited in the queue changed its pool but not its
+  resources. Unfinished campaigns get the copy the next time the launcher starts.
 - Running a `control` simulation again in the same output folder no longer stops
   ngen when `simulation.outputs.per_formulation_nexus_files` is `true`. ngen does
   not replace an existing `formulation_default_nexuses.nc`; `sandbox --run` now
