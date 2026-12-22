@@ -115,6 +115,11 @@ Use paths inside the container in the configuration: relative paths, which
 are taken from the configuration file's folder, or paths under `/work` and
 `/data`.
 
+Docker does not pass your shell's variables in. Add `-e API_USGS_PAT` when
+Sandbox gets streamflow from USGS, so it uses your
+[API key](observations.md#api-key), and `-e TMPDIR=/tmp` with
+`simulation.outputs.local_routing_output: true`.
+
 For a shell with the environment loaded:
 
 ```bash
@@ -164,6 +169,49 @@ apptainer run --cleanenv --env SANDBOX_DATA_DIR=/path/to/sandbox_data \
 - `SANDBOX_DATA_DIR` is your data folder: the image's `/data` is read-only.
 - `apptainer run`, not `apptainer exec`: `run` loads the Sandbox environment
   first, as `docker run` does.
+
+`--cleanenv` also keeps out two variables that some runs need. Pass them in
+yourself:
+
+**`TMPDIR`**, for `simulation.outputs.local_routing_output: true`. Without it,
+calibration and validation stop with `Local routing output requires a writable
+TMPDIR`. Pass the job's temporary folder, and mount it. As a Slurm job on one
+node:
+
+```bash
+#!/bin/bash
+#SBATCH --nodes=1
+#SBATCH --ntasks=4
+#SBATCH --time=04:00:00
+
+module load apptainer          # the name on your system
+export TMPDIR="${TMPDIR:-/tmp}"   # some systems give each job its own folder
+
+apptainer run --cleanenv \
+  --env SANDBOX_DATA_DIR=/path/to/sandbox_data \
+  --env TMPDIR="$TMPDIR" --bind "$TMPDIR" \
+  nextgen-sandbox.sif --conf --run -i my_project.yaml
+```
+
+Set `--ntasks` to at least the number of processes in your configuration
+(`simulation.partitioning`, times `pool` with PSO).
+
+**`API_USGS_PAT`**, your USGS [API key](observations.md#api-key), when Sandbox
+gets streamflow from USGS: calibration without local observation files,
+`sandbox download usgs_streamflow`, and `sandbox --subset`. Without it, USGS
+allows only a few requests per hour. Before `apptainer run`:
+
+```bash
+export APPTAINERENV_API_USGS_PAT="$API_USGS_PAT"
+```
+
+Apptainer sets every `APPTAINERENV_NAME` as `NAME` in the container, also with
+`--cleanenv` (SingularityCE: `SINGULARITYENV_NAME`). Use this for keys instead of
+`--env`, which shows the key to other users of the computer in the process list.
+Compute nodes often have no internet access: download the streamflow
+beforehand instead (see
+[Download Local USGS Streamflow](observations.md#download-local-usgs-streamflow)),
+and the run needs no key.
 
 The [first run](tutorial_offline.md), with its output kept in the current
 folder:
