@@ -4507,7 +4507,8 @@ class TestLauncherContainer(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             context = self.make_context(root, bind=[root / "extra"])
-            with patch.dict(os.environ, {"SANDBOX_DATA_DIR": str(root / "data")}), \
+            environment = {"SANDBOX_DATA_DIR": str(root / "data"), "TMPDIR": tmp}
+            with patch.dict(os.environ, environment), \
                     patch.object(
                         launcher.shutil,
                         "which",
@@ -4525,10 +4526,27 @@ class TestLauncherContainer(unittest.TestCase):
                     "--bind", str(root),
                     "--bind", str(root / "data"),
                     "--bind", str(root / "extra"),
+                    "--env", f"TMPDIR={tmp}",
+                    "--bind", tmp,
                     str(root / "sandbox.sif"),
                     "sandbox", "--conf", "-i", "x.yaml",
                 ],
             )
+
+    def test_container_uses_only_a_writable_temporary_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            odd = Path(tmp) / "a,b"
+            odd.mkdir()
+            for value, expected in (
+                (tmp, tmp),
+                ("", None),
+                ("relative", None),
+                (f"{tmp}/missing", None),
+                (str(odd), None),
+            ):
+                with self.subTest(value=value), \
+                        patch.dict(os.environ, {"TMPDIR": value}):
+                    self.assertEqual(launcher.container_temporary_dir(), expected)
 
     def test_container_command_leaves_out_a_missing_data_folder(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -4654,6 +4672,53 @@ class TestLauncherContainer(unittest.TestCase):
                     "FOO=a b",
                 ],
             )
+
+
+    def test_worker_script_passes_the_jobs_temporary_folder(self):
+        """outputs.local_routing_output needs TMPDIR, which --cleanenv drops."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            job_tmp = root / "job 42"
+            job_tmp.mkdir()
+            context = self.make_context(root)
+            # The folder is the job's, not that of the process writing the script.
+            with patch.dict(os.environ, {"TMPDIR": str(root / "extra")}):
+                path = launcher.write_slurm_worker_script(context)
+            self.assertNotIn(f"TMPDIR={root}", path.read_text())
+            tools = root / "bin"
+            tools.mkdir()
+            fake = tools / "apptainer"
+            fake.write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$@" > "$CALLS"\n')
+            fake.chmod(0o755)
+            calls = root / "calls.txt"
+            image_and_run = [
+                str(root / "sandbox.sif"), "sandbox", "--run", "-i", "/project/x.yaml",
+            ]
+            passed = ["--env", f"TMPDIR={job_tmp}", "--bind", str(job_tmp)]
+            for value, expected in (
+                (str(job_tmp), passed),
+                (str(root / "missing"), []),
+                (None, []),
+            ):
+                with self.subTest(TMPDIR=value):
+                    env = {
+                        "PATH": f"{tools}:/usr/bin:/bin",
+                        "CALLS": str(calls),
+                        "SANDBOX_FILE": "/project/x.yaml",
+                        "SANDBOX_STAGE": "calibration",
+                    }
+                    if value is not None:
+                        env["TMPDIR"] = value
+                    subprocess.run(
+                        ["bash", str(path)], check=True, capture_output=True, env=env
+                    )
+                    lines = calls.read_text().splitlines()
+
+                    self.assertEqual(lines[-5:], image_and_run)
+                    self.assertEqual(lines[-9:-5] if expected else [], expected)
+                    self.assertEqual(
+                        any("TMPDIR" in line for line in lines), bool(expected)
+                    )
 
 
 if __name__ == "__main__":

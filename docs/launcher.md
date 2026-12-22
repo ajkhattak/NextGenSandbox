@@ -289,7 +289,8 @@ configuration work unchanged: the campaign's output folder, its input folder,
 the launcher YAML's folder, and `SANDBOX_DATA_DIR`. List any other folder the
 runs read, such as a geopackage or forcing folder elsewhere, under `bind`.
 
-Runs start with a clean environment (`--cleanenv`): only `SANDBOX_DATA_DIR`
+Runs start with a clean environment (`--cleanenv`): only `SANDBOX_DATA_DIR`,
+the job's temporary folder (`TMPDIR`, used by `outputs.local_routing_output`),
 and the values in `slurm.environment` are passed in. ngen runs with the
 image's own OpenMPI on the job's node, as each worker job uses one node.
 `sandbox-launcher check` shows the image, the container command it found, and

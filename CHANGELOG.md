@@ -201,7 +201,9 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   `./bootstrap.sh --sandbox` and Apptainer. The campaign's output and input
   folders, the launcher YAML's folder, `SANDBOX_DATA_DIR`, and the folders in
   `launcher.container.bind` are mounted at their own paths; runs start with a
-  clean environment. Without the setting, nothing changes. The Container
+  clean environment, plus the job's temporary folder (`TMPDIR`), which
+  `outputs.local_routing_output` needs. Without the setting, nothing changes.
+  The Container
   workflow also runs the first tutorial run read-only and as a user, as
   Apptainer does. See "Run in a Container" in `docs/launcher.md`, and
   "Apptainer (HPC)" in `docs/container.md`.

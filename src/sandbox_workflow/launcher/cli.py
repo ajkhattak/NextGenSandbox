@@ -341,10 +341,20 @@ def container_bind_paths(ctx: LauncherContext) -> list[str]:
     return unique_ordered(paths)
 
 
+def container_temporary_dir() -> str | None:
+    """This process's TMPDIR, when the container can use it. Runs with
+    outputs.local_routing_output write t-route output there."""
+    path = os.environ.get("TMPDIR", "")
+    if not path.startswith("/") or "," in path or ":" in path:
+        return None
+    return path if os.path.isdir(path) and os.access(path, os.W_OK) else None
+
+
 def container_command(
     ctx: LauncherContext,
     runtime: str,
     args: list[str],
+    temporary_dir: str | None = None,
 ) -> list[str]:
     """``<runtime> run`` of the image's entry point, which loads the Sandbox
     environment, with a clean environment (no host Sandbox, LD_PRELOAD or
@@ -355,6 +365,8 @@ def container_command(
         command.extend(["--env", f"SANDBOX_DATA_DIR={data_dir}"])
     for path in container_bind_paths(ctx):
         command.extend(["--bind", path])
+    if temporary_dir is not None:
+        command.extend(["--env", f"TMPDIR={temporary_dir}", "--bind", temporary_dir])
     command.extend([ctx.container.image, "sandbox", *args])
     return command
 
@@ -376,7 +388,7 @@ def sandbox_command(
         )
     else:
         runtime = container_runtime()
-    return container_command(ctx, runtime, args)
+    return container_command(ctx, runtime, args, container_temporary_dir())
 
 
 def default_config_file() -> Path:
@@ -2946,7 +2958,9 @@ def render_container_worker_lines(
     container_run: list[str],
 ) -> list[str]:
     """Worker steps that run sandbox in launcher.container's image."""
-    command = " ".join(shlex.quote(part) for part in container_run)
+    # The image and "sandbox" come last, after the job's own options.
+    options = " ".join(shlex.quote(part) for part in container_run[:-2])
+    image = " ".join(shlex.quote(part) for part in container_run[-2:])
     lines = [
         "",
         "unset PYTHONPATH",
@@ -2970,7 +2984,17 @@ def render_container_worker_lines(
         )
     lines.extend(
         [
-            f'SANDBOX_COMMAND=("$CONTAINER_RUNTIME" {command})',
+            f'SANDBOX_COMMAND=("$CONTAINER_RUNTIME" {options})',
+            "# The job's temporary folder, used by outputs.local_routing_output",
+            'case "${TMPDIR:-}" in',
+            "    *[:,]*) ;;",
+            "    /*)",
+            '        if [ -d "$TMPDIR" ] && [ -w "$TMPDIR" ]; then',
+            '            SANDBOX_COMMAND+=(--env "TMPDIR=$TMPDIR" --bind "$TMPDIR")',
+            "        fi",
+            "        ;;",
+            "esac",
+            f"SANDBOX_COMMAND+=({image})",
             "",
             'if [ -z "${SANDBOX_FILE:-}" ]; then',
             '    echo "ERROR: SANDBOX_FILE must be exported by the launcher."',
