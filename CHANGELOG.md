@@ -208,7 +208,9 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   which can also combine their attributes in one parquet file. Hawaii,
   Alaska, and Puerto Rico use their own projections. Rasters from an earlier
   run, or in the folder given with `--rasters`, are reused; `--rebuild` generates
-  them again. See `docs/terrain.md`.
+  them again. With an NLCD raster (`--nlcd`), it also computes the vegetation type
+  (`IVGTYP_nlcd`). With `base_gpkg` and `output_gpkg` in the configuration file,
+  it writes the attributes to a copy of a geopackage. See `docs/terrain.md`.
 - Container images (preview), `ghcr.io/ajkhattak/nextgen-sandbox`: ngen, the
   models, t-route, and the Sandbox and forcing environments, built from
   `docker/Dockerfile` by `./bootstrap.sh --all --skip subset` on Ubuntu 24.04

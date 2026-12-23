@@ -25,6 +25,7 @@ sandbox terrain /path/to/hi_ngen.gpkg --dem /path/to/DEM90.tif --output /path/to
 | `--dem` | DEM that covers the geopackage, with elevations in meters: a file or VRT, or an `s3://` or `https://` address. Not needed when rasters are reused. |
 | `--output` | Folder for the results. |
 | `--rasters` | Reuse the rasters in this folder (see [Reuse Rasters](#reuse-rasters)). |
+| `--nlcd` | NLCD land cover raster. Also computes the vegetation type, `IVGTYP_nlcd`. |
 | `--rebuild` | Generate the rasters again from `--dem`, replacing the whole `dem/<name>/` folder in the output folder. |
 | `--aggregate-factor` | Coarsen the DEM by this factor first. Default `1`, the DEM's own resolution. |
 
@@ -56,16 +57,43 @@ sandbox terrain -i terrain_config.yaml --rebuild   # generate all rasters again
 | `dem` | As `--dem`. |
 | `output_dir` | As `--output`, for all geopackages. |
 | `rasters` | As `--rasters`. With several geopackages, `*` stands for what `*` matches in `gpkgs`: with the pattern above, `/path/to/dem/VPUID*` is `/path/to/dem/VPUID09` for `HUC_VPUID09.gpkg`. |
+| `nlcd` | As `--nlcd`. |
 | `aggregate_factor` | As `--aggregate-factor`. |
 | `combined_parquet` | `true` also writes the attributes of all geopackages to `combined_divide_attributes.parquet`. Default `false`. |
+| `base_gpkg`, `output_gpkg` | Write the attributes to a geopackage (see [Write a Geopackage](#write-a-geopackage)). |
 
 Relative paths are taken from the folder of the configuration file. All
 geopackages are checked first, and nothing runs if one has a problem. They then
 run one after another; if one fails, the others still run, the failed ones are
 listed at the end, and the combined file is not written. `--resume` skips a
-geopackage that has a parquet file, whatever settings it was made with. The
-combined file needs the same columns in every geopackage, and divide IDs that are
-in only one of them.
+geopackage that has a parquet file, whatever settings it was made with, except
+that with `nlcd` its vegetation type must come from that file. The combined file
+needs the same columns in every geopackage, and divide IDs that are in only one
+of them.
+
+## Write a Geopackage
+
+To put the attributes in a hydrofabric geopackage, such as one that covers all
+regions, name it and the new file in the configuration file:
+
+```yaml
+terrain:
+  gpkgs: "/path/to/hydrofabric/HUC_VPUID*.gpkg"
+  dem: "/path/to/DEM90.tif"
+  nlcd: "/path/to/Annual_NLCD_LndCov_2021_CU_C1V1.tif"
+  output_dir: "/path/to/output"
+  base_gpkg: "/path/to/conus.gpkg"
+  output_gpkg: "/path/to/conus_new_attributes.gpkg"
+```
+
+- `output_gpkg` is a copy of `base_gpkg` with the computed attributes replaced in
+  its `divide-attributes` layer. Everything else stays the same, and `base_gpkg`
+  is not changed.
+- `base_gpkg` must have the same divides as the geopackages in `gpkgs`. This is
+  checked before anything runs.
+- `output_gpkg` must not exist yet, and is written only when all geopackages are
+  done.
+- Without `nlcd`, `IVGTYP_nlcd` stays as it is in `base_gpkg`.
 
 ## Reuse Rasters
 
@@ -109,8 +137,10 @@ Rasters without a `rasters.json` are reused with a note.
 `<name>` is the geopackage's filename without `.gpkg`.
 
 The parquet file has one row per `divide_id`, with `giuh`, `twi`, `width_dist`,
-`N_nash_surface`, `K_nash_surface`, `terrain_slope`, and `terrain_aspect`. If the
-geopackage has a `divide-attributes` layer, its other columns are included too.
+`N_nash_surface`, `K_nash_surface`, `terrain_slope` (degrees), and
+`terrain_aspect`. With an NLCD raster it also has `IVGTYP_nlcd`: the two main
+vegetation types of the divide and their fractions. If the geopackage has a
+`divide-attributes` layer, its other columns are included too.
 A divide too small for the DEM gets default values, as in `sandbox --subset`.
 
 To use the parquet file in `sandbox --conf`, set `general.divide_attributes` (see

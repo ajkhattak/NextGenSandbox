@@ -25,9 +25,17 @@ terrain:
   # gpkgs "/path/to/HUC_VPUID*.gpkg", HUC_VPUID09.gpkg uses /path/to/dem/VPUID09.
   # rasters: "/path/to/dem/VPUID*"
 
+  # NLCD land cover raster: also compute the vegetation type, IVGTYP_nlcd.
+  # nlcd: "/path/to/Annual_NLCD_LndCov_2021_CU_C1V1.tif"
+
   # Coarsen the DEM by this factor first. Default 1, its own resolution.
   # aggregate_factor: 1
 
   # Also write the attributes of all geopackages to one file,
   # combined_divide_attributes.parquet.
   combined_parquet: false
+
+  # Also write a copy of base_gpkg, which has the same divides as gpkgs, with the
+  # computed attributes. base_gpkg is not changed.
+  # base_gpkg: "/path/to/hydrofabric.gpkg"
+  # output_gpkg: "/path/to/hydrofabric_new_attributes.gpkg"

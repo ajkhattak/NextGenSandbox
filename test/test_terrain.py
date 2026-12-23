@@ -2,6 +2,7 @@ import contextlib
 import io
 import re
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 import unittest
@@ -9,9 +10,11 @@ from pathlib import Path
 from unittest import mock
 
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 import yaml
 
-from sandbox_workflow import cli, terrain, terrain_config
+from sandbox_workflow import cli, terrain, terrain_config, terrain_gpkg
 
 ROOT = Path(__file__).resolve().parents[1]
 R_DIR = ROOT / "src" / "sandbox_subset"
@@ -55,10 +58,10 @@ class TestTerrainCommand(unittest.TestCase):
             self.run_terrain(*extra, **kwargs)
         self.assertIn(message, " ".join(self.stderr.getvalue().split()))
 
-    def command(self, dem="", rasters="", factor="1"):
+    def command(self, dem="", rasters="", factor="1", nlcd=""):
         return [
             "Rscript", str(R_DIR / "terrain.R"), str(self.gpkg), str(dem), str(rasters),
-            str(self.output), factor, str(ROOT),
+            str(self.output), factor, str(nlcd), str(ROOT),
         ]
 
     def test_geopackage_without_a_gage_id_runs(self):
@@ -69,6 +72,13 @@ class TestTerrainCommand(unittest.TestCase):
     def test_dem_address_is_passed_unchanged(self):
         _, command = self.run_terrain(dem="s3://bucket/dem.vrt")
         self.assertEqual(command, self.command(dem="s3://bucket/dem.vrt"))
+
+    def test_nlcd_is_passed(self):
+        nlcd = self.folder / "nlcd.tif"
+        self.assert_rejected("NLCD file not found", "--nlcd", nlcd)
+        nlcd.touch()
+        _, command = self.run_terrain("--nlcd", nlcd)
+        self.assertEqual(command, self.command(dem=self.dem, nlcd=nlcd))
 
     def test_failure_is_reported(self):
         code, _ = self.run_terrain(returncode=1)
@@ -251,6 +261,147 @@ class TestTerrainConfig(unittest.TestCase):
         sample = yaml.safe_load((ROOT / "configs" / "terrain_config.yaml").read_text())
         self.assertEqual(list(sample), ["terrain"])
         self.assertLessEqual(set(sample["terrain"]), set(terrain_config.KEYS))
+
+
+class TestTerrainGeopackage(unittest.TestCase):
+    """base_gpkg and output_gpkg, with a stand-in for the R step."""
+
+    COLUMNS = [*terrain_gpkg.TERRAIN_COLUMNS, terrain_gpkg.VEGETATION_COLUMN]
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name).resolve()
+        for name in ("dem.tif", "nlcd.tif"):
+            (self.folder / name).touch()
+        # Regions in another order than the base, which has another order than the results.
+        self.regions = {"HUC_01": ["cat-9", "cat-10"], "HUC_02": ["cat-2"]}
+        for name, ids in self.regions.items():
+            self.write_gpkg(self.folder / f"{name}.gpkg", ids)
+        self.base = self.folder / "conus.gpkg"
+        self.write_gpkg(self.base, ["cat-2", "cat-9", "cat-10"])
+        self.new = self.folder / "new" / "conus_new.gpkg"
+
+    def write_gpkg(self, path, ids, columns=None):
+        columns = self.COLUMNS if columns is None else columns
+        connection = sqlite3.connect(path)
+        with connection:
+            connection.execute("CREATE TABLE divides (fid INTEGER PRIMARY KEY, divide_id TEXT)")
+            connection.execute(
+                'CREATE TABLE "divide-attributes" (fid INTEGER PRIMARY KEY, divide_id TEXT, "mean.slope" REAL'
+                + "".join(f', "{name}"' for name in columns) + ")"
+            )
+            connection.execute("CREATE TABLE gpkg_contents (table_name TEXT, last_change TEXT)")
+            connection.execute("INSERT INTO gpkg_contents VALUES ('divide-attributes', 'old'), ('divides', 'old')")
+            connection.executemany("INSERT INTO divides (divide_id) VALUES (?)", [(i,) for i in ids])
+            connection.executemany(
+                f'INSERT INTO "divide-attributes" VALUES (NULL, ?, 5.5{", ?" * len(columns)})',
+                [(i, *["old"] * len(columns)) for i in ids],
+            )
+        connection.close()
+
+    def read(self, path, columns, table="divide-attributes"):
+        connection = sqlite3.connect(path)
+        try:
+            selected = ", ".join(f'"{name}"' for name in columns)
+            return connection.execute(f'SELECT {selected} FROM "{table}" ORDER BY rowid').fetchall()
+        finally:
+            connection.close()
+
+    def run_config(self, *extra, fail=(), **changes):
+        settings = {"gpkgs": "HUC_*.gpkg", "dem": "dem.tif", "nlcd": "nlcd.tif", "output_dir": "out",
+                    "base_gpkg": "conus.gpkg", "output_gpkg": "new/conus_new.gpkg", **changes}
+        path = self.folder / "terrain.yaml"
+        path.write_text(yaml.safe_dump({"terrain": {k: v for k, v in settings.items() if v is not None}}))
+        self.stdout, self.stderr = io.StringIO(), io.StringIO()
+        commands = []
+
+        def r_step(command):
+            commands.append(Path(command[2]).stem)
+            if commands[-1] in fail:
+                return mock.Mock(returncode=1)
+            rasters = Path(command[5]) / "dem" / commands[-1]
+            rasters.mkdir(parents=True, exist_ok=True)
+            for name in terrain.RASTERS:
+                (rasters / name).touch()
+            ids = sorted(self.regions[commands[-1]])
+            number = [float(i[4:]) for i in ids]
+            data = {"divide_id": ids, **{
+                name: number if kind == "REAL" else [f"{name} {i}" for i in ids]
+                for name, kind in terrain_gpkg.TERRAIN_COLUMNS.items()
+            }}
+            # As in R: without NLCD the column is copied from the geopackage.
+            data["IVGTYP_nlcd"] = [None if i == "cat-9" else f"veg {i}" for i in ids] if command[7] else ["old"] * len(ids)
+            table = pa.table(data).replace_schema_metadata({"sandbox_nlcd": command[7]})
+            pq.write_table(table, Path(command[5]) / f"{commands[-1]}_divide_attributes.parquet")
+            return mock.Mock(returncode=0)
+
+        with mock.patch.object(terrain.subprocess, "run", side_effect=r_step):
+            with contextlib.redirect_stdout(self.stdout), contextlib.redirect_stderr(self.stderr):
+                code = terrain.main(["-i", str(path), *extra], ROOT, lambda: "Rscript")
+        return code, commands
+
+    def test_computed_columns_are_replaced_by_divide_id_and_nothing_else(self):
+        before = self.base.read_bytes()
+        code, _ = self.run_config()
+        self.assertEqual(code, 0, self.stderr.getvalue())
+        self.assertEqual(
+            self.read(self.new, ["fid", "divide_id", "mean.slope", "terrain_slope", "giuh", "IVGTYP_nlcd"]),
+            [(1, "cat-2", 5.5, 2.0, "giuh cat-2", "veg cat-2"),
+             (2, "cat-9", 5.5, 9.0, "giuh cat-9", None),
+             (3, "cat-10", 5.5, 10.0, "giuh cat-10", "veg cat-10")],
+        )
+        changes = dict(self.read(self.new, ["table_name", "last_change"], "gpkg_contents"))
+        self.assertEqual(changes["divides"], "old")
+        self.assertNotEqual(changes["divide-attributes"], "old")
+        self.assertEqual(self.base.read_bytes(), before)
+        self.assertEqual([path.name for path in self.new.parent.iterdir()], ["conus_new.gpkg"])
+
+    def test_without_nlcd_the_vegetation_stays_and_is_noted(self):
+        code, _ = self.run_config(nlcd=None)
+        self.assertEqual(code, 0, self.stderr.getvalue())
+        self.assertEqual({row[0] for row in self.read(self.new, ["IVGTYP_nlcd"])}, {"old"})
+        self.assertIn("NOTE: IVGTYP_nlcd is as in", self.stdout.getvalue())
+
+    def test_missing_columns_are_added(self):
+        self.base.unlink()
+        self.write_gpkg(self.base, ["cat-2", "cat-9", "cat-10"], columns=[])
+        self.assertEqual(self.run_config()[0], 0, self.stderr.getvalue())
+        self.assertEqual(self.read(self.new, ["terrain_slope"]), [(2.0,), (9.0,), (10.0,)])
+
+    def test_problems_are_found_before_the_run(self):
+        for ids in (["cat-2", "cat-9"], ["cat-2", "cat-9", "cat-10", "cat-11"], ["cat-2", "cat-9", "cat-10", "cat-10"]):
+            self.base.unlink()
+            self.write_gpkg(self.base, ids)
+            self.assertEqual(self.run_config(), (1, []))
+        self.base.write_text("not a geopackage")
+        self.assertEqual(self.run_config(), (1, []))
+        self.assertIn("cannot read the divide IDs", self.stderr.getvalue())
+        self.new.parent.mkdir()
+        self.new.touch()
+        self.assertEqual(self.run_config(), (1, []))
+        self.assertIn("already exists", self.stderr.getvalue())
+
+    def test_nothing_is_written_after_a_failure_and_resume_finishes(self):
+        self.assertEqual(self.run_config(fail=["HUC_02"]), (1, ["HUC_01", "HUC_02"]))
+        self.assertFalse(self.new.exists())
+        self.assertEqual(self.run_config("--resume"), (0, ["HUC_02"]))
+        self.assertTrue(self.new.exists())
+
+    def test_resume_repeats_results_without_this_vegetation(self):
+        self.run_config(nlcd=None, base_gpkg=None, output_gpkg=None)
+        self.assertEqual(self.run_config("--resume"), (0, ["HUC_01", "HUC_02"]))
+        self.assertEqual(self.read(self.new, ["IVGTYP_nlcd"]), [("veg cat-2",), (None,), ("veg cat-10",)])
+
+    def test_settings_are_checked(self):
+        for changes, message in (
+            ({"output_gpkg": None}, "give both, or neither"),
+            ({"output_gpkg": "new.parquet"}, "must end in .gpkg"),
+            ({"base_gpkg": "missing.gpkg"}, "terrain.base_gpkg: file not found"),
+            ({"nlcd": "missing.tif"}, "terrain.nlcd: file not found"),
+        ):
+            self.assertEqual(self.run_config(**changes), (1, []))
+            self.assertIn(message, self.stderr.getvalue())
 
 
 @unittest.skipIf(shutil.which("Rscript") is None, "Rscript is not available")
