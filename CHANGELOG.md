@@ -223,10 +223,11 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   (`test/smoke_test_mpi_restart.py`; see "MPI and Restart Check" in
   `docs/testing.md`). Pull requests that change the build or container files run
   the same checks. On `main` it then publishes them as `latest` and `full`, and
-  a version tag `v1.2.3` as `1.2.3`, `1.2`, `1.2.3-full` and `1.2-full`. See "Use the
-  Container" in `docs/install.md`, and `docs/container.md`, which also shows how
-  to pass `TMPDIR` (for `outputs.local_routing_output`) and your USGS API key
-  into a run you start yourself.
+  as `sha-<commit>` and `sha-<commit>-full`, which are never replaced; a version
+  tag `v1.2.3` as `1.2.3`, `1.2`, `1.2.3-full` and `1.2-full`. `docs/container.md`
+  has a checklist for HPC, from the clone to a running campaign, the choice of
+  an image, the folders and variables a container sees (such as `TMPDIR` and
+  your USGS API key), and Docker commands that write files as you, not root.
 - `launcher.container` runs every `sandbox` command of a Sandbox Launcher
   campaign in the container image with Apptainer (or SingularityCE):
   `--conf` while preparing, and `--conf` and `--run` in local runs and Slurm
@@ -238,12 +239,16 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   (`initialization.best_path`), and those in `launcher.container.bind` are
   mounted at their own paths; runs start with a clean environment, plus the
   job's temporary folder (`TMPDIR`), which `outputs.local_routing_output`
-  needs, and your USGS API key (`API_USGS_PAT`), if set. The launcher checks the image once when a campaign starts, and in
-  `sandbox-launcher check`: that it runs, and that its Sandbox accepts the
-  campaign's configuration. Without the setting, nothing changes. The Container
+  needs, and your USGS API key (`API_USGS_PAT`), if set. The launcher checks the
+  image once when a campaign starts, and in `sandbox-launcher check`: that it
+  runs, and that its Sandbox accepts the campaign's configuration. It shows the
+  commits of the image and the launcher, and at each start saves them in
+  `<output_dir>/launcher/<campaign_name>_container_image.jsonl`, so a campaign
+  can be reproduced; it warns when a campaign continues with an image of another
+  commit. Without the setting, nothing changes. The Container
   workflow also runs the first tutorial run read-only and as a user, as
   Apptainer does. See "Run in a Container" in `docs/launcher.md`, and
-  "Apptainer (HPC)" in `docs/container.md`.
+  "HPC Checklist" in `docs/container.md`.
 - `sandbox download usgs_streamflow -i <config>` downloads the streamflow a
   Sandbox or Sandbox Launcher configuration needs: its gages, from the start
   of its first simulation period (spinup included) to the end of its last, into

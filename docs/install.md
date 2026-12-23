@@ -122,25 +122,11 @@ or t-route. The images are for Linux on x86-64 (`linux/amd64`).
 | --- | --- | --- |
 | Run `sandbox` on a workstation | Docker | [Run It](container.md#run-it) |
 | Run `sandbox` on HPC | Apptainer | [Apptainer](container.md#apptainer-hpc) |
-| Run Sandbox Launcher campaigns | Apptainer, and the Sandbox environment (below) | [Run in a Container](launcher.md#run-in-a-container) |
+| Run Sandbox Launcher campaigns on HPC | Apptainer, and the Sandbox environment | [HPC Checklist](container.md#hpc-checklist) |
 
 Sandbox Launcher itself runs outside the container, so it needs the repository
-and its Python environment, but not ngen, the models, or t-route:
-
-```bash
-git clone --recurse-submodules https://github.com/ajkhattak/NextGenSandbox.git
-cd NextGenSandbox
-source ./sandbox_activate.sh
-./bootstrap.sh --sandbox
-source ./sandbox_activate.sh
-```
-
-On HPC, first set the build and data folders in `sandbox_settings.sh`, and load
-the Apptainer module there. It is the only module you need: leave out the
-compiler, MPI, and NetCDF modules, which can conflict with it.
-
-Subsetting (`sandbox --subset`) needs the full image,
-`ghcr.io/ajkhattak/nextgen-sandbox:full`.
+and its Python environment (`./bootstrap.sh --sandbox`), but not ngen, the
+models, or t-route. The checklist has every step.
 
 ## Quick Path
 

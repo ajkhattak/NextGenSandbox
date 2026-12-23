@@ -8,7 +8,8 @@ name: Container
 # ghcr.io/<owner>/nextgen-sandbox; other runs publish nothing. Pull requests
 # that change the build or container files run it too, to test the image.
 #
-# Tags:   main          -> latest, full
+# Tags:   main          -> latest, full, and sha-<commit>, sha-<commit>-full,
+#                          which are never replaced
 #         tag v1.2.3    -> 1.2.3, 1.2, and 1.2.3-full, 1.2-full
 on:
   push:
@@ -103,6 +104,7 @@ jobs:
           flavor: latest=false
           tags: |
             type=raw,value=${{ matrix.main_tag }},enable={{is_default_branch}}
+            type=sha,format=long,suffix=${{ matrix.suffix }},enable={{is_default_branch}}
             type=semver,pattern={{version}},suffix=${{ matrix.suffix }}
             type=semver,pattern={{major}}.{{minor}},suffix=${{ matrix.suffix }}
 
@@ -181,6 +183,9 @@ jobs:
           apptainer build nextgen-sandbox.sif "docker-archive:$RUNNER_TEMP/image.tar"
           rm "$RUNNER_TEMP/image.tar"
           ls -lh nextgen-sandbox.sif
+          # Sandbox Launcher records this label with each campaign.
+          apptainer exec nextgen-sandbox.sif cat /.singularity.d/labels.json |
+            grep "org.opencontainers.image.revision.*$GITHUB_SHA"
 
       # OpenMPI allows one process per physical core, and the runner may have
       # fewer than the test's 3 processes: let it start more.
@@ -219,6 +224,15 @@ jobs:
             exit 1
           fi
           for tag in $TAGS; do
+            # A commit's tag keeps its first image, also when a run is repeated.
+            case "$tag" in
+              *:sha-*)
+                if docker manifest inspect "$tag" >/dev/null 2>&1; then
+                  echo "$tag is already published"
+                  continue
+                fi
+                ;;
+            esac
             docker tag ${{ matrix.tag }} "$tag"
             docker push "$tag"
           done

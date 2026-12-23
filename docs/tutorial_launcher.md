@@ -106,8 +106,8 @@ command again with `--skip-existing`. `hourly_streamflow_qc.csv`, in the same fo
 gages with too many missing hours.
 
 If this computer has no R subsetting environment, for example because you use
-the container only, run step 1 in the full image; see
-[Apptainer](container.md#apptainer-hpc).
+the container only, run step 1 in the full image: step 6 of the
+[HPC Checklist](container.md#hpc-checklist).
 
 ## Run the Campaign
 
@@ -139,19 +139,12 @@ sandbox-launcher run --backend local --config examples/tutorial/3_launcher/launc
 
 ### In the Container
 
-This needs only the Sandbox environment (`./bootstrap.sh --sandbox`) and
-Apptainer, on Linux; [Apptainer](container.md#apptainer-hpc) lists what it
-needs on the compute nodes. On HPC, load only the Apptainer module in
-`sandbox_settings.sh`, not the compiler, MPI, and NetCDF modules; if you also
-run the campaign above, see
+This needs only the Sandbox environment (`./bootstrap.sh --sandbox`), Apptainer,
+and the image file `nextgen-sandbox.sif` in the repository folder. Steps 1 to 5
+of the [HPC Checklist](container.md#hpc-checklist) set these up. If you also run
+the campaign above, see
 [Separate Settings for the Container](launcher.md#separate-settings-for-the-container).
-Make the image file once, in the repository folder:
-
-```bash
-apptainer pull nextgen-sandbox.sif docker://ghcr.io/ajkhattak/nextgen-sandbox
-```
-
-If you keep it somewhere else, change `launcher.container.image` in
+If you keep the image somewhere else, change `launcher.container.image` in
 `launcher_config_container.yaml`. Then check the campaign:
 
 ```bash

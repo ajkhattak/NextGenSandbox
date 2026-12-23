@@ -266,29 +266,16 @@ the [container image](container.md) with Apptainer (or SingularityCE):
 t-route come from the image, so the computer running the launcher needs only
 the Sandbox environment (`./bootstrap.sh --sandbox`) and Apptainer.
 
-1. Make the image file once (see [Apptainer](container.md#apptainer-hpc)):
+To set up a new account, from the clone to a running campaign, follow the
+[HPC Checklist](container.md#hpc-checklist). For a campaign you already have:
 
-    ```bash
-    apptainer pull nextgen-sandbox.sif docker://ghcr.io/ajkhattak/nextgen-sandbox
-    ```
+1. Make the image file once (see [Apptainer](container.md#apptainer-hpc)), from
+   the image of the version you run the launcher from (see
+   [Choose an Image](container.md#choose-an-image)).
 
-    Use the image of the version you run the launcher from: `latest` for
-    `main`, or a release's tag, such as `:1.2.3` for `v1.2.3`.
-
-2. In `sandbox_settings.sh`, load only the Apptainer module, so the login
-   node, the coordinator, and every worker job find it:
-
-    ```bash
-    module purge
-    module load apptainer     # the name on your system
-    export SANDBOX_BUILD_DIR="/scratch/me/sandbox_build"
-    export SANDBOX_DATA_DIR="/scratch/me/sandbox_data"
-    ```
-
-    Leave out the compiler, MPI, NetCDF, and other modules that ngen is built
-    with: the image has its own, and on some systems they conflict with the
-    Apptainer module. If you also run without the container, see
-    [Separate Settings for the Container](#separate-settings-for-the-container).
+2. In `sandbox_settings.sh`, load only the Apptainer module. If you also run
+   without the container, see
+   [Separate Settings for the Container](#separate-settings-for-the-container).
 
 3. Name the image in the launcher YAML:
 
@@ -296,33 +283,16 @@ the Sandbox environment (`./bootstrap.sh --sandbox`) and Apptainer.
     launcher:
       container:
         image: /scratch/me/nextgen-sandbox.sif
-        # bind: [/project/me/basefiles]   # rarely needed, see below
+        # bind: [/project/me/basefiles]   # rarely needed
     ```
 
     Relative paths are taken from the launcher YAML's folder.
 
-The container sees these folders at their own paths, so the paths in your
-configuration work unchanged:
-
-- the campaign's output folder, its input folder, and the launcher YAML's
-  folder;
-- `SANDBOX_DATA_DIR`, which the launcher creates if it does not exist yet;
-- the folders of the files the configuration names, such as your forcing,
-  observation, and geopackage folders, wherever they are;
-- the folder of `initialization.best_path` in your PSO settings, when given as
-  a full path.
-
-List a folder under `bind` only if the runs read something else from it: a
-model `basefile` or `calib_params_file` given by its full path, or the folder
-that files lead to when they are symbolic links.
-
-Runs start with a clean environment (`--cleanenv`): only `SANDBOX_DATA_DIR`,
-the job's temporary folder (`TMPDIR`, used by `outputs.local_routing_output`),
-your USGS [API key](observations.md#api-key) (`API_USGS_PAT`, when it is set, for
-example in `sandbox_settings.sh`), and the values in `slurm.environment` are
-passed in. The key is not written to the job script or the logs, so keep it out
-of `slurm.environment`. ngen runs with the
+The paths in your configuration work unchanged. Which folders and variables the
+runs see, and when `bind` is needed, is in
+[Folders and Variables](container.md#folders-and-variables). ngen runs with the
 image's own OpenMPI on the job's node, as each worker job uses one node.
+
 `sandbox-launcher check` shows the image, the container command it found, the
 folders it mounts, and the data folder. It reports a data folder that is missing
 and cannot be created.
@@ -333,10 +303,14 @@ local run) once, before it prepares any gage; polling and `status` never start
 the image for this. A campaign stops there when the image cannot run on that
 computer, is not a NextGenSandbox image, or is of a version that does not accept
 the configuration. `sandbox-launcher status` then shows the coordinator as
-`FAILED`, and the reason is in the coordinator's `.err` log. `submit` itself only looks at the image file, so an empty or
-wrong file stops before anything is submitted. An image of another version that
-accepts the configuration is not reported, so keep the launcher and the image at
-the same version.
+`FAILED`, and the reason is in the coordinator's `.err` log. `submit` itself
+only looks at the image file, so an empty or wrong file stops before anything is
+submitted.
+
+The image check shows the commit of the image and of the launcher. They may differ, as long
+as the image accepts the configuration, but keep them at the same version. When
+a campaign starts, both are also saved with the campaign, so that you can
+[reproduce it](container.md#reproduce-an-earlier-campaign).
 
 #### Separate Settings for the Container
 
@@ -678,6 +652,7 @@ Launcher artifacts are written below `general.output_dir`:
   launcher/
     <campaign>_worker.slurm
     <campaign>_submitted_jobs.jsonl
+    <campaign>_container_image.jsonl    only with launcher.container
   logs/
     <campaign>_launcher_<job_id>.out
     <worker_job_name>_<job_id>.out

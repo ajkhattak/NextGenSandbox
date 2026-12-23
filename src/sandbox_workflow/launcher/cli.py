@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime
@@ -491,11 +492,107 @@ def container_image_problem(container: ContainerSettings) -> str | None:
     return f"launcher.container.image {what}: {container.image}. {MAKE_IMAGE}"
 
 
-def check_container_image(ctx: LauncherContext) -> None:
+# Where Apptainer keeps the labels of the Docker image it converted. The marks
+# separate them from the other output of the image check.
+IMAGE_LABELS = "/.singularity.d/labels.json"
+LABEL_MARKS = ("<<<image-labels", "image-labels>>>")
+
+
+def container_image_record_path(ctx: LauncherContext) -> Path:
+    return ctx.output_dir / "launcher" / f"{ctx.campaign_name}_container_image.jsonl"
+
+
+def container_image_id(container: ContainerSettings) -> str | None:
+    """The ID that Apptainer gave the image file when it made it."""
+    if not container.image_is_file:
+        return None
+    try:
+        with open(container.image, "rb") as file:
+            header = file.read(64)
+    except OSError:
+        return None
+    if header[32:41] != b"SIF_MAGIC" or len(header) < 64:
+        return None
+    return str(uuid.UUID(bytes=header[48:64]))
+
+
+def split_image_labels(output: str) -> tuple[dict[str, str], str]:
+    """The image's labels, and the output of the image check without them."""
+    begin, end = LABEL_MARKS
+    match = re.search(rf"^{begin}\n(.*?)\n?{end}\n", output, re.DOTALL | re.MULTILINE)
+    if match is None:
+        return {}, output
+    try:
+        labels = json.loads(match.group(1))
+    except json.JSONDecodeError:
+        labels = {}
+    return (
+        labels if isinstance(labels, dict) else {},
+        output[: match.start()] + output[match.end():],
+    )
+
+
+def launcher_commit() -> str | None:
+    """The commit of the repository this launcher runs from."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+        )
+    except OSError:
+        return None
+    return result.stdout.strip() or None if result.returncode == 0 else None
+
+
+def report_container_image(
+    ctx: LauncherContext, labels: dict[str, str], *, record: bool
+) -> None:
+    """Show which build the image is and, when a campaign starts, add it to the
+    campaign's record, so that its results can be reproduced later."""
+    prefix = "org.opencontainers.image."
+    image = {
+        "started_at": datetime.now().astimezone().isoformat(),
+        "image": ctx.container.image,
+        "image_commit": labels.get(prefix + "revision"),
+        "image_version": labels.get(prefix + "version"),
+        "image_created": labels.get(prefix + "created"),
+        "image_file_id": container_image_id(ctx.container),
+        "launcher_commit": launcher_commit(),
+    }
+    print(f"[INFO] Image commit   : {image['image_commit'] or 'unknown (the image has no commit label)'}")
+    print(f"[INFO] Launcher commit: {image['launcher_commit'] or 'unknown'}")
+    if not record:
+        return
+    path = container_image_record_path(ctx)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_file():
+        lines = path.read_text().splitlines()
+        try:
+            previous = json.loads(lines[-1]) if lines else {}
+        except json.JSONDecodeError:
+            previous = {}
+        # The commit tells more: another file of the same commit is the same
+        # build, pulled again.
+        both_have_commit = previous.get("image_commit") and image["image_commit"]
+        key = "image_commit" if both_have_commit else "image_file_id"
+        if previous.get(key) and previous[key] != image[key]:
+            print(
+                "[WARNING] The container image is not the one this campaign last "
+                "started with. Its results come from both; see "
+                f"{path}",
+                flush=True,
+            )
+    with path.open("a") as file:
+        file.write(json.dumps(image) + "\n")
+
+
+def check_container_image(ctx: LauncherContext, *, record: bool = False) -> None:
     """Start the image once and let its own Sandbox check a configuration of
     each formulation, the files the launcher hands to it. This finds an image
     that cannot run here, is not NextGenSandbox's, or is of a version that does
-    not know the campaign's settings, before any gage is prepared."""
+    not know the campaign's settings, before any gage is prepared. ``record``
+    adds the image to the campaign's record."""
     if getattr(ctx, "container", None) is None:
         return
     units = {}
@@ -529,6 +626,8 @@ def check_container_image(ctx: LauncherContext) -> None:
             container_runtime(),
             [
                 "-c",
+                f"echo '{LABEL_MARKS[0]}'; cat {IMAGE_LABELS} 2>/dev/null; "
+                f"echo; echo '{LABEL_MARKS[1]}'; "
                 'for file in "$@"; do sandbox validate -i "$file" || exit 1; done',
                 "image-check",
                 *(str(path) for path in files),
@@ -547,15 +646,17 @@ def check_container_image(ctx: LauncherContext) -> None:
             errors="replace",
         )
         # sandbox validate reports each file: "Checked <file>: ...", then "  ERROR ...".
-        reports = len(re.findall(r"^Checked ", result.stdout, re.MULTILINE))
-        rejected = reports and re.search(r"^  ERROR ", result.stdout, re.MULTILINE)
+        labels, text = split_image_labels(result.stdout)
+        reports = len(re.findall(r"^Checked ", text, re.MULTILINE))
+        rejected = reports and re.search(r"^  ERROR ", text, re.MULTILINE)
         if result.returncode == 0 and reports >= len(files):
             print(
                 "[INFO] The container image runs, and accepts the campaign's "
                 f"configuration ({time.monotonic() - started:.0f} s)."
             )
+            report_container_image(ctx, labels, record=record)
             return
-        output = "\n".join(f"    {line}" for line in result.stdout.splitlines()[-20:])
+        output = "\n".join(f"    {line}" for line in text.splitlines()[-20:])
         if result.returncode != 0 and rejected:
             from sandbox_workflow.config_schema import check_config
 
@@ -3598,7 +3699,7 @@ def run_persistent_coordinator(ctx: LauncherContext) -> None:
         previous = read_coordinator_state(ctx) or {}
         if str(previous.get("successor_job_id") or "") != job_id:
             try:
-                check_container_image(ctx)
+                check_container_image(ctx, record=True)
             except Exception as error:
                 write_coordinator_state(
                     ctx,
@@ -5859,7 +5960,7 @@ def main() -> None:
         return
 
     if args.mode == "run":
-        check_container_image(ctx)
+        check_container_image(ctx, record=True)
     runner(
         ctx,
         use_slurm=args.backend == "slurm",

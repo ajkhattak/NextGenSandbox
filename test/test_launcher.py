@@ -4880,7 +4880,7 @@ class TestLauncherContainer(unittest.TestCase):
 
     SIF_HEADER = b"#!/usr/bin/env run-singularity\n".ljust(32, b"\0") + b"SIF_MAGIC\0"
 
-    def check_image(self, root, script, models="PET, CFE, T-route"):
+    def check_image(self, root, script, models="PET, CFE, T-route", record=False):
         """check_container_image with ``script`` as the image's bash."""
         tools = root / "bin"
         tools.mkdir(exist_ok=True)
@@ -4920,7 +4920,7 @@ class TestLauncherContainer(unittest.TestCase):
         }
         output = StringIO()
         with patch.dict(os.environ, environment), redirect_stdout(output):
-            launcher.check_container_image(context)
+            launcher.check_container_image(context, record=record)
         return output.getvalue(), (root / "calls.txt").read_text().splitlines()
 
     # What the image's bash runs, with this checkout's sandbox.
@@ -4941,6 +4941,49 @@ class TestLauncherContainer(unittest.TestCase):
             # The output folder does not exist before the first run.
             self.assertNotIn(str(root / "not_there_yet"), call)
             self.assertFalse((root / "not_there_yet").exists())
+
+    def test_campaign_start_records_the_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            image = root / "sandbox.sif"
+            path = root / "not_there_yet" / "launcher" / "campaign_container_image.jsonl"
+
+            def start(commit, file_id, **options):
+                image.write_bytes(self.SIF_HEADER.ljust(48, b"\0") + bytes([file_id]) * 16)
+                # The labels Apptainer keeps in the image.
+                labels = root / "labels.json"
+                prefix = "org.opencontainers.image."
+                labels.write_text(
+                    json.dumps({prefix + "revision": commit, prefix + "version": "latest"}, indent=1)
+                )
+                with patch.object(launcher, "IMAGE_LABELS", str(labels)):
+                    return self.check_image(root, self.REAL_SANDBOX, **options)[0]
+
+            # sandbox-launcher check shows the image, and writes nothing.
+            self.assertIn("Image commit   : aaa", start("aaa", 1))
+            self.assertFalse(path.exists())
+
+            self.assertNotIn("WARNING", start("aaa", 1, record=True))
+            # The same build, pulled again, is not another image.
+            self.assertNotIn("WARNING", start("aaa", 2, record=True))
+            self.assertIn("not the one this campaign last", start("bbb", 3, record=True))
+            records = [json.loads(line) for line in path.read_text().splitlines()]
+            self.assertEqual([item["image_commit"] for item in records], ["aaa", "aaa", "bbb"])
+            self.assertEqual(records[0]["image"], str(image))
+            self.assertEqual(records[0]["image_version"], "latest")
+            self.assertEqual(records[0]["image_file_id"], "01010101-0101-0101-0101-010101010101")
+            self.assertEqual(records[0]["launcher_commit"], launcher.launcher_commit())
+
+    def test_an_image_without_labels_is_recorded_by_its_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "sandbox.sif").write_bytes(self.SIF_HEADER.ljust(48, b"\0") + b"\1" * 16)
+            output, _ = self.check_image(root, self.REAL_SANDBOX, record=True)
+            self.assertIn("unknown (the image has no commit label)", output)
+            path = root / "not_there_yet" / "launcher" / "campaign_container_image.jsonl"
+            record = json.loads(path.read_text())
+            self.assertIsNone(record["image_commit"])
+            self.assertTrue(record["image_file_id"])
 
     def test_image_check_explains_what_is_wrong(self):
         rejects = (
