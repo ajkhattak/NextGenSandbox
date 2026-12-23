@@ -28,6 +28,10 @@
 #
 # module --force purge
 # module load apptainer
+#
+# Then run ./bootstrap.sh --container once and source sandbox_activate.sh
+# again. It supplies container helpers and cache paths automatically; no
+# native models or host Python environments are built by --container.
 
 # --- Boost -------------------------------------------------------------------
 # ngen needs Boost 1.86 or newer. Load a Boost module above, or point

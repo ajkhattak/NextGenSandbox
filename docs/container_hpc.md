@@ -9,8 +9,7 @@ MPI, NetCDF, or R installation is needed on the host for those models.
 - Use a login node, or an interactive node, with internet access.
 - Have Git, Bash, and your site's Apptainer module available. If your site
   provides SingularityCE instead, use `singularity` in place of `apptainer`
-  for the module and commands below, and use the SingularityCE download
-  block in step 3.
+  for the module and commands below.
 - Allow about 30 GB on project or scratch storage for the image, conversion
   cache, and optional host Python environments. This excludes experiment
   inputs and outputs.
@@ -59,33 +58,32 @@ with your HPC support. If you also maintain a native installation, use
 [separate settings](launcher_reference.md#separate-settings-for-the-container)
 instead of replacing its compiler settings.
 
-## 3. Obtain the Image
-
-Give your runtime a writable cache outside a small home directory, then pull
-the full image. Use **one** of these blocks.
-
-**Apptainer:**
+Prepare the host's container tools once, then reload the environment:
 
 ```bash
-export APPTAINER_CACHEDIR="$SANDBOX_BUILD_DIR/apptainer/cache"
-export APPTAINER_TMPDIR="$SANDBOX_BUILD_DIR/apptainer/tmp"
-mkdir -p "$APPTAINER_CACHEDIR" "$APPTAINER_TMPDIR"
+./bootstrap.sh --container
+source ./sandbox_activate.sh
+```
+
+This automatically installs the small image-creation and mounting utilities
+and makes them available to normal container commands, including launcher
+jobs. It also prepares writable cache and temporary folders under your build
+directory for both Apptainer and SingularityCE. No host Python environment,
+compiler, or model build is needed. Repeat this step after updating the
+repository if the container tools have changed.
+
+## 3. Obtain the Image
+
+Pull the full image:
+
+```bash
 apptainer pull nextgen-sandbox.sif docker://ghcr.io/ajkhattak/nextgen-sandbox:full
 IMAGE="$PWD/nextgen-sandbox.sif"
 ```
 
-**SingularityCE:**
-
-```bash
-export SINGULARITY_CACHEDIR="$SANDBOX_BUILD_DIR/singularity/cache"
-export SINGULARITY_TMPDIR="$SANDBOX_BUILD_DIR/singularity/tmp"
-mkdir -p "$SINGULARITY_CACHEDIR" "$SINGULARITY_TMPDIR"
-singularity pull nextgen-sandbox.sif docker://ghcr.io/ajkhattak/nextgen-sandbox:full
-IMAGE="$PWD/nextgen-sandbox.sif"
-```
-
-SingularityCE uses its own [cache and temporary-directory variables](https://docs.sylabs.io/guides/latest/user-guide/build_env.html),
-not the `APPTAINER_` variables. Keep these directories private to your user.
+For SingularityCE, use `singularity pull` instead. No extra flags or cache
+variables are needed; activation handles the appropriate runtime settings.
+Explicit cache locations already set by your site are preserved.
 
 This downloads the published software and creates `nextgen-sandbox.sif`; it
 does not build the models from source. `:full` includes all components of the
@@ -156,13 +154,16 @@ as missing: that is expected because this route uses the image instead.
 | Message | Next step |
 | --- | --- |
 | `apptainer: command not found` | Reload the settings and check your site's runtime module. |
-| `mksquashfs: executable file not found` while pulling | Ask HPC support for a conversion node with squashfs-tools. |
+| `mksquashfs` or `unsquashfs` not found | Run `./bootstrap.sh --container`, then source `sandbox_activate.sh` again in this shell. |
 | `signal: killed` while pulling | Use an allocation with more memory. |
-| `squashfuse not found` followed by failure to run | Ask HPC support to check the site's mounting tools or setuid installation. |
+| `squashfuse not found` or `Converting SIF file to temporary sandbox` | Reload `sandbox_activate.sh`; rerun `./bootstrap.sh --container` if needed. If mounting still fails, ask HPC support about FUSE or setuid support. |
 | `Operation not permitted` | Ask HPC support to check user-namespace and container permissions; more memory does not fix this. |
 
 The helper programs may be supplied with Apptainer rather than on your shell's
 `PATH`. The actual help-command check is what confirms execution works here.
+An optional `gocryptfs not found` notice does not prevent running this
+unencrypted image. Network interruptions during a pull are separate from
+missing tools; setup cannot guarantee connectivity to the image registry.
 
 ## Setup Complete
 

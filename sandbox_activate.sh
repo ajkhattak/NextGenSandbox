@@ -236,19 +236,23 @@ EOF
         return 1
     fi
 else
-    echo "Sandbox environment has not been built for this setup."
-    echo "  Run: ./bootstrap.sh --sandbox"
+    if [ -d "$SANDBOX_BUILD_DIR/venv/container/bin" ]; then
+        echo "Using container host tools; host Python is optional for Sandbox Launcher."
+    else
+        echo "Sandbox environment has not been built for this setup."
+        echo "  Native installation or host launcher: ./bootstrap.sh --sandbox"
+        echo "  Container installation on HPC: ./bootstrap.sh --container"
+    fi
 fi
 
-# Print a colon-separated list without the entries of any Sandbox environment
-# (<build folder>/venv/sandbox), from this checkout or another one.
+# Remove Sandbox environment and container-tool paths from either checkout.
 sandbox_drop_envs() {
     local rest="$1:" item kept=""
     while [ -n "$rest" ]; do
         item="${rest%%:*}"
         rest="${rest#*:}"
         case "$item" in
-            "" | */venv/sandbox/bin | */venv/sandbox/lib | */venv/sandbox/lib/lib*.so*) ;;
+            "" | */venv/sandbox/bin | */venv/container/bin | */venv/sandbox/lib | */venv/sandbox/lib/lib*.so*) ;;
             *) kept="${kept:+$kept:}$item" ;;
         esac
     done
@@ -308,6 +312,29 @@ if [ "$(uname -s)" = "Linux" ]; then
 fi
 
 sandbox_reset_list PATH "$SANDBOX_ENV/bin"
+if [ -d "$SANDBOX_BUILD_DIR/venv/container/bin" ]; then
+    # Helpers are host executables; do not activate their library environment.
+    sandbox_reset_list PATH "$SANDBOX_BUILD_DIR/venv/container/bin"
+    sandbox_container_storage() {
+        local current previous
+        eval "current=\${$1:-}"
+        previous="${SANDBOX_CONTAINER_STORAGE_ROOT:-$SANDBOX_BUILD_DIR}/$2"
+        if [ -z "$current" ] || [ "$current" = "$previous" ]; then
+            export "$1=$SANDBOX_BUILD_DIR/$2"
+        fi
+    }
+    sandbox_container_storage APPTAINER_CACHEDIR apptainer/cache
+    sandbox_container_storage APPTAINER_TMPDIR apptainer/tmp
+    sandbox_container_storage SINGULARITY_CACHEDIR singularity/cache
+    sandbox_container_storage SINGULARITY_TMPDIR singularity/tmp
+    unset -f sandbox_container_storage
+    export SANDBOX_CONTAINER_STORAGE_ROOT="$SANDBOX_BUILD_DIR"
+    if ! mkdir -p -m 700 "$APPTAINER_CACHEDIR" "$APPTAINER_TMPDIR" \
+        "$SINGULARITY_CACHEDIR" "$SINGULARITY_TMPDIR"; then
+        echo "ERROR: Container cache or temporary storage is not writable. Check sandbox_settings.sh."
+        return 1
+    fi
+fi
 unset -f sandbox_drop_envs sandbox_reset_list
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
 

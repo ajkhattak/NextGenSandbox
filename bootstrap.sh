@@ -6,6 +6,7 @@ set -e
 #set -x
 
 BUILD_ALL=OFF
+BUILD_CONTAINER=OFF
 RUN_CHECK=OFF
 BUILD_SANDBOX=OFF
 BUILD_SUBSET=OFF
@@ -58,6 +59,8 @@ The same, one step at a time:
   ./bootstrap.sh --check
 
 Options:
+  --container Prepare host tools for Apptainer or SingularityCE; no Python or
+              native model build. Then source ./sandbox_activate.sh again
   --all       Check the compilers, libraries, and tools the build needs, then
               build everything in order (--sandbox, --subset, --ngen,
               --models, --troute). Stops at the first problem; run it again
@@ -115,6 +118,7 @@ while [ $# -gt 0 ]; do
     case $arg in
       -h|--help) usage; exit 0 ;;
       --all)     BUILD_ALL=ON ;;
+      --container) BUILD_CONTAINER=ON ;;
       --check)   RUN_CHECK=ON ;;
       --sandbox) BUILD_SANDBOX=ON ;;
       --subset)  BUILD_SUBSET=ON ;;
@@ -131,7 +135,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ "$BUILD_ALL" = "ON" ]; then
-    for option in "$RUN_CHECK" "$BUILD_SANDBOX" "$BUILD_SUBSET" "$BUILD_NGEN" "$BUILD_MODELS" "$BUILD_TROUTE"; do
+    for option in "$BUILD_CONTAINER" "$RUN_CHECK" "$BUILD_SANDBOX" "$BUILD_SUBSET" "$BUILD_NGEN" "$BUILD_MODELS" "$BUILD_TROUTE"; do
         if [ "$option" = "ON" ]; then
             echo "--all builds every component in order; use it alone, or with --skip, --rebuild, or --clean."
             exit 1
@@ -146,6 +150,7 @@ fi
 echo "========================================="
 echo "Configuration:"
 echo "  ALL      : $BUILD_ALL"
+echo "  CONTAINER: $BUILD_CONTAINER"
 echo "  CHECK    : $RUN_CHECK"
 echo "  SANDBOX  : $BUILD_SANDBOX"
 echo "  SUBSET   : $BUILD_SUBSET"
@@ -1244,6 +1249,10 @@ export SANDBOX_REBUILD="$BUILD_REBUILD"
 if [ "$BUILD_ALL" = "ON" ]; then
     run_all
     exit 0
+fi
+
+if [ "$BUILD_CONTAINER" = "ON" ]; then
+    bash ./scripts/bootstrap/build_container.sh
 fi
 
 if [ "$BUILD_SANDBOX" = "ON" ]; then
