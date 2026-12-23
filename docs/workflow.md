@@ -39,21 +39,23 @@ Use the full image for `--subset`.
 
 ### Apptainer
 
-From your project folder, use the image's full path. Mount any input folders
-outside the current folder that your site does not mount automatically:
+After [HPC setup](container_hpc.md), start in the repository folder and
+put `--container` immediately after `sandbox` for each step:
 
 ```bash
-IMAGE=/path/to/nextgen-sandbox.sif
-export SANDBOX_DATA_DIR=/path/to/sandbox_data
-mkdir -p "$SANDBOX_DATA_DIR"
-apptainer run --cleanenv \
-  --env SANDBOX_DATA_DIR="$SANDBOX_DATA_DIR" --bind "$SANDBOX_DATA_DIR" \
-  "$IMAGE" sandbox --conf --run -i my_project.yaml
+source ./sandbox_activate.sh
+cd /path/to/project
+sandbox --container validate -i my_project.yaml
+sandbox --container --conf -i my_project.yaml
+sandbox --container --run -i my_project.yaml
 ```
 
-The configuration uses your usual host paths. Add `--bind /path/to/folder`
-for a folder outside the mounted locations. Use `apptainer run`, not a bare
-`apptainer exec ... sandbox`: the image's entry point loads its environment.
+With both installations, plain `sandbox` uses the host. Keep the same choice
+for configuration and execution. The shortcut mounts the current folder,
+the configuration's folder and `SANDBOX_DATA_DIR` at their host paths.
+For other folders your site does not mount, set `APPTAINER_BINDPATH`
+(or `SINGULARITY_BINDPATH` for SingularityCE) to the extra paths separated
+by commas.
 
 A Slurm job with job-local routing output can use:
 
@@ -63,15 +65,10 @@ A Slurm job with job-local routing output can use:
 #SBATCH --ntasks=4
 #SBATCH --time=04:00:00
 
-module load apptainer     # your site's module name
+set -e
+source /path/to/NextGenSandbox/sandbox_activate.sh
 export TMPDIR="${TMPDIR:-/tmp}"
-export SANDBOX_DATA_DIR=/path/to/sandbox_data
-mkdir -p "$SANDBOX_DATA_DIR"
-
-apptainer run --cleanenv \
-  --env SANDBOX_DATA_DIR="$SANDBOX_DATA_DIR" --bind "$SANDBOX_DATA_DIR" \
-  --env TMPDIR="$TMPDIR" --bind "$TMPDIR" \
-  /path/to/nextgen-sandbox.sif sandbox --conf --run -i my_project.yaml
+sandbox --container --conf --run -i my_project.yaml
 ```
 
 Set the account, partition, memory, and time as your site requires.
@@ -98,16 +95,15 @@ such as plotting scripts, inside the same image as well.
 
 ### Environment Variables
 
-Docker does not inherit arbitrary host variables, and Apptainer's `--cleanenv`
-removes them. Pass these explicitly when a run needs them:
+The HPC shortcut forwards these variables when set. For Docker, pass them
+explicitly:
 
-| Variable | Needed for | Apptainer | Docker |
+| Variable | Needed for | `sandbox --container` | Docker |
 | --- | --- | --- | --- |
-| `API_USGS_PAT` | USGS requests; see [API key](observations.md#api-key). | Before the command, `export APPTAINERENV_API_USGS_PAT="$API_USGS_PAT"`. | Add `-e API_USGS_PAT`. |
-| `TMPDIR` | `simulation.outputs.local_routing_output: true` | Add `--env TMPDIR="$TMPDIR" --bind "$TMPDIR"`, with a writable job-local folder. | Add `-e TMPDIR=/tmp`. |
+| `API_USGS_PAT` | USGS requests; see [API key](observations.md#api-key). | Export the key on the host. | Add `-e API_USGS_PAT`. |
+| `TMPDIR` | `simulation.outputs.local_routing_output: true` | Use an absolute path to a writable job-local folder. | Add `-e TMPDIR=/tmp`. |
 
-With SingularityCE, use `SINGULARITYENV_` in place of `APPTAINERENV_`. Do not
-put the literal API key in command arguments or Slurm scripts. Download local
+Do not put the literal API key in command arguments or Slurm scripts. Download local
 observations before submission if compute nodes have no internet access.
 
 ## Workflow Overview

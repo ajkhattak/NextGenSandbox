@@ -425,6 +425,7 @@ def write_gage_override_config(
 
 
 OTHER_COMMANDS_HELP = """other commands:
+  sandbox --container ...      run a command in the HPC image instead of on the host
   sandbox terrain GPKG         generate terrain rasters and divide attributes for a
                                whole geopackage, or several with -i FILE
   sandbox validate [-i FILE]   check a configuration file and list every problem
@@ -596,6 +597,13 @@ def check_config_before_run(path) -> None:
 
 
 def main():
+
+    if sys.argv[1:2] == ["--container"]:
+        # Use the same entry point as an installation without host Python.
+        wrapper = Path(os.environ.get("SANDBOX_DIR", sandbox_dir)) / "scripts/bootstrap/container-cli/sandbox"
+        if not os.access(wrapper, os.X_OK):
+            sys.exit("Container wrapper not found. Source ./sandbox_activate.sh from the repository.")
+        os.execv(wrapper, [str(wrapper), *sys.argv[1:]])
 
     if len(sys.argv) > 1 and sys.argv[1] in SUBCOMMANDS:
         sys.exit(SUBCOMMANDS[sys.argv[1]](sys.argv[2:]))

@@ -252,7 +252,7 @@ sandbox_drop_envs() {
         item="${rest%%:*}"
         rest="${rest#*:}"
         case "$item" in
-            "" | */venv/sandbox/bin | */venv/container/bin | */venv/sandbox/lib | */venv/sandbox/lib/lib*.so*) ;;
+            "" | */venv/sandbox/bin | */venv/container/bin | */scripts/bootstrap/container-cli | */venv/sandbox/lib | */venv/sandbox/lib/lib*.so*) ;;
             *) kept="${kept:+$kept:}$item" ;;
         esac
     done
@@ -312,8 +312,8 @@ if [ "$(uname -s)" = "Linux" ]; then
 fi
 
 if [ -d "$SANDBOX_BUILD_DIR/venv/container/bin" ]; then
-    # Reset both paths together, keeping native commands ahead of host helpers.
-    sandbox_reset_list PATH "$SANDBOX_ENV/bin:$SANDBOX_BUILD_DIR/venv/container/bin"
+    # The shell-only sandbox command is a fallback when host Python is absent.
+    sandbox_reset_list PATH "$SANDBOX_ENV/bin:$SANDBOX_DIR/scripts/bootstrap/container-cli:$SANDBOX_BUILD_DIR/venv/container/bin"
     sandbox_container_storage() {
         local current previous
         eval "current=\${$1:-}"

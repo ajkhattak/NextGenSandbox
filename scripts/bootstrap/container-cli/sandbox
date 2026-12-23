@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Host entry point for container-only setups and native sandbox --container.
+set -eu
+
+fail() {
+    echo "sandbox: $*" >&2
+    exit 1
+}
+
+if [[ ${1:-} != --container ]]; then
+    fail "Native Sandbox is not installed. Use sandbox --container <options> or install ./bootstrap.sh --sandbox."
+fi
+shift
+
+image=${SANDBOX_CONTAINER_IMAGE:-"$SANDBOX_DIR/nextgen-sandbox.sif"}
+[[ -f $image && -r $image ]] || fail "Cannot read $image. Pull nextgen-sandbox.sif or set SANDBOX_CONTAINER_IMAGE."
+if command -v apptainer >/dev/null; then
+    runtime=apptainer
+    prefix=APPTAINERENV_
+elif command -v singularity >/dev/null; then
+    runtime=singularity
+    prefix=SINGULARITYENV_
+else
+    fail "Load your site's Apptainer or SingularityCE module first."
+fi
+
+# Mount at the original paths so generated configs work across invocations.
+options=(run --cleanenv --pwd "$PWD")
+bind() {
+    [[ $1 != / && $1 != *[:,]* ]] || fail "Cannot bind '$1'. Use a project directory without ':' or ','."
+    options+=(--bind "$1")
+}
+bind "$PWD"
+mkdir -p "$SANDBOX_DATA_DIR"
+data=$(cd "$SANDBOX_DATA_DIR" && pwd)
+options+=(--env "SANDBOX_DATA_DIR=$data")
+[[ $data == "$PWD" ]] || bind "$data"
+
+# An explicit config may live outside the working directory.
+bind_config() {
+    local file folder
+    while (( $# )); do
+        case $1 in
+            -i|validate|terrain)
+                if [[ ${2:-} == -* ]]; then shift; continue; fi
+                file=${2:-} ;;
+            -i?*) file=${1#-i} ;;
+            *) shift; continue ;;
+        esac
+        if [[ -f $file ]]; then
+            folder=$(cd "$(dirname -- "$file")" && pwd)
+            [[ $folder/ == "$PWD/"* || $folder/ == "$data/"* ]] || bind "$folder"
+        fi
+        break
+    done
+}
+bind_config "$@"
+
+if [[ ${TMPDIR:-} = /* && -d $TMPDIR && -w $TMPDIR ]]; then
+    bind "$TMPDIR"
+    options+=(--env "TMPDIR=$TMPDIR")
+fi
+if [[ -n ${API_USGS_PAT:-} ]]; then
+    # Keep the token out of the command line.
+    export "${prefix}API_USGS_PAT=$API_USGS_PAT"
+fi
+if [[ -n ${SLURM_CPUS_PER_TASK:-} ]]; then
+    export "${prefix}SLURM_CPUS_PER_TASK=$SLURM_CPUS_PER_TASK"
+fi
+exec "$runtime" "${options[@]}" "$image" sandbox "$@"

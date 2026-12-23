@@ -102,6 +102,46 @@ esac
             self.assertIn(f"{name}={value}", result.stdout)
             self.assertTrue(Path(value).is_dir())
 
+    def test_container_only_command_mounts_project_and_forwards_arguments(self):
+        self.install()
+        (self.repo / "nextgen-sandbox.sif").touch()
+        project = self.root / "my project"
+        project.mkdir()
+        config = project / "my config.yaml"
+        config.touch()
+        self.tool("apptainer", '''#!/bin/sh
+test "$APPTAINERENV_API_USGS_PAT" = test-token || exit 2
+printf '%s\\n' "$@"
+exit 17
+''')
+        result = self.shell(
+            'source ./sandbox_activate.sh >/dev/null && sandbox --container --conf -i "$CONFIG"',
+            CONFIG=str(config), API_USGS_PAT="test-token", TMPDIR=str(self.tools),
+        )
+        self.assertEqual(result.returncode, 17, result.stdout + result.stderr)
+        args = result.stdout.splitlines()
+        self.assertEqual(args[:4], ["run", "--cleanenv", "--pwd", str(self.repo)])
+        self.assertEqual(args[-5:], [str(self.repo / "nextgen-sandbox.sif"), "sandbox", "--conf", "-i", str(config)])
+        self.assertNotIn("test-token", result.stdout)
+        self.assertIn(f"SANDBOX_DATA_DIR={self.repo / 'data'}", args)
+        self.assertIn(f"TMPDIR={self.tools}", args)
+        self.assertEqual({args[i+1] for i, arg in enumerate(args) if arg == "--bind"},
+                         {str(self.repo), str(project), str(self.repo / "data"), str(self.tools)})
+
+    def test_container_flag_requires_image_and_supports_singularity(self):
+        (self.tools / "apptainer").rename(self.tools / "singularity")
+        self.install()
+        command = 'source ./sandbox_activate.sh >/dev/null && sandbox --container validate -i config.yaml'
+        result = self.shell(command)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("nextgen-sandbox.sif", result.stderr)
+        image = self.root / "custom image.sif"
+        image.touch()
+        self.tool("singularity", '#!/bin/sh\nprintf "%s\\n" "$@"\n')
+        result = self.shell(command, SANDBOX_CONTAINER_IMAGE=str(image))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines()[-5:], [str(image), "sandbox", "validate", "-i", "config.yaml"])
+
     @unittest.skipUnless(shutil.which("zsh"), "zsh is not installed")
     def test_zsh_activation_supplies_the_same_host_helpers(self):
         self.install()

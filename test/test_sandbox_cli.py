@@ -11,6 +11,19 @@ from sandbox_workflow import cli as sandbox
 
 
 class TestSandboxCommandLine(unittest.TestCase):
+    def test_container_prefix_delegates_before_native_processing(self):
+        root = Path(__file__).resolve().parents[1]
+        args = ["--container", "--conf", "-i", "my config.yaml"]
+        with (
+            patch.dict(os.environ, SANDBOX_DIR=str(root)),
+            patch.object(sys, "argv", ["sandbox", *args]),
+            patch.object(os, "execv", side_effect=SystemExit) as run,
+            self.assertRaises(SystemExit),
+        ):
+            sandbox.main()
+        wrapper = root / "scripts/bootstrap/container-cli/sandbox"
+        run.assert_called_once_with(wrapper, [str(wrapper), *args])
+
     def test_missing_config_file_exits_with_command_line_error(self):
         missing_config = "/tmp/nextgensandbox-missing-config.yaml"
         stderr = io.StringIO()

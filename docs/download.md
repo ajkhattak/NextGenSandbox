@@ -15,7 +15,7 @@ source ./sandbox_activate.sh
 sandbox download --list
 ```
 
-With an image-only installation, do not source a host environment. Use
+With an image-only installation, use
 [Container Downloads](#container-downloads) below instead.
 
 ## Download Everything
@@ -33,10 +33,7 @@ No project configuration is needed for these shared datasets.
 
 ```bash
 source ./sandbox_activate.sh
-mkdir -p "$SANDBOX_DATA_DIR"
-apptainer run --cleanenv \
-  --env SANDBOX_DATA_DIR="$SANDBOX_DATA_DIR" --bind "$SANDBOX_DATA_DIR" \
-  "$PWD/nextgen-sandbox.sif" sandbox download all
+sandbox --container download all
 ```
 
 **Docker**, from a folder where you want to keep the shared datasets:

@@ -79,7 +79,6 @@ Pull the full image:
 
 ```bash
 apptainer pull nextgen-sandbox.sif docker://ghcr.io/ajkhattak/nextgen-sandbox:full
-IMAGE="$PWD/nextgen-sandbox.sif"
 ```
 
 For SingularityCE, use `singularity pull` instead. No extra flags or cache
@@ -117,11 +116,14 @@ continue below. The image already contains Sandbox and Python.
 Check the image without preparing any inputs or running a model:
 
 ```bash
-apptainer run --cleanenv "$IMAGE" sandbox --help
+sandbox --container --help
 ```
 
 Expect the Sandbox command's usage and options, with no error. The first start
-on a node can take a minute or more.
+on a node can take a minute or more. The shortcut uses Apptainer if available,
+otherwise SingularityCE. It looks for `nextgen-sandbox.sif` in the repository.
+For a different location, set `SANDBOX_CONTAINER_IMAGE` to the full path of the
+SIF file in `sandbox_settings.sh` using `export`.
 
 Also verify execution **on a compute node**, not just the login node. Enter
 an interactive allocation using your site's instructions. In that compute-node
@@ -130,14 +132,11 @@ shell, replace the path below with your shared repository location and run:
 ```bash
 cd /path/to/NextGenSandbox
 source ./sandbox_activate.sh
-IMAGE="$PWD/nextgen-sandbox.sif"
-apptainer run --cleanenv "$IMAGE" sandbox --help
+sandbox --container --help
 ```
 
-Use `singularity run` instead of `apptainer run` for SingularityCE. Reloading
-the settings loads the runtime module in this shell; setting `IMAGE` again
-avoids depending on a variable from the login shell. Expect the same usage
-text. No input data, project YAML, or simulation is needed for either check.
+Expect the same usage text. No input data, project YAML, or simulation is
+needed for either check.
 
 If you installed the host environment in step 4, also check:
 
@@ -173,7 +172,6 @@ a new terminal, return to the repository folder and run:
 
 ```bash
 source ./sandbox_activate.sh
-IMAGE="$PWD/nextgen-sandbox.sif"
 ```
 
 Next, follow [First Run (Offline): Apptainer](tutorial_offline.md#apptainer-on-hpc).
