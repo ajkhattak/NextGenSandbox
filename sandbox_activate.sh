@@ -311,10 +311,9 @@ if [ "$(uname -s)" = "Linux" ]; then
     unset SANDBOX_LIB SANDBOX_PRELOAD SANDBOX_NAME
 fi
 
-sandbox_reset_list PATH "$SANDBOX_ENV/bin"
 if [ -d "$SANDBOX_BUILD_DIR/venv/container/bin" ]; then
-    # Helpers are host executables; do not activate their library environment.
-    sandbox_reset_list PATH "$SANDBOX_BUILD_DIR/venv/container/bin"
+    # Reset both paths together, keeping native commands ahead of host helpers.
+    sandbox_reset_list PATH "$SANDBOX_ENV/bin:$SANDBOX_BUILD_DIR/venv/container/bin"
     sandbox_container_storage() {
         local current previous
         eval "current=\${$1:-}"
@@ -334,6 +333,8 @@ if [ -d "$SANDBOX_BUILD_DIR/venv/container/bin" ]; then
         echo "ERROR: Container cache or temporary storage is not writable. Check sandbox_settings.sh."
         return 1
     fi
+else
+    sandbox_reset_list PATH "$SANDBOX_ENV/bin"
 fi
 unset -f sandbox_drop_envs sandbox_reset_list
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"

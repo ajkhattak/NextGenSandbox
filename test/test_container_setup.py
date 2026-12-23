@@ -112,11 +112,24 @@ esac
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(str(self.build / "venv/container/bin/squashfuse"), result.stdout)
 
-    def test_repeated_activation_does_not_duplicate_helper_path(self):
+    def test_repeated_activation_keeps_native_commands_and_container_helpers(self):
         self.install()
-        result = self.shell('source ./sandbox_activate.sh >/dev/null; source ./sandbox_activate.sh >/dev/null; printf "%s" "$PATH"')
+        native = self.build / "venv/sandbox"
+        (native / "bin").mkdir(parents=True)
+        (native / "conda-meta").mkdir()
+        (native / "conda-meta/pixi").touch()
+        for name in ("python", "sandbox", "sandbox-launcher"):
+            (native / "bin" / name).symlink_to("/bin/sh")
+        result = self.shell(
+            'source ./sandbox_activate.sh >/dev/null && source ./sandbox_activate.sh >/dev/null && '
+            'command -v sandbox && command -v sandbox-launcher && command -v squashfuse && printf "%s" "$PATH"'
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.split(":").count(str(self.build / "venv/container/bin")), 1)
+        helper = self.build / "venv/container/bin"
+        *commands, path = result.stdout.splitlines()
+        self.assertEqual(commands, [str(native / "bin/sandbox"), str(native / "bin/sandbox-launcher"), str(helper / "squashfuse")])
+        for directory in (native / "bin", helper):
+            self.assertEqual(path.split(":").count(str(directory)), 1)
 
     def test_switching_builds_moves_default_storage_but_keeps_site_overrides(self):
         self.install()
