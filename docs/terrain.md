@@ -11,7 +11,7 @@ step for preparing another hydrofabric, so its settings are not part of
 `sandbox_config.yaml`.
 
 For the basins of individual gages, use `sandbox --subset` instead (see
-[Configure Your Project](configuration.md#subsetting)).
+[Configuration Reference](configuration_reference.md#subsetting)).
 
 ## One Geopackage
 
@@ -114,7 +114,7 @@ geopackage has a `divide-attributes` layer, its other columns are included too.
 A divide too small for the DEM gets default values, as in `sandbox --subset`.
 
 To use the parquet file in `sandbox --conf`, set `general.divide_attributes` (see
-[Divide attributes from a parquet file](configuration.md#divide-attributes-from-a-parquet-file)).
+[Divide attributes from a parquet file](configuration_reference.md#divide-attributes-from-a-parquet-file)).
 `--conf` also needs the soil, groundwater, and land cover attributes, which the
 file has only if the geopackage had a `divide-attributes` layer.
 

@@ -7,7 +7,10 @@ instead of repeating it.
 
 ## Before Starting
 
-From the NextGenSandbox repository, load the Sandbox environment (with the
+Finish [installation](install.md) and [Configure Your Project](configuration.md)
+first. With a **container installation**, use the commands under
+[Run in a Container](#run-in-a-container), rather than checking for host model
+builds. With a **native installation**, load the Sandbox environment (with the
 settings file used for this installation, if not the default):
 
 ```bash
@@ -22,6 +25,90 @@ Confirm that the installation is ready:
 
 The `sandbox` command, ngen executable, required model libraries, t-route, and
 the resource preparation environments should be available before continuing.
+
+## Run in a Container
+
+The installation guides only set up the software. This section explains the
+project mounts and environment variables needed to use it. For a campaign,
+use [Sandbox Launcher](launcher.md): its `launcher.container` setting wraps
+the model commands for you.
+
+For a single project, run each `sandbox` command on this page **inside the
+image**, replacing the example `--conf --run` below with the step's options.
+Use the full image for `--subset`.
+
+### Apptainer
+
+From your project folder, use the image's full path. Mount any input folders
+outside the current folder that your site does not mount automatically:
+
+```bash
+IMAGE=/path/to/nextgen-sandbox.sif
+export SANDBOX_DATA_DIR=/path/to/sandbox_data
+mkdir -p "$SANDBOX_DATA_DIR"
+apptainer run --cleanenv \
+  --env SANDBOX_DATA_DIR="$SANDBOX_DATA_DIR" --bind "$SANDBOX_DATA_DIR" \
+  "$IMAGE" sandbox --conf --run -i my_project.yaml
+```
+
+The configuration uses your usual host paths. Add `--bind /path/to/folder`
+for a folder outside the mounted locations. Use `apptainer run`, not a bare
+`apptainer exec ... sandbox`: the image's entry point loads its environment.
+
+A Slurm job with job-local routing output can use:
+
+```bash
+#!/bin/bash
+#SBATCH --nodes=1
+#SBATCH --ntasks=4
+#SBATCH --time=04:00:00
+
+module load apptainer     # your site's module name
+export TMPDIR="${TMPDIR:-/tmp}"
+export SANDBOX_DATA_DIR=/path/to/sandbox_data
+mkdir -p "$SANDBOX_DATA_DIR"
+
+apptainer run --cleanenv \
+  --env SANDBOX_DATA_DIR="$SANDBOX_DATA_DIR" --bind "$SANDBOX_DATA_DIR" \
+  --env TMPDIR="$TMPDIR" --bind "$TMPDIR" \
+  /path/to/nextgen-sandbox.sif sandbox --conf --run -i my_project.yaml
+```
+
+Set the account, partition, memory, and time as your site requires.
+`--ntasks` must cover the model's partitions, times the PSO pool for a
+calibration. This example uses one node; it does not submit a campaign.
+
+### Docker
+
+Create the host project and data folders before mounting them, so Docker does
+not create root-owned directories. From your project folder:
+
+```bash
+mkdir -p /path/to/sandbox_data
+docker run --rm --platform linux/amd64 \
+  --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  -v "$PWD:/work" -v /path/to/sandbox_data:/data \
+  ghcr.io/ajkhattak/nextgen-sandbox:full sandbox --conf --run -i my_project.yaml
+```
+
+The project is `/work`, the data cache is `/data`, and outputs belong to your
+user. Configuration paths must be relative to the YAML file, or use those
+container paths, rather than unmounted host paths. Run other Python tools,
+such as plotting scripts, inside the same image as well.
+
+### Environment Variables
+
+Docker does not inherit arbitrary host variables, and Apptainer's `--cleanenv`
+removes them. Pass these explicitly when a run needs them:
+
+| Variable | Needed for | Apptainer | Docker |
+| --- | --- | --- | --- |
+| `API_USGS_PAT` | USGS requests; see [API key](observations.md#api-key). | Before the command, `export APPTAINERENV_API_USGS_PAT="$API_USGS_PAT"`. | Add `-e API_USGS_PAT`. |
+| `TMPDIR` | `simulation.outputs.local_routing_output: true` | Add `--env TMPDIR="$TMPDIR" --bind "$TMPDIR"`, with a writable job-local folder. | Add `-e TMPDIR=/tmp`. |
+
+With SingularityCE, use `SINGULARITYENV_` in place of `APPTAINERENV_`. Do not
+put the literal API key in command arguments or Slurm scripts. Download local
+observations before submission if compute nodes have no internet access.
 
 ## Workflow Overview
 
@@ -74,7 +161,7 @@ NextGenSandbox subset step completed successfully.
 Optionally, check each basin against the drainage area USGS reports; see
 [Check Subset Basins](basin_area_check.md). To subset from another
 hydrofabric, or to use geopackages you already have, see
-[`subsetting`](configuration.md#subsetting).
+[`subsetting`](configuration_reference.md#subsetting).
 
 ### Prepare forcing
 
@@ -90,7 +177,7 @@ takes a while; Sandbox prints a line as it starts each gage. It ends with:
 NextGenSandbox forcing step completed successfully.
 ```
 
-To use forcing you already have, see [`forcings`](configuration.md#forcings).
+To use forcing you already have, see [`forcings`](configuration_reference.md#forcings).
 
 ### Prepare streamflow
 
@@ -322,11 +409,14 @@ selected resources.
 
 ## When a Step Fails
 
-Run the read-only installation check first:
+For a native installation, run the read-only installation check first:
 
 ```bash
 ./bootstrap.sh --check
 ```
+
+For a container, first repeat its setup guide's help-command check on the
+same node, and retain the image version and the run's error output.
 
 Then see [diagnostics.md](./diagnostics.md) for environment, subsetting,
 forcing, model-build, dry-run, and tutorial issues. Failed subsetting work
@@ -338,6 +428,6 @@ Once a project runs, Sandbox Launcher runs many gages and formulations from
 one configuration, locally or as Slurm jobs, resumes long calibrations, and
 can calibrate each gage on selected years, such as high-runoff and low-runoff
 years. Its configuration is this one plus a `launcher` block; see
-[Formulations and Launcher configuration](configuration.md#formulations-and-launcher-configuration).
+[Formulations and Launcher Configuration](configuration_reference.md#formulations-and-launcher-configuration).
 
 Continue to the [Sandbox Launcher guide](launcher.md).

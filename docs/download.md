@@ -6,19 +6,52 @@ them.
 
 ## Before You Start
 
-Finish the [first run](tutorial_offline.md), then load the environment in this
-terminal and see what is already downloaded:
+Finish the [first run](tutorial_offline.md). With a native installation, or
+an HPC installation with the host Python environment, load the environment
+and see what is already downloaded:
 
 ```bash
 source ./sandbox_activate.sh
 sandbox download --list
 ```
 
+With an image-only installation, do not source a host environment. Use
+[Container Downloads](#container-downloads) below instead.
+
 ## Download Everything
 
 ```bash
 sandbox download all
 ```
+
+### Container Downloads
+
+Use the image you obtained during setup, with a persistent, writable cache.
+No project configuration is needed for these shared datasets.
+
+**Apptainer**, from the repository folder:
+
+```bash
+source ./sandbox_activate.sh
+mkdir -p "$SANDBOX_DATA_DIR"
+apptainer run --cleanenv \
+  --env SANDBOX_DATA_DIR="$SANDBOX_DATA_DIR" --bind "$SANDBOX_DATA_DIR" \
+  "$PWD/nextgen-sandbox.sif" sandbox download all
+```
+
+**Docker**, from a folder where you want to keep the shared datasets:
+
+```bash
+mkdir -p sandbox_data
+docker run --rm --platform linux/amd64 \
+  --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  -v "$PWD/sandbox_data:/data" \
+  ghcr.io/ajkhattak/nextgen-sandbox:full sandbox download all
+```
+
+Replace `download all` with `download --list` to inspect the cache, or with
+`download hydrofabric` to get just that dataset. Keep using this same host
+cache folder in later [container runs](workflow.md#run-in-a-container).
 
 On an HPC system, run it on a login node: compute nodes usually have no
 internet access. Each download needs free space for itself and, for the
@@ -91,7 +124,7 @@ unzip -j conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip conus_nex
 ```
 
 Or unzip it anywhere else and set `subsetting.hydrofabric.gpkg_path` to the
-file (see [Hydrofabric sources](configuration.md#hydrofabric-sources)).
+file (see [Hydrofabric sources](configuration_reference.md#hydrofabric-sources)).
 
 ## If It Fails
 

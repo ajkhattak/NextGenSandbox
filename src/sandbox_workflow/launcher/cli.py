@@ -672,7 +672,7 @@ def check_container_image(ctx: LauncherContext, *, record: bool = False) -> None
         raise RuntimeError(
             f"The container image does not run Sandbox on {socket.gethostname()}: "
             f"{image}\nIt ended with exit code {result.returncode}:\n{output}\n"
-            'See "Apptainer (HPC)" in docs/container.md for what Apptainer needs.'
+            'See "Before You Start" in docs/container_hpc.md for what Apptainer needs.'
         )
 
 
@@ -1009,7 +1009,7 @@ RETIRED_REGIME_CALIBRATION = (
     "source.label_column; selection.max_years -> max_years; selection.order: "
     "earliest -> year_selection: first; remove selection.exclude_labels "
     "(labels that are not listed are ignored); the ref scenario -> "
-    'full_period: true. See "Calibration Scenarios" in docs/launcher.md.'
+    'full_period: true. See docs/calibration_scenarios.md.'
 )
 
 
@@ -1185,8 +1185,7 @@ def _load_year_labels(settings: ScenarioSettings) -> tuple[dict[str, dict[int, s
             f"{SCENARIOS_KEY}.source.file not found: {source_file}\n"
             "It is one CSV for all gages, with one row per gage and year and "
             f"the columns {', '.join(columns)}. Create it, or remove labels to "
-            'run only the full period (see "Calibration Scenarios" in '
-            "docs/launcher.md)."
+            "run only the full period (see docs/calibration_scenarios.md)."
         )
 
     years_by_gage: dict[str, dict[int, str]] = {}

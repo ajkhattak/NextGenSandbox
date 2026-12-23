@@ -11,8 +11,15 @@ evapotranspiration, CFE for runoff, and t-route for routing to the gage.
 
 ## Before You Start
 
-Finish the [installation](install.md), then load the environment in this
-terminal:
+Finish your chosen [installation](install.md), then use **one** of the three
+run methods below. No additional input downloads or project configuration
+are required. A first container start may take longer than the simulation.
+
+## Run It
+
+### Native Installation
+
+From the repository folder, load and check the native installation:
 
 ```bash
 source ./sandbox_activate.sh
@@ -20,14 +27,48 @@ source ./sandbox_activate.sh
 ```
 
 The check's **Build Status** should report ngen, the models, and t-route as up
-to date. Run the commands on this page from the repository folder.
-
-## Run It
+to date. Then run:
 
 ```bash
 sandbox --conf --run -i examples/tutorial/1_offline/sandbox_config.yaml
 python examples/tutorial/plot_hydrograph.py examples/tutorial/1_offline/sandbox_config.yaml
 ```
+
+### Apptainer on HPC
+
+From the repository folder prepared during [HPC setup](container_hpc.md),
+load its settings and use the image you already pulled:
+
+```bash
+source ./sandbox_activate.sh
+IMAGE="$PWD/nextgen-sandbox.sif"
+apptainer run --cleanenv --bind "$PWD:/work" --pwd /work "$IMAGE" bash -c \
+  'sandbox --conf --run -i examples/tutorial/1_offline/sandbox_config.yaml &&
+   python examples/tutorial/plot_hydrograph.py examples/tutorial/1_offline/sandbox_config.yaml'
+```
+
+Use a node where your site allows a short serial simulation. The repository
+is mounted at `/work`, so outputs stay in your checkout. No native model build
+or host Python environment is needed for this run.
+
+### Docker on a Local Machine
+
+After [Docker setup](container_local.md), open a terminal in an empty folder.
+The image contains the example, so no Git clone or host activation is needed:
+
+```bash
+docker run --rm --platform linux/amd64 \
+  --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" \
+  ghcr.io/ajkhattak/nextgen-sandbox:full bash -c \
+  'cp -r /opt/sandbox/examples/tutorial/1_offline . &&
+   sandbox --conf --run -i 1_offline/sandbox_config.yaml &&
+   python /opt/sandbox/examples/tutorial/plot_hydrograph.py 1_offline/sandbox_config.yaml'
+```
+
+Docker writes the example and its results under `1_offline/` in that folder.
+In the paths below, replace `examples/tutorial/1_offline/` with `1_offline/`
+for this method. To run again, omit the `cp -r` line; do not copy the example
+into itself. The files belong to your user.
 
 `sandbox --conf` writes the model configuration files and `--run` runs ngen and
 t-route. The second command plots the simulated streamflow against the
@@ -57,11 +98,10 @@ Compare the scores your run printed with these:
 |---|---|---|
 | CFE | −16.08 | −304.87 |
 
-The same numbers, to two decimals, mean ngen, the models, and t-route are
-built and run as they should: the data ships with the repository, so every
-installation gets the same result. Different numbers mean a component differs
-from the pinned version; run `./bootstrap.sh --check`, and see
-[If It Fails](#if-it-fails).
+Use these reference scores to check the result. The input data and pinned
+model code are the same for all three methods. If the result differs,
+use [If It Fails](#if-it-fails); check the native build or the image version
+appropriate to your installation.
 
 The scores are not a judgment of the model: this run is not calibrated, and
 is only a check. KGE (Kling-Gupta efficiency) and NSE (Nash-Sutcliffe
@@ -128,13 +168,17 @@ scores and the plot.
 ## If It Fails
 
 - **`sandbox: command not found`**: the environment is not loaded. Run
-  `source ./sandbox_activate.sh`.
+  `source ./sandbox_activate.sh` for a native build. For a container, use the
+  full Apptainer or Docker command above, not a bare host `sandbox` command.
 - **Your scores differ from the table**: a component is not at its pinned
-  version. `./bootstrap.sh --check` names it, and `./bootstrap.sh --all`
-  rebuilds it.
+  version, or the build differs. With a native installation,
+  `./bootstrap.sh --check` names out-of-date components. For containers, check
+  the [image version](container.md#choose-a-version); rebuilding host models
+  does not change the image.
 - **The run stops with `NextGen run failed`**: the error above it comes from
-  ngen. Run `./bootstrap.sh --check`; a model that is not up to date is rebuilt
-  by `./bootstrap.sh --all`. See [Diagnostics](diagnostics.md).
+  ngen. With a native installation, run `./bootstrap.sh --check`; a model that
+  is not up to date is rebuilt by `./bootstrap.sh --all`. With a container,
+  keep the full error and image version. See [Diagnostics](diagnostics.md).
 - **`No run output in ...`** from the plot script: run the `sandbox` command
   first, from the same repository.
 

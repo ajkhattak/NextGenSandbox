@@ -3,7 +3,7 @@
 # Copy the sections you need into sandbox_config.yaml.
 # Do not enable mutually exclusive alternatives simultaneously.
 # Full documentation:
-# https://ajkhattak.github.io/NextGenSandbox/configuration/
+# https://ajkhattak.github.io/NextGenSandbox/configuration_reference/
 
 general:
   # Full paths, or relative to this file's folder. $HOME is not expanded.

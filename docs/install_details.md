@@ -1,11 +1,15 @@
-# Install in Detail
+# Native Installation in Detail
 
-This page explains each installation step in detail: site settings and the HPC
-toolchains, the pixi and conda environment builds, the subsetting
-dependencies, and the ngen, model, and t-route builds. Most users only need the
-[installation guide](install.md): `./bootstrap.sh --all`, or its Quick Path,
-runs the same steps. Come here when a step needs more care on your system, or
-when [diagnostics.md](./diagnostics.md) sends you here.
+This is the detailed presentation of
+[Option 1: Native Installation](install.md#option-1-native-installation),
+without Docker or Apptainer. It builds the same components as the
+[one-command and Quick Path routes](install_native.md), with more explanation
+of site settings, environment tools, and platform differences. Follow one
+route, not all three.
+
+First install or load the [native build prerequisites](prerequisites.md).
+Then follow steps 1 to 6 below. If you have already prepared the checkout or
+finished a step, continue from the next one; do not clone or build twice.
 
 
 ## Step 1: Clone the repository
@@ -43,16 +47,13 @@ parts. HPC users set the items in **HPC: set these**:
 - set compiler-specific build storage through `SANDBOX_BUILD_DIR`, on a
   project or scratch filesystem with enough quota rather than a small home
   directory;
-- set `SANDBOX_DATA_DIR`, where downloaded data such as the hydrofabric is
-  kept, on the same kind of storage. Several users and jobs can share this
-  folder: a lock makes sure each dataset is downloaded once. The lock is an
-  empty hidden file, `.<name>.lock`, kept next to each dataset; leave it in
-  place.
+- set `SANDBOX_DATA_DIR`, the cache used later by projects, on the same kind
+  of storage. You do not need to download any model data during setup.
 
 Everything under **Optional** can stay commented out unless you need it:
 `NETCDF_ROOT` (found automatically from `nf-config` once the NetCDF module is
 loaded; set it only if `./bootstrap.sh --check` reports it is not set),
-`SANDBOX_BUILD_JOBS` (default `2`), the USGS API key, `SANDBOX_ENV_TOOL=conda`
+`SANDBOX_BUILD_JOBS` (default `2`), `SANDBOX_ENV_TOOL=conda`
 with a conda module, `PIXI_HOME` for a pixi you installed yourself, and
 compilers other than the MPI wrappers.
 
@@ -121,19 +122,9 @@ Using the header directory directly does not require switching the GCC, MPI,
 or NetCDF modules to the compiler used to package that Boost installation.
 Keep downloads out of the settings file so build jobs use the same location.
 
-Downloading USGS streamflow, or calibrating without local observation files,
-uses the USGS Water Data API, which needs a personal API key for anything beyond
-a quick test. Each user registers their own free key at
-<https://api.waterdata.usgs.gov/signup/> and adds it to `sandbox_settings.sh`:
-
-```bash
-export API_USGS_PAT="your-key"
-```
-
-Do not share a key or put it in a file that is committed; `sandbox_settings.sh`
-is ignored by Git. See
-[USGS Water Data API](./observations.md#usgs-water-data-api) for the request
-limits.
+A USGS API key is not needed to install or verify the software. The later
+[observations guide](observations.md#api-key) explains it when preparing a
+project.
 
 After editing the settings, source `sandbox_activate.sh` again and run the initial check:
 
@@ -520,5 +511,42 @@ Confirm that the check finds:
 If a required item is missing, follow the recommendation printed by the check
 or see [diagnostics.md](./diagnostics.md).
 
-The installation is ready when this check passes. Then run
-[the first tutorial run](tutorial_offline.md).
+**Setup complete:** the installation is ready when this check passes. In each
+new terminal, return to the repository and source `sandbox_activate.sh`.
+Continue to [First Run (Offline)](tutorial_offline.md#native-installation),
+which is separate from setup.
+
+## One-Command Build Options
+
+These are optional controls for `./bootstrap.sh --all`, not additional
+installation steps.
+
+Before building, `--all` checks the loaded profile, writable installation
+folders, downloaded submodules, environment tool, internet access, compilers,
+CMake, and the required native libraries. On macOS it also checks Homebrew's
+GCC and NetCDF-Fortran, and the system R packages. Missing prerequisites stop
+the build with hints; see [Build Prerequisites](prerequisites.md).
+
+If a build fails, fix the reported problem and run `./bootstrap.sh --all`
+again. Completed components are reused when up to date, and each step's log
+is saved under `$SANDBOX_BUILD_DIR/logs/`. To rerun one step, use its option,
+such as `./bootstrap.sh --ngen`, followed by any dependent model rebuilds
+described under [Rebuilding](#rebuilding).
+
+To omit a component you do not need, name it with `--skip`:
+
+```bash
+./bootstrap.sh --all --skip subset
+```
+
+Names are `sandbox`, `subset`, `ngen`, `models`, and `troute`. Repeat `--skip`
+or use commas, such as `--skip subset,troute`. Checks for those steps are
+omitted too. `--skip sandbox` requires Python environments built previously.
+The build prints commands for installing omitted components later. A partial
+installation need not satisfy every item in the full installation check.
+
+On HPC, the default is two concurrent compiler processes
+(`SANDBOX_BUILD_JOBS=2`). Run builds in a suitable internet-enabled allocation
+if your site restricts compilation on login nodes. See
+[compiler memory diagnostics](diagnostics.md#compiler-terminated-by-a-kill-signal)
+if the compiler is killed.

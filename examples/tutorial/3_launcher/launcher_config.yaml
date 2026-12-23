@@ -4,19 +4,11 @@
 # gages in gages.csv, each after a 3-month spinup.
 # Relative paths are taken from this file's folder.
 #
-#   sandbox --subset -i examples/tutorial/3_launcher/launcher_config.yaml --jobs 5
-#   sandbox --forc   -i examples/tutorial/3_launcher/launcher_config.yaml --jobs 5
-#   sandbox download usgs_streamflow -i examples/tutorial/3_launcher/launcher_config.yaml --jobs 3
-#   sandbox-launcher check  --config examples/tutorial/3_launcher/launcher_config.yaml
-#   sandbox-launcher submit --config examples/tutorial/3_launcher/launcher_config.yaml
-#
-# launcher_config_container.yaml runs the same campaign in the container image.
-#
-# Guide: docs/tutorial_launcher.md
+# The example: docs/tutorial_launcher.md. The steps to run it: docs/launcher.md
 
 general:
   input_dir: "input"
-  output_dir: "output/host"
+  output_dir: "output"
   resource_layout: gage
   domain: conus
   gages:
@@ -87,6 +79,11 @@ simulation:
 
 launcher:
   campaign_name: tutorial
+
+  # To run the models in the container image (docs/container_hpc.md), remove the
+  # "# " from these two lines:
+  # container:
+  #   image: "../../../nextgen-sandbox.sif"
 
   # sandbox-launcher run --backend local
   local:

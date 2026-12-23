@@ -23,7 +23,7 @@
 # module load cmake/3.20.0
 # module load netcdf-fortran/<version-built-with-gcc>
 #
-# To run only in the container (docs/launcher.md, "Run in a Container"), load
+# To run only in the container (docs/container_hpc.md), load
 # Apptainer and none of the modules above, which can conflict with it:
 #
 # module --force purge

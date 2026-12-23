@@ -56,8 +56,8 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   configuration. A configuration with relative paths is read through a copy
   with full paths, `.<name>.sandbox.yaml`, written next to it on each run, as
   launcher files already were. `$HOME` and other environment variables are
-  still not expanded. See "Paths in the configuration" in
-  `docs/configuration.md`.
+  still not expanded. See "Paths" in
+  `docs/configuration_reference.md`.
 - **`launcher.regime_calibration` is replaced by
   `launcher.calibration_scenarios`.** The new block calibrates each gage on
   selected years for any labels, not only wet and dry, from one CSV for all
@@ -69,7 +69,7 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   `min_years`, below which a gage skips a scenario and `sandbox-launcher check`
   says why, and `year_selection: first | last | middle`. `execution` is
   optional. A launcher file with `regime_calibration` stops with the renames;
-  see "Calibration Scenarios" in `docs/launcher.md`.
+  see `docs/calibration_scenarios.md`.
 - **`./bootstrap.sh` skips components that are already up to date.** ngen,
   each model, t-route, and conda environments are rebuilt only when what they
   are built from changed (a pinned commit, the compilers, the Sandbox Python
@@ -198,7 +198,7 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   reads the divide attributes, instead of the `divide-attributes` layer of each
   geopackage. One file can cover a whole region; rows are matched by `divide_id`.
   Without it, nothing changes. See "Divide attributes from a parquet file" in
-  `docs/configuration.md`.
+  `docs/configuration_reference.md`.
 - `sandbox terrain GPKG --dem FILE --output DIR` generates the terrain rasters
   (TWI, GIUH travel time, flowpath length, slope, aspect) for the whole area of
   a geopackage, and writes the attributes of each divide to
@@ -225,9 +225,9 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   the same checks. On `main` it then publishes them as `latest` and `full`, and
   as `sha-<commit>` and `sha-<commit>-full`, which are never replaced; a version
   tag `v1.2.3` as `1.2.3`, `1.2`, `1.2.3-full` and `1.2-full`. `docs/container.md`
-  has a checklist for HPC, from the clone to a running campaign, the choice of
-  an image, the folders and variables a container sees (such as `TMPDIR` and
-  your USGS API key), and Docker commands that write files as you, not root.
+  is the guide for Docker, and `docs/container_hpc.md` for the setup on HPC.
+  Campaigns then follow the same steps as without the container, in
+  `docs/launcher.md`.
 - `launcher.container` runs every `sandbox` command of a Sandbox Launcher
   campaign in the container image with Apptainer (or SingularityCE):
   `--conf` while preparing, and `--conf` and `--run` in local runs and Slurm
@@ -247,8 +247,8 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   can be reproduced; it warns when a campaign continues with an image of another
   commit. Without the setting, nothing changes. The Container
   workflow also runs the first tutorial run read-only and as a user, as
-  Apptainer does. See "Run in a Container" in `docs/launcher.md`, and
-  "HPC Checklist" in `docs/container.md`.
+  Apptainer does. See `docs/container_hpc.md`, and
+  "Container" in `docs/launcher_reference.md`.
 - `sandbox download usgs_streamflow -i <config>` downloads the streamflow a
   Sandbox or Sandbox Launcher configuration needs: its gages, from the start
   of its first simulation period (spinup included) to the end of its last, into
@@ -261,10 +261,9 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   from a CSV file, calibrated on water year 2016 (5 DDS iterations) and
   validated on water year 2017, each after a 3-month spinup, with PET, CFE, and
   t-route.
-  `launcher_config.yaml` runs it with the models built on your computer, and
-  `launcher_config_container.yaml` in the container image. The new
-  `docs/tutorial_launcher.md`, optional step 8 of Getting Started, has every
-  step: subsetting, forcing, streamflow, and the campaign.
+  It uses the models built on your computer or, with `launcher.container` in its
+  `launcher_config.yaml`, the container image. The new
+  `docs/tutorial_launcher.md`, optional step 8 of Getting Started, describes it.
 - `./bootstrap.sh --all --skip STEP` leaves out a step of `--all`
   (`sandbox`, `subset`, `ngen`, `models`, or `troute`), and that step's
   prerequisite checks: on macOS, R for `subset` and Homebrew for `troute`.
@@ -360,6 +359,12 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Changed
 
+- `docs/configuration.md` has only the steps to write a configuration. Every
+  setting is in the new `docs/configuration_reference.md`. `docs/diagnostics.md`
+  starts with a table that leads from an error message to its fix.
+- The Sandbox Launcher guide, `docs/launcher.md`, has only the steps to run a
+  campaign, in order. Every setting is in the new `docs/launcher_reference.md`,
+  and calibration scenarios have their own page, `docs/calibration_scenarios.md`.
 - `sandbox --conf` takes `lengthkm` from `flowpaths` when `divides` has no such
   column, as in Hydrofabric v4.0, and skips v4.0's `landscape` divides (inland
   sinks without a flowpath) with a warning. Hydrofabric v2.2 is not affected.
@@ -529,7 +534,7 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   swarm in `pso_progress.json`. `sandbox-launcher status --blocked`
   lists blocked experiments with the fix for each. Validation requested before
   calibration finished is reported the same way. See "Blocked Experiments" in
-  `docs/launcher.md`.
+  `docs/launcher_reference.md`.
 - `sandbox` runs a Sandbox Launcher configuration with one formulation, as the
   documentation describes, so the campaign file can prepare resources or debug
   one basin. It rejected the `launcher` block and each formulation's
