@@ -6,7 +6,7 @@ API key to complete setup.
 
 | Route | What you install | Choose it when |
 | --- | --- | --- |
-| [Option 1: Native installation](#option-1-native-installation) | Build the software on your computer, without Docker or Apptainer. | You want a native installation or need to change model source code. |
+| [Option 1: Native installation](#option-1-native-installation) | Build the software directly on an HPC system or local computer, without Docker or Apptainer. | You want a native installation or need to change model source code. |
 | [Option 2: Container installation](#option-2-container-installation) (preview) | Use an image with the software already built. | You want to avoid installing compilers and building the models. |
 
 New to NextGen? [NextGen in 5 Minutes](nextgen_primer.md) introduces the terms

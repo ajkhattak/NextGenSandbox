@@ -9,7 +9,8 @@ MPI, NetCDF, or R installation is needed on the host for those models.
 - Use a login node, or an interactive node, with internet access.
 - Have Git, Bash, and your site's Apptainer module available. If your site
   provides SingularityCE instead, use `singularity` in place of `apptainer`
-  in the commands below.
+  for the module and commands below, and use the SingularityCE download
+  block in step 3.
 - Allow about 30 GB on project or scratch storage for the image, conversion
   cache, and optional host Python environments. This excludes experiment
   inputs and outputs.
@@ -60,8 +61,10 @@ instead of replacing its compiler settings.
 
 ## 3. Obtain the Image
 
-Give Apptainer a writable cache outside a small home directory, then pull
-the full image:
+Give your runtime a writable cache outside a small home directory, then pull
+the full image. Use **one** of these blocks.
+
+**Apptainer:**
 
 ```bash
 export APPTAINER_CACHEDIR="$SANDBOX_BUILD_DIR/apptainer/cache"
@@ -70,6 +73,19 @@ mkdir -p "$APPTAINER_CACHEDIR" "$APPTAINER_TMPDIR"
 apptainer pull nextgen-sandbox.sif docker://ghcr.io/ajkhattak/nextgen-sandbox:full
 IMAGE="$PWD/nextgen-sandbox.sif"
 ```
+
+**SingularityCE:**
+
+```bash
+export SINGULARITY_CACHEDIR="$SANDBOX_BUILD_DIR/singularity/cache"
+export SINGULARITY_TMPDIR="$SANDBOX_BUILD_DIR/singularity/tmp"
+mkdir -p "$SINGULARITY_CACHEDIR" "$SINGULARITY_TMPDIR"
+singularity pull nextgen-sandbox.sif docker://ghcr.io/ajkhattak/nextgen-sandbox:full
+IMAGE="$PWD/nextgen-sandbox.sif"
+```
+
+SingularityCE uses its own [cache and temporary-directory variables](https://docs.sylabs.io/guides/latest/user-guide/build_env.html),
+not the `APPTAINER_` variables. Keep these directories private to your user.
 
 This downloads the published software and creates `nextgen-sandbox.sif`; it
 does not build the models from source. `:full` includes all components of the
@@ -106,8 +122,23 @@ apptainer run --cleanenv "$IMAGE" sandbox --help
 ```
 
 Expect the Sandbox command's usage and options, with no error. The first start
-on a node can take a minute or more. Repeat this help command inside an
-allocation on a compute node before relying on the image there.
+on a node can take a minute or more.
+
+Also verify execution **on a compute node**, not just the login node. Enter
+an interactive allocation using your site's instructions. In that compute-node
+shell, replace the path below with your shared repository location and run:
+
+```bash
+cd /path/to/NextGenSandbox
+source ./sandbox_activate.sh
+IMAGE="$PWD/nextgen-sandbox.sif"
+apptainer run --cleanenv "$IMAGE" sandbox --help
+```
+
+Use `singularity run` instead of `apptainer run` for SingularityCE. Reloading
+the settings loads the runtime module in this shell; setting `IMAGE` again
+avoids depending on a variable from the login shell. Expect the same usage
+text. No input data, project YAML, or simulation is needed for either check.
 
 If you installed the host environment in step 4, also check:
 
