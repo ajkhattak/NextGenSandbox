@@ -32,7 +32,8 @@ system compilers or libraries for you.
 Run the following from Bash or zsh:
 
 ```bash
-git clone --recurse-submodules https://github.com/ajkhattak/NextGenSandbox.git
+git clone --depth 10 --recurse-submodules --shallow-submodules \
+  https://github.com/ajkhattak/NextGenSandbox.git
 cd NextGenSandbox
 source ./sandbox_activate.sh
 ```

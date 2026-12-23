@@ -19,6 +19,8 @@ be run directly.
   own conda instead (`SANDBOX_ENV_TOOL`: auto, pixi, or conda).
 - `build_models.sh` builds ngen and model libraries in the build directory,
   and builds t-route directly in `extern/t-route` into the active environment.
+  New source checkouts fetch only the pinned commits, with shallow ngen
+  submodules. Existing full-history checkouts are reused without truncation.
 - `sandbox_env.sh` is the internal, non-persistent path initializer sourced
   by `sandbox_activate.sh` in the repository root.
 - `conda/` contains the environment definitions for the conda build.

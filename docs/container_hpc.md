@@ -24,7 +24,8 @@ A USGS API key and basin data are **not** needed for setup.
 In a new terminal, on project or scratch storage:
 
 ```bash
-git clone --recurse-submodules https://github.com/ajkhattak/NextGenSandbox.git
+git clone --depth 10 --recurse-submodules --shallow-submodules \
+  https://github.com/ajkhattak/NextGenSandbox.git
 cd NextGenSandbox
 source ./sandbox_activate.sh
 ```

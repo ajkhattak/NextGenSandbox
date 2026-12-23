@@ -54,7 +54,8 @@ Docker and is an advanced alternative to pulling one, not a step in normal
 HPC setup. On a computer with Docker and Git:
 
 ```bash
-git clone --recurse-submodules https://github.com/ajkhattak/NextGenSandbox.git
+git clone --depth 10 --recurse-submodules --shallow-submodules \
+  https://github.com/ajkhattak/NextGenSandbox.git
 cd NextGenSandbox
 docker build --platform linux/amd64 -f docker/Dockerfile --build-arg SANDBOX_SKIP= \
   --label org.opencontainers.image.revision="$(git rev-parse HEAD)" \

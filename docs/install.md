@@ -9,6 +9,11 @@ API key to complete setup.
 | [Option 1: Native installation](#option-1-native-installation) | Build the software directly on an HPC system or local computer, without Docker or Apptainer. | You want a native installation or need to change model source code. |
 | [Option 2: Container installation](#option-2-container-installation) (preview) | Use an image with the software already built. | You want to avoid installing compilers and building the models. |
 
+The native and HPC container guides use the same shallow clone, including
+the pinned submodule sources with a short Git history. One checkout supports
+both routes; do not clone again when switching. Docker-only setup does not
+require a checkout.
+
 New to NextGen? [NextGen in 5 Minutes](nextgen_primer.md) introduces the terms
 used in these guides.
 

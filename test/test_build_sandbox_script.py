@@ -691,17 +691,48 @@ class TestBuildSandboxScript(unittest.TestCase):
             result = clone_pinned(first)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(git("rev-parse", "HEAD", cwd=root / "model"), first)
+            self.assertEqual(git("rev-parse", "--is-shallow-repository", cwd=root / "model"), "true")
+            self.assertEqual(git("rev-list", "--count", "HEAD", cwd=root / "model"), "1")
+            self.assertNotIn(second, git("rev-list", "--all", cwd=root / "model"))
 
             (root / "model" / "cmake_build").mkdir()
             result = clone_pinned(second)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(git("rev-parse", "HEAD", cwd=root / "model"), second)
+            self.assertEqual(git("rev-list", "--count", "HEAD", cwd=root / "model"), "1")
 
             (root / "model" / "model.txt").write_text("local edit\n")
             result = clone_pinned(first)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("contains local changes", result.stdout)
             self.assertEqual(git("rev-parse", "HEAD", cwd=root / "model"), second)
+            git("add", "model.txt", cwd=root / "model")
+            result = clone_pinned(first)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("contains local changes", result.stdout)
+            self.assertEqual(git("rev-parse", "HEAD", cwd=root / "model"), second)
+
+            # A pre-existing full clone stays full when a new pin must be fetched.
+            git("clone", "-q", f"file://{upstream}", str(root / "full"))
+            (upstream / "model.txt").write_text("third\n")
+            git("commit", "-q", "-am", "third", cwd=upstream)
+            third = git("rev-parse", "HEAD", cwd=upstream)
+            result = subprocess.run(
+                ["bash", "-c", 'source helpers.sh && clone_pinned "$1" full "$2" demo',
+                 "_", f"file://{upstream}", third],
+                cwd=root, env=git_env, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(git("rev-parse", "HEAD", cwd=root / "full"), third)
+            self.assertEqual(git("rev-parse", "--is-shallow-repository", cwd=root / "full"), "false")
+            self.assertEqual(git("rev-list", "--count", "HEAD", cwd=root / "full"), "3")
+            result = subprocess.run(
+                ["bash", "-c", 'source helpers.sh && clone_pinned "$1" full "$2" demo',
+                 "_", f"file://{upstream}", "0" * 40],
+                cwd=root, env=git_env, capture_output=True, text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(git("rev-parse", "HEAD", cwd=root / "full"), third)
 
     def test_r_github_packages_are_pinned_to_commits(self):
         r_script = (

@@ -15,7 +15,8 @@ finished a step, continue from the next one; do not clone or build twice.
 ## Step 1: Clone the repository
 
 ```bash
-git clone --recurse-submodules https://github.com/ajkhattak/NextGenSandbox.git
+git clone --depth 10 --recurse-submodules --shallow-submodules \
+  https://github.com/ajkhattak/NextGenSandbox.git
 cd NextGenSandbox
 ```
 
