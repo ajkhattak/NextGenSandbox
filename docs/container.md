@@ -11,8 +11,12 @@ the same build as [Install](install.md), on Ubuntu 24.04. There are two images:
 | `ghcr.io/ajkhattak/nextgen-sandbox:full` | `./bootstrap.sh --all` | the same, and subsetting (`sandbox --subset`), with the R subsetting environment |
 
 !!! note "Preview"
-    The images are checked with Docker before they are published. With
-    Apptainer, they have been used on one HPC system: a Sandbox Launcher
+    The images are checked with Docker before they are published, and the
+    default image also with Apptainer: a run on 3 MPI processes, and a
+    calibration that is stopped and restarted (see
+    [MPI and Restart Check](testing.md#mpi-and-restart-check)). These checks run
+    on one computer, without Slurm. On HPC, the images have been used with
+    Apptainer on one system: a Sandbox Launcher
     campaign (`launcher.container`) calibrated and validated 5 gages with PET,
     CASAM, and t-route, on 1 to 8 MPI tasks, and its calibration scores matched
     the same campaign without the container. Other HPC systems, and subsetting

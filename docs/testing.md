@@ -87,6 +87,35 @@ especially LSTM or dHBV, run it once on your installation: a short control run
 follow [Running LSTM](./model_configuration.md#running-lstm) or
 [Running dHBV](./model_configuration.md#running-dhbv).
 
+## MPI and Restart Check
+
+`test/smoke_test_mpi_restart.py` runs ngen on the data of the
+[first run](./tutorial_offline.md), without downloads, in about half a minute:
+
+- A control run on 1 process and on 3 MPI processes must give the same flow.
+- A calibration on 3 MPI processes is stopped partway. A
+  [restart](./calibration.md#dds-restart) must continue it from its checkpoint,
+  in the same worker folder, to the last iteration.
+
+```bash
+python test/smoke_test_mpi_restart.py --work /path/to/new_folder
+```
+
+To check a container image instead, put the command that runs it after `--`:
+
+```bash
+python3 test/smoke_test_mpi_restart.py --work /path/to/new_folder -- \
+  apptainer run --cleanenv nextgen-sandbox.sif
+```
+
+The logs stay in the `--work` folder. The computer or job needs 3 cores.
+GitHub Actions runs it with Apptainer on every container build, before the
+image is published. Pull requests that change the build or container files, such
+as `docker/`, `bootstrap.sh`, `scripts/bootstrap/`, `pixi.lock`, or a submodule,
+build and test the images too, without publishing them. For another branch,
+start the "Container" workflow by hand on GitHub. The test does not check Slurm,
+several nodes, PSO, or the launcher.
+
 ## Check For Runtime Errors
 
 Lint the code for errors that break it when it runs, such as undefined names

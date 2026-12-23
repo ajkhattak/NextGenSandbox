@@ -218,8 +218,12 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   for your project and the downloaded data. A GitHub Actions workflow
   (`.github/workflows/container.yml`) builds both, checks the R subsetting
   packages in the full one, and checks the first tutorial run's scores in
-  each; on `main` it then publishes them as `latest` and `full`, and a version
-  tag `v1.2.3` as `1.2.3`, `1.2`, `1.2.3-full` and `1.2-full`. See "Use the
+  each. It also runs the default image with Apptainer, on 3 MPI processes and
+  with a calibration that is stopped and restarted
+  (`test/smoke_test_mpi_restart.py`; see "MPI and Restart Check" in
+  `docs/testing.md`). Pull requests that change the build or container files run
+  the same checks. On `main` it then publishes them as `latest` and `full`, and
+  a version tag `v1.2.3` as `1.2.3`, `1.2`, `1.2.3-full` and `1.2-full`. See "Use the
   Container" in `docs/install.md`, and `docs/container.md`, which also shows how
   to pass `TMPDIR` (for `outputs.local_routing_output`) and your USGS API key
   into a run you start yourself.
