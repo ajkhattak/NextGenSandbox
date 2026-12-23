@@ -760,7 +760,9 @@ class TestBuildSandboxScript(unittest.TestCase):
 
         manifest = tomllib.loads((self.repo_root / "pixi.toml").read_text())
         environments = manifest["environments"]
-        self.assertEqual(set(environments), {"sandbox", "forcing", "subset"})
+        self.assertEqual(
+            set(environments), {"container", "sandbox", "forcing", "subset"}
+        )
         for name in environments:
             with self.subTest(environment=name):
                 self.assertTrue(environments[name]["no-default-feature"])
