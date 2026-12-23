@@ -33,7 +33,7 @@ forcings:
   use_corrected: true
   rechunk: true
   time:
-    start: "2015-10-01"
+    start: "2015-07-01"
     end: "2017-09-30 23:00:00"
   gages: all
 
@@ -64,15 +64,15 @@ simulation:
   tasks: [calibration, validation]
   gages: all
   time:
-    calibration:
-      start: "2015-10-01"
+    calibration:         # scored on water year 2016
+      start: "2015-07-01"
       spinup: "3 months"
-      evaluation: "9 months"
-    validations:
+      evaluation: "1 year"
+    validations:         # scored on water year 2017
       - name: validation
-        start: "2016-10-01"
+        start: "2016-07-01"
         spinup: "3 months"
-        evaluation: "9 months"
+        evaluation: "1 year"
   outputs:
     divide_variables: {}
   partitioning:

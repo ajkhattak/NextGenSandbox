@@ -1,8 +1,8 @@
 # NextGenSandbox tutorial
 
 NextGenSandbox's tutorial, in three stages. The first two use gage 01308000
-(Champlin Creek, New York, three divides) and water year 2017; the third runs
-five other gages with Sandbox Launcher.
+(Champlin Creek, New York, three divides) and are scored on January to September
+2017, after spinup; the third runs five other gages with Sandbox Launcher.
 
 | Folder | What it shows | Needs | Time |
 |---|---|---|---|

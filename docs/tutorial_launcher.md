@@ -21,9 +21,16 @@ Everything is in `examples/tutorial/3_launcher/`:
 | 08070500 | Caney Creek near Splendora, TX | 272 |
 | 08166200 | Guadalupe River at Kerrville, TX | 1,321 |
 
-Calibration uses water year 2016 and validation water year 2017, each with a
-3-month spinup. Five DDS iterations only show that a campaign works; a real
-calibration needs hundreds.
+Each run is scored on one full water year (October to September), after three
+months of spinup, which are not scored. Validation uses a different year:
+
+| Run | Spinup | Scored |
+|---|---|---|
+| Calibration | July to September 2015 | October 2015 to September 2016 (water year 2016) |
+| Validation | July to September 2016 | October 2016 to September 2017 (water year 2017) |
+
+Five DDS iterations only show that a campaign works; a real calibration needs
+hundreds.
 
 ## Before You Start
 
@@ -53,7 +60,7 @@ node that can reach the internet. Do them once; both campaigns use the results.
 sandbox --subset -i examples/tutorial/3_launcher/launcher_config.yaml --jobs 5
 ```
 
-**2. Download the forcing**, October 2015 to September 2017:
+**2. Download the forcing**, July 2015 to September 2017:
 
 ```bash
 sandbox --forc -i examples/tutorial/3_launcher/launcher_config.yaml --jobs 5
@@ -85,7 +92,7 @@ other projects too, give the times and the folder yourself:
 ```bash
 python utils/python/download_usgs_streamflow.py \
   --gages-file examples/tutorial/3_launcher/gages.csv --id-column STAID \
-  --start "2015-10-01 00:00:00" --end "2017-09-30 23:00:00" \
+  --start "2015-07-01 00:00:00" --end "2017-09-30 23:00:00" \
   --output-dir examples/tutorial/3_launcher/observations/streamflow --workers 3
 ```
 

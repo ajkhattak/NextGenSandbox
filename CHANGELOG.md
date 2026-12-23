@@ -250,7 +250,8 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   `utils/python/download_usgs_streamflow.py` as before.
 - A Sandbox Launcher example, `examples/tutorial/3_launcher`: five gages read
   from a CSV file, calibrated on water year 2016 (5 DDS iterations) and
-  validated on water year 2017 with PET, CFE, and t-route.
+  validated on water year 2017, each after a 3-month spinup, with PET, CFE, and
+  t-route.
   `launcher_config.yaml` runs it with the models built on your computer, and
   `launcher_config_container.yaml` in the container image. The new
   `docs/tutorial_launcher.md`, optional step 8 of Getting Started, has every

@@ -118,10 +118,10 @@ class TestLauncherTutorial(unittest.TestCase):
         config = yaml.safe_load((self.FOLDER / "launcher_config.yaml").read_text())
         guide = (REPO / "docs" / "tutorial_launcher.md").read_text()
         self.assertEqual(
-            config["forcings"]["time"], {"start": "2015-10-01", "end": "2017-09-30 23:00:00"}
+            config["forcings"]["time"], {"start": "2015-07-01", "end": "2017-09-30 23:00:00"}
         )
-        self.assertIn('--start "2015-10-01 00:00:00" --end "2017-09-30 23:00:00"', guide)
-        self.assertEqual(config["simulation"]["time"]["calibration"]["start"], "2015-10-01")
+        self.assertIn('--start "2015-07-01 00:00:00" --end "2017-09-30 23:00:00"', guide)
+        self.assertEqual(config["simulation"]["time"]["calibration"]["start"], "2015-07-01")
 
 
 class TestSameReadingAsTheLauncher(unittest.TestCase):

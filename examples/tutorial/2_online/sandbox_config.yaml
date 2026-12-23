@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../../configs/sandbox_config.schema.json
 # NextGenSandbox tutorial, stage 2: the full workflow, online.
 #
-# The same gage (01308000) and period (water year 2017) as stage 1, but every
+# The same gage (01308000) and period (water year 2017, scored from January,
+# after a 3-month spinup) as stage 1, but every
 # input is prepared here: the basin is subset from the CONUS hydrofabric, the
 # forcing comes from AORC, and calibration downloads the USGS streamflow.
 # Relative paths are taken from this file's folder.

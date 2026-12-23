@@ -1,7 +1,7 @@
 # Tutorial stage 1: a first run, offline
 
-Gage 01308000, water year 2017, PET + CFE + t-route, with the data in `data/`:
-no downloads and no internet. From the repository folder, with the
+Gage 01308000, water year 2017 (scored from January, after a 3-month spinup),
+PET + CFE + t-route, with the data in `data/`: no downloads and no internet. From the repository folder, with the
 environment loaded:
 
 ```bash
