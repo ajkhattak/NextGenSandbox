@@ -82,4 +82,4 @@ Sandbox; no host `source ./sandbox_activate.sh` is needed for this route.
 Next, follow [First Run (Offline): Docker](tutorial_offline.md#docker-on-a-local-machine).
 That page creates the first example's files. Project mounts, environment
 variables, and experiments are explained later in
-[Run in a Container](workflow.md#run-in-a-container).
+[Run Your Project with Docker](workflow.md#docker-on-a-local-machine).

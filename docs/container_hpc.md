@@ -154,4 +154,4 @@ source ./sandbox_activate.sh
 
 Next, follow [First Run (Offline): Apptainer](tutorial_offline.md#apptainer-on-hpc).
 Project configuration, data preparation, and job submission come after setup
-in [Run a Project](workflow.md) and [Sandbox Launcher](launcher.md).
+in [Run Your Project](workflow.md#apptainer-or-singularityce-on-hpc) and [Sandbox Launcher](launcher.md).

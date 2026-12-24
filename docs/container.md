@@ -73,4 +73,4 @@ and needs more disk space than pulling an image.
 Finish the [HPC](container_hpc.md) or [local](container_local.md) setup guide
 first. Then continue to [First Run (Offline)](tutorial_offline.md). How to
 mount a project, pass environment variables, and run experiments is covered
-in [Run in a Container](workflow.md#run-in-a-container), after setup.
+in [Run Your Project with a Container](workflow.md#option-2-run-your-project-with-a-container), after setup.
