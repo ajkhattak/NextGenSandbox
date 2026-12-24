@@ -1,24 +1,27 @@
 # First Run (Offline)
 
-After [installation](install.md), choose **one** route. Both run the same
-one-year simulation and plot simulated streamflow against USGS observations.
-The example includes the configuration and all inputs. No internet access,
-downloads, or USGS API key are needed.
+Now that you have installed NextGenSandbox, use the bundled example to run
+a one-year simulation and plot simulated streamflow against USGS observations.
+The configuration and all inputs are included, so you
+don't need internet access, additional downloads, or a USGS API key.
 
-| Route | Choose it when |
+Choose **one** option that matches your [installation method](install.md).
+
+| First run | Choose it if you completed |
 | --- | --- |
-| [Option 1: Native installation](#option-1-native-installation) | You built NextGenSandbox on an HPC system or local computer. |
-| [Option 2: Container installation](#option-2-container-installation) (preview) | You installed an image for Apptainer, SingularityCE, or Docker. |
+| [Option 1: First Run with Native Sandbox](#option-1-first-run-with-native-sandbox) | Native Installation on an HPC system or local computer. |
+| [Option 2: First Run with a Container](#option-2-first-run-with-a-container) | Container Installation (preview) with Apptainer, SingularityCE, or Docker. |
 
 The example covers Champlin Creek on Long Island, New York (USGS gage
 01308000, three divides, 58.5 km²), from October 2016 through September 2017.
 It uses PET for evapotranspiration, CFE for runoff, and t-route for routing
 to the gage. On HPC, use a node where your site allows a short serial run.
 
-## Option 1: Native Installation
+## Option 1: First Run with Native Sandbox
 
-All three [native setup paths](install.md#option-1-native-installation) use
-the same commands. From the `NextGenSandbox` repository folder, run:
+Follow these instructions if you completed [Native Installation](install.md#option-1-native-installation).
+All three native setup paths use the same commands. From the `NextGenSandbox`
+repository folder, run:
 
 ```bash
 source ./sandbox_activate.sh
@@ -30,9 +33,10 @@ python examples/tutorial/plot_hydrograph.py examples/tutorial/1_offline/sandbox_
 and the Python script saves the plot and prints the scores.
 Skip Option 2 and go to [What You Should See](#what-you-should-see).
 
-## Option 2: Container Installation
+## Option 2: First Run with a Container
 
-Use the image you already installed. Choose **one** of these methods:
+Follow these instructions if you completed [Container Installation](install.md#option-2-container-installation).
+Choose the method that matches your system:
 
 | Computer | Follow |
 | --- | --- |
