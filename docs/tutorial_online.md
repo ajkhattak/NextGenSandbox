@@ -276,7 +276,6 @@ LSTM and dHBV runs so you can compare the change in CFE scores.
 
 ## Next: Configure Your Project
 
-Continue to [Configure Your Project](configuration.md) to write the
-configuration for your own basins. These three configurations are complete
-examples to start from: copy one, and change the gages, the period, and the
-formulation.
+Continue to [Configure Your Project](configuration.md). You'll start with a
+separate project template, choose your own gage, and test the calibrated CFE
+parameters on a later period. Leave the tutorial files and results in place.
