@@ -64,13 +64,15 @@ launcher:
       memory: "8G"
 ```
 
-**To use the container**, add the image. Nothing else in the file changes:
+**Native or container?** Use the same file. The commands below show native
+execution. For a container, add `--container` after the command name every
+time, including input preparation and status checks:
 
-```yaml
-launcher:
-  container:
-    image: /scratch/me/nextgen-sandbox.sif
-```
+| Step | Native | Container on HPC |
+| --- | --- | --- |
+| Check | `sandbox-launcher check --config "$CONFIG"` | `sandbox-launcher --container check --config "$CONFIG"` |
+| Submit | `sandbox-launcher submit --config "$CONFIG"` | `sandbox-launcher --container submit --config "$CONFIG"` |
+| Monitor | `sandbox-launcher status --config "$CONFIG"` | `sandbox-launcher --container status --config "$CONFIG"` |
 
 Every setting is in the [Launcher Reference](launcher_reference.md).
 
@@ -79,23 +81,14 @@ Every setting is in the [Launcher Reference](launcher_reference.md).
 Use a computer with internet access: on HPC, a login node or an interactive node.
 `--jobs` is the number of gages to work on at a time.
 
+For the container, use the full image and replace `sandbox` with
+`sandbox --container` in all three commands below.
+
 Subset the basins:
 
 ```bash
 sandbox --subset -i "$CONFIG" --jobs 4
 ```
-
-!!! note "If you installed only the container"
-    Subset the basins with the image instead. This needs the `:full` image:
-
-    ```bash
-    export APPTAINERENV_API_USGS_PAT="$API_USGS_PAT"
-    apptainer run --cleanenv --env SANDBOX_DATA_DIR="$SANDBOX_DATA_DIR" \
-      --bind "$SANDBOX_DATA_DIR" nextgen-sandbox.sif --subset -i "$CONFIG" --jobs 4
-    ```
-
-    If your input folder is outside the repository folder, add
-    `--bind /path/to/input`.
 
 Download the forcing:
 

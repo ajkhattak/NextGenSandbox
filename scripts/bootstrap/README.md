@@ -5,10 +5,10 @@ These scripts and environment definitions implement the repository-level
 be run directly.
 
 - `build_sandbox.sh` builds the Sandbox and forcing Python environments.
-- `build_container.sh` prepares the small Linux host-tool environment used by
-  Apptainer and SingularityCE (`./bootstrap.sh --container`), without Python
-  or model builds. Activation adds these tools to `PATH` and prepares the
-  runtimes' cache and temporary directories.
+- `build_container.sh` installs the Linux image helpers and a private launcher
+  Python environment (`./bootstrap.sh --container`). Activation exposes
+  `sandbox --container` and `sandbox-launcher --container` without putting
+  the launcher's Python on `PATH` or building model and forcing environments.
 - `build_venv_subset.sh` builds the R subsetting environment.
 - `pixi_envs.sh` installs the locked environments from the repository's
   `pixi.toml` and `pixi.lock` and links them to the paths the workflow uses.

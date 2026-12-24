@@ -30,8 +30,9 @@
 # module load apptainer
 #
 # Then run ./bootstrap.sh --container once and source sandbox_activate.sh
-# again. It supplies container helpers and cache paths automatically; no
-# native models or host Python environments are built by --container.
+# again. It supplies container helpers, cache paths, and a private Python
+# environment for the launcher. No native model build is needed.
+# export SANDBOX_CONTAINER_IMAGE=/path/to/nextgen-sandbox.sif  # optional
 
 # --- Boost -------------------------------------------------------------------
 # ngen needs Boost 1.86 or newer. Load a Boost module above, or point

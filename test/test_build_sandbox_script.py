@@ -761,7 +761,7 @@ class TestBuildSandboxScript(unittest.TestCase):
         manifest = tomllib.loads((self.repo_root / "pixi.toml").read_text())
         environments = manifest["environments"]
         self.assertEqual(
-            set(environments), {"container", "sandbox", "forcing", "subset"}
+            set(environments), {"container", "launcher", "sandbox", "forcing", "subset"}
         )
         for name in environments:
             with self.subTest(environment=name):

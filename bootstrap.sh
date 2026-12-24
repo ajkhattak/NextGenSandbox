@@ -59,8 +59,8 @@ The same, one step at a time:
   ./bootstrap.sh --check
 
 Options:
-  --container Prepare host tools for Apptainer or SingularityCE; no Python or
-              native model build. Then source ./sandbox_activate.sh again
+  --container Install Apptainer or SingularityCE helpers and the lightweight
+              host launcher. Then source ./sandbox_activate.sh again
   --all       Check the compilers, libraries, and tools the build needs, then
               build everything in order (--sandbox, --subset, --ngen,
               --models, --troute). Stops at the first problem; run it again

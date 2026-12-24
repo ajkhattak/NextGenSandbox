@@ -89,11 +89,11 @@ class TestLauncherTutorial(unittest.TestCase):
     GAGES = ["02082950", "08023080", "08050840", "08070500", "08166200"]
     CONTAINER_LINES = '  # container:\n  #   image: "../../../nextgen-sandbox.sif"\n'
 
-    def check(self, path):
+    def check(self, path, *, use_container=False):
         with mock.patch.dict(os.environ, {"NGEN_DIR": str(REPO / "extern" / "ngen")}):
             report = config_schema.check_config(path, REPO)
         self.assertEqual(report.errors, [], report.format())
-        ctx = launcher_cli.load_context(path)
+        ctx = launcher_cli.load_context(path, use_container=use_container)
         self.assertEqual(list(ctx.map_cfg["mapping"]), self.GAGES)
         return ctx
 
@@ -109,7 +109,8 @@ class TestLauncherTutorial(unittest.TestCase):
             (folder / "gages.csv").write_text((self.FOLDER / "gages.csv").read_text())
             path = folder / "launcher_config.yaml"
             path.write_text(text.replace(self.CONTAINER_LINES, self.CONTAINER_LINES.replace("# ", "")))
-            ctx = self.check(path)
+            self.assertIsNone(self.check(path).container)
+            ctx = self.check(path, use_container=True)
             self.assertEqual(Path(ctx.container.image), Path(tmp).resolve() / "nextgen-sandbox.sif")
 
     def test_the_inputs_cover_both_periods(self):

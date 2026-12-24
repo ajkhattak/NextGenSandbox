@@ -3,8 +3,11 @@
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
+
+import yaml
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -39,11 +42,16 @@ class ContainerSetupTest(unittest.TestCase):
         self.tool("apptainer", '#!/bin/sh\ncommand -v squashfuse\nprintf "cache=%s\\n" "$APPTAINER_CACHEDIR"\n')
         self.tool("pixi", '''#!/bin/sh
 printf '%s\n' "$*" >> "$TEST_CALLS"
+case "$*" in *"-e launcher"*) TEST_PREFIX="$TEST_PREFIX-launcher" ;; esac
 case "$1" in
     install)
         [ "${TEST_INSTALL_FAIL:-0}" = 0 ] || exit 2
         mkdir -p "$TEST_PREFIX/bin"
-        for name in mksquashfs unsquashfs squashfuse; do
+        case "$TEST_PREFIX" in
+            *-launcher) tools=python ;;
+            *) tools="mksquashfs unsquashfs squashfuse" ;;
+        esac
+        for name in $tools; do
             printf '#!/bin/sh\nexit 0\n' > "$TEST_PREFIX/bin/$name"
             chmod +x "$TEST_PREFIX/bin/$name"
         done
@@ -68,14 +76,68 @@ esac
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result
 
-    def test_installs_only_locked_host_helpers(self):
+    def test_installs_only_locked_host_helpers_and_launcher(self):
         self.install()
         calls = self.calls.read_text()
         self.assertIn("--locked -e container", calls)
+        self.assertIn("--locked -e launcher", calls)
         self.assertNotIn("-e sandbox", calls)
+        self.assertNotIn("-e forcing", calls)
         self.assertFalse((self.build / "venv/sandbox").exists())
         self.assertFalse((self.build / "ngen").exists())
         self.assertEqual((self.build / "venv/container").resolve(), self.prefix.resolve())
+
+    def test_container_only_submit_uses_image_without_launcher_container(self):
+        self.install()
+        (self.repo / "src").symlink_to(REPO / "src")
+        python = self.build / "venv/launcher/bin/python"
+        python.write_text('#!/bin/sh\nexec "$TEST_PYTHON" "$@"\n')
+        self.tool("sbatch", '#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/submission"\necho 1234\n')
+        image = self.repo / "nextgen-sandbox.sif"
+        image.write_bytes(bytes(32) + b"SIF_MAGIC")
+        config = yaml.safe_load((REPO / "examples/tutorial/3_launcher/launcher_config.yaml").read_text())
+        config["general"]["gages"] = {"option": "ids", "ids": ["02082950"]}
+        config["forcings"].update(forcing_dir="forcing.nc", rechunk=False)
+        config.pop("observations")
+        (self.repo / "campaign.yaml").write_text(yaml.safe_dump(config))
+        basin = self.repo / "input/02082950"
+        basin.mkdir(parents=True)
+        (basin / "gage.gpkg").touch()
+        (self.repo / "forcing.nc").touch()
+        result = self.shell(
+            "source ./sandbox_activate.sh && sandbox-launcher --container submit --config campaign.yaml",
+            TEST_PYTHON=sys.executable,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Launcher coordinator job ID: 1234", result.stdout)
+        submission = (self.root / "submission").read_text().splitlines()
+        self.assertTrue(submission[-2].endswith("submit_launcher.sh"))
+        self.assertEqual(submission[-1], "--container")
+        worker = (self.repo / "output/launcher/tutorial_worker.slurm").read_text()
+        self.assertIn(str(image), worker)
+        self.assertIn("--cleanenv", worker)
+
+    def test_container_only_coordinator_uses_launcher_python(self):
+        self.install()
+        (self.repo / "campaign.yaml").touch()
+        python = self.build / "venv/launcher/bin/python"
+        python.write_text('#!/bin/sh\necho "$*"\n')
+        script = REPO / "src/sandbox_workflow/launcher/submit_launcher.sh"
+        result = self.shell(
+            'bash "$COORDINATOR" --container', COORDINATOR=str(script), SLURM_JOB_ID="1234",
+            SANDBOX_PROFILE=str(self.repo / "sandbox_activate.sh"),
+            LAUNCHER_CONFIG=str(self.repo / "campaign.yaml"),
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("sandbox_workflow.launcher.cli --container run --backend slurm --coordinator", result.stdout)
+
+    def test_container_only_install_requires_explicit_flag(self):
+        self.install()
+        for command in ("sandbox --conf", "sandbox-launcher submit"):
+            with self.subTest(command=command):
+                result = self.shell(f"source ./sandbox_activate.sh && {command}")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("--container", result.stderr)
 
     def test_activation_supplies_tools_and_storage_to_subprocesses(self):
         self.install()

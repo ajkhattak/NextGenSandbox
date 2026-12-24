@@ -68,7 +68,7 @@ launcher:
   # Optional override for the currently loaded SANDBOX_PROFILE.
   environment_script: "./sandbox_activate.sh"
 
-  # Optional: run sandbox in the Apptainer image (see Container).
+  # Optional: override the image for --container (see Container).
   # container:
   #   image: /scratch/me/nextgen-sandbox.sif
 
@@ -106,7 +106,7 @@ launcher:
 | --- | --- |
 | `campaign_name` | Names the campaign's jobs and files. |
 | `environment_script` | Only to use another environment than the one loaded. Jobs otherwise load the same settings file as your terminal. |
-| `container` | Runs the campaign in the container; see [Container](#container). |
+| `container` | Optional image and extra folders for `--container`; see [Container](#container). |
 | `calibration_scenarios` | Calibrates on selected years; see [Calibration Scenarios](calibration_scenarios.md). |
 | `local.max_workers` | Gages run at a time with `--backend local`. With PSO, up to `max_workers * pool` models run at once. |
 | `slurm.environment` | Literal values for the jobs, such as `OMP_NUM_THREADS`. |
@@ -151,6 +151,12 @@ launcher.
 
 ## Container
 
+Run `sandbox-launcher --container submit --config launcher_config.yaml`.
+The launcher runs on the host and sends model commands to the image. The
+[HPC installation](container_hpc.md) includes the launcher. The image defaults
+to `nextgen-sandbox.sif` in the repository, or `SANDBOX_CONTAINER_IMAGE` if set.
+Use the following optional block to override that image for a campaign:
+
 ```yaml
 launcher:
   container:
@@ -158,9 +164,8 @@ launcher:
     bind: [/project/me/basefiles]     # rarely needed
 ```
 
-All model runs then use the image. The launcher needs only the Sandbox
-environment (`./bootstrap.sh --sandbox`) and Apptainer. To set it up, see
-[Container on HPC](container_hpc.md).
+**Existing campaigns:** The block alone no longer selects the container.
+Without `--container`, the launcher uses native execution and ignores this block.
 
 **Folders.** The launcher mounts the campaign's input and output folders, the
 launcher file's folder, `SANDBOX_DATA_DIR`, and the folders of the files your
@@ -205,7 +210,7 @@ contains your local changes. See [image versions](container.md#choose-a-version)
 Do not replace the image file while a campaign is running: jobs that start
 later could use a different image.
 
-To compare the two, run the campaign once with `launcher.container` and once
+To compare the two, run the campaign once with `--container` and once
 without, each with its own `general.output_dir` and `campaign_name`. Small
 differences in the scores are normal: the compilers and libraries differ.
 
@@ -291,7 +296,7 @@ them.
   launcher/
     <campaign>_worker.slurm
     <campaign>_submitted_jobs.jsonl
-    <campaign>_container_image.jsonl    only with launcher.container
+    <campaign>_container_image.jsonl    only with --container
   logs/
     <campaign>_launcher_<job_id>.out
     <worker_job_name>_<job_id>.out

@@ -462,6 +462,7 @@ class TestLauncherSelection(unittest.TestCase):
         context = object()
         args = SimpleNamespace(
             mode="dryrun",
+            container=False,
             backend="local",
             config="launcher_config.yaml",
         )
@@ -875,7 +876,7 @@ class TestLauncherSelection(unittest.TestCase):
 
                 def load_and_generate():
                     with patch.object(launcher, "REPO_ROOT", host):
-                        context = launcher.load_context(config_file)
+                        context = launcher.load_context(config_file, use_container=True)
                     self.assertTrue(
                         launcher.generated_configs_need_refresh(
                             paths,
@@ -4593,7 +4594,8 @@ class TestLauncherContainer(unittest.TestCase):
                 )
             )
 
-            context = launcher.load_context(config_file)
+            self.assertIsNone(launcher.load_context(config_file).container)
+            context = launcher.load_context(config_file, use_container=True)
 
             self.assertEqual(
                 context.container,

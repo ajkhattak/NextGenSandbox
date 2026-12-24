@@ -48,9 +48,8 @@ The published images are `linux/amd64` (Intel/AMD x86-64). Apple Silicon needs
 Docker's amd64 emulation; see the local guide's limitations before choosing
 it. [Container installation](container.md) explains the image choices.
 
-The HPC guide prepares the container host tools with `./bootstrap.sh --container`.
-The separate `./bootstrap.sh --sandbox` step is needed only if you want to
-use Sandbox Launcher on the host. Neither step builds ngen or the models.
+On HPC, `./bootstrap.sh --container` includes the host tools and Sandbox
+Launcher. No separate `./bootstrap.sh --sandbox` or native model build is needed.
 
 ## After Setup
 

@@ -16,7 +16,8 @@ validates CFE for five gages. The files are in `examples/tutorial/3_launcher/`:
    stop the streamflow download.
 3. If your site needs a Slurm account or partition, remove the `#` before
    `account` and `partition` in `launcher_config.yaml`, and set them.
-4. To run in the container, remove the `#` before `container` and `image`.
+4. For a container, use `sandbox --container` and `sandbox-launcher --container`
+   instead of `sandbox` and `sandbox-launcher`. No YAML changes are needed.
 5. Follow the steps in [Sandbox Launcher](launcher.md), with:
 
     ```bash

@@ -139,7 +139,7 @@ MAKE_IMAGE = (
 
 @dataclass(frozen=True)
 class ContainerSettings:
-    """launcher.container: run every sandbox command in an Apptainer image."""
+    """Image and mounts for sandbox-launcher --container."""
 
     # A .sif file (absolute) or an image URI such as docker://ghcr.io/...
     image: str
@@ -1471,7 +1471,9 @@ def load_container_settings(
     return ContainerSettings(image=image, bind=tuple(bind))
 
 
-def load_context(config_file: Path, *, status_only: bool = False) -> LauncherContext:
+def load_context(
+    config_file: Path, *, status_only: bool = False, use_container: bool = False
+) -> LauncherContext:
     config_file = config_file.expanduser()
     if not config_file.is_absolute():
         config_file = Path.cwd() / config_file
@@ -1673,6 +1675,14 @@ def load_context(config_file: Path, *, status_only: bool = False) -> LauncherCon
             "contain a usable name"
         )
 
+    container = None
+    if use_container:
+        container = load_container_settings(launcher_settings.get("container"), launcher_dir)
+        if container is None:
+            repo = Path(os.environ.get("SANDBOX_DIR", REPO_ROOT))
+            image = os.environ.get("SANDBOX_CONTAINER_IMAGE") or repo / "nextgen-sandbox.sif"
+            container = ContainerSettings(image=str(Path(image).expanduser().resolve()))
+
     return LauncherContext(
         launcher_dir=launcher_dir,
         launcher_config_file=config_file,
@@ -1692,10 +1702,7 @@ def load_context(config_file: Path, *, status_only: bool = False) -> LauncherCon
         calibration_workers=calibration_workers,
         slurm=slurm,
         skipped_scenarios=skipped_scenarios,
-        container=load_container_settings(
-            launcher_settings.get("container"),
-            launcher_dir,
-        ),
+        container=container,
         optimizer_settings=(
             calibration_settings.optimizer_settings
             if calibration_settings.algorithm == "pso"
@@ -3421,6 +3428,9 @@ def build_launcher_submit_command(
             str(LAUNCHER_PACKAGE_DIR / "submit_launcher.sh"),
         ]
     )
+    if getattr(ctx, "container", None) is not None:
+        # A script argument, not an sbatch option. Renewals use this path too.
+        command.append("--container")
     return command
 
 
@@ -3654,12 +3664,16 @@ def slurm_coordinator_remaining_seconds() -> int | None:
     return max(0, int(value) - int(time.time()))
 
 
+def launcher_invocation(ctx: LauncherContext) -> str:
+    return "sandbox-launcher --container" if getattr(ctx, "container", None) else "sandbox-launcher"
+
+
 def run_persistent_coordinator(ctx: LauncherContext) -> None:
     job_id = os.environ.get("SLURM_JOB_ID", "").strip()
     if not job_id.isdigit():
         raise RuntimeError(
             "The persistent coordinator must run inside a Slurm allocation. "
-            "Start it with 'sandbox-launcher submit --config <file>'."
+            f"Start it with '{launcher_invocation(ctx)} submit --config <file>'."
         )
 
     coordinator = ctx.slurm.get("coordinator") or {}
@@ -3745,7 +3759,7 @@ def run_persistent_coordinator(ctx: LauncherContext) -> None:
             if cycle_result.blocked_jobs:
                 attention.append(
                     "Blocked until their saved state is fixed (see "
-                    "sandbox-launcher status --blocked --config "
+                    f"{launcher_invocation(ctx)} status --blocked --config "
                     f"{getattr(ctx, 'launcher_config_file', '<file>')}): "
                     + ", ".join(cycle_result.blocked_jobs)
                 )
@@ -4987,7 +5001,7 @@ def check_status(
         print(
             f"{counts['BLOCKED']} experiment(s) need attention before they "
             "can continue. To see why and how to fix each one: "
-            "sandbox-launcher status --blocked --config "
+            f"{launcher_invocation(ctx)} status --blocked --config "
             f"{getattr(ctx, 'launcher_config_file', '<file>')}"
         )
     if scheduler_error is not None:
@@ -5620,7 +5634,7 @@ def runner(
 
     if blocked_jobs:
         config_file = getattr(ctx, "launcher_config_file", None)
-        status_command = "sandbox-launcher status --blocked --config " + (
+        status_command = f"{launcher_invocation(ctx)} status --blocked --config " + (
             str(config_file) if config_file else "<file>"
         )
         print(
@@ -5698,7 +5712,7 @@ def print_skipped_scenarios(ctx: LauncherContext, *, full: bool = False) -> None
         names += ", ..."
     print(
         f"[INFO] {len(skipped)} calibration scenario(s) skipped: {names}. "
-        "To see why: sandbox-launcher check --config "
+        f"To see why: {launcher_invocation(ctx)} check --config "
         f"{getattr(ctx, 'launcher_config_file', '<file>')}"
     )
 
@@ -5854,7 +5868,11 @@ def print_check_report(ctx: LauncherContext) -> None:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Run or inspect Sandbox Launcher jobs.")
+    parser = argparse.ArgumentParser(prog="sandbox-launcher", description="Run or inspect Sandbox Launcher jobs.")
+    parser.add_argument(
+        "--container", action="store_true",
+        help="Run Sandbox in the HPC image; keep the launcher on the host.",
+    )
     parser.add_argument(
         "mode",
         choices=["run", "submit", "dryrun", "status", "check"],
@@ -5925,7 +5943,7 @@ def main() -> None:
     reset_requested = getattr(args, "reset", False)
     if reset_requested and args.mode != "submit":
         raise ValueError("--reset may only be used with 'submit'")
-    ctx = load_context(Path(args.config), status_only=args.mode == "status")
+    ctx = load_context(Path(args.config), status_only=args.mode == "status", use_container=args.container)
     print(f"\n=== Sandbox Launcher Started @ {datetime.now()} ===")
 
     if args.mode == "check":

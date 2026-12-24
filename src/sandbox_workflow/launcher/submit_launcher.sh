@@ -68,24 +68,16 @@ if [ -z "${SANDBOX_ENV:-}" ]; then
     exit 1
 fi
 
-SANDBOX_PYTHON="$SANDBOX_ENV/bin/python"
-SANDBOX_COMMAND="$SANDBOX_ENV/bin/sandbox"
 SANDBOX_LAUNCHER="$SANDBOX_ENV/bin/sandbox-launcher"
-if [ ! -x "$SANDBOX_PYTHON" ] || [ ! -x "$SANDBOX_COMMAND" ] || [ ! -x "$SANDBOX_LAUNCHER" ]; then
-    echo "ERROR: The Sandbox environment is incomplete: $SANDBOX_ENV"
-    echo "Expected executable files:"
-    echo "  $SANDBOX_PYTHON"
-    echo "  $SANDBOX_COMMAND"
-    echo "  $SANDBOX_LAUNCHER"
-    echo "Run ./bootstrap.sh --sandbox to build it."
+if [ "${1:-}" = "--container" ] && [ -x "$SANDBOX_BUILD_DIR/venv/launcher/bin/python" ]; then
+    SANDBOX_LAUNCHER="$SANDBOX_DIR/scripts/bootstrap/container-cli/sandbox-launcher"
+elif [ ! -x "$SANDBOX_ENV/bin/python" ] || [ ! -x "$SANDBOX_ENV/bin/sandbox" ] || [ ! -x "$SANDBOX_LAUNCHER" ]; then
+    echo "ERROR: Incomplete Sandbox environment. Run ./bootstrap.sh --sandbox or ./bootstrap.sh --container."
     exit 1
+else
+    export PATH="$SANDBOX_ENV/bin:$PATH"
 fi
-
-# Conda environments do not necessarily provide bin/activate. Using the
-# environment executables directly works for both Conda and Python venv builds.
-export PATH="$SANDBOX_ENV/bin:$PATH"
-
-echo "Python executable: $SANDBOX_PYTHON"
+echo "Launcher: $SANDBOX_LAUNCHER"
 
 
 # ============================================================
@@ -93,6 +85,6 @@ echo "Python executable: $SANDBOX_PYTHON"
 # ============================================================
 
 echo "[submit_launcher] Running in SLURM mode"
-"$SANDBOX_LAUNCHER" run --backend slurm --coordinator --config "$CONFIG_FILE"
+"$SANDBOX_LAUNCHER" "$@" run --backend slurm --coordinator --config "$CONFIG_FILE"
 
 echo "[submit_launcher] Coordinator cycle completed"

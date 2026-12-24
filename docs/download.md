@@ -6,16 +6,15 @@ them.
 
 ## Before You Start
 
-Finish the [first run](tutorial_offline.md). With a native installation, or
-an HPC installation with the host Python environment, load the environment
-and see what is already downloaded:
+Finish the [first run](tutorial_offline.md). With a native installation,
+load the environment and see what is already downloaded:
 
 ```bash
 source ./sandbox_activate.sh
 sandbox download --list
 ```
 
-With an image-only installation, use
+For Apptainer or Docker, use
 [Container Downloads](#container-downloads) below instead.
 
 ## Download Everything

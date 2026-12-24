@@ -24,6 +24,9 @@ for tool in mksquashfs unsquashfs squashfuse; do
     fi
 done
 
-echo "Container host tools are ready. No Python environments or models were built."
+install_pixi_environment "$PIXI_BIN" launcher "$SANDBOX_BUILD_DIR/venv/launcher"
+"$SCRIPT_DIR/container-cli/sandbox-launcher" --container --help >/dev/null
+
+echo "Container host tools and Sandbox Launcher are ready."
 echo "Run: source ./sandbox_activate.sh"
-echo "Then pull and run the image with the normal apptainer or singularity commands."
+echo "After pulling nextgen-sandbox.sif, verify it with: sandbox --container --help"

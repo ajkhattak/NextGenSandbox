@@ -30,8 +30,7 @@ the resource preparation environments should be available before continuing.
 
 The installation guides only set up the software. This section explains the
 project mounts and environment variables needed to use it. For a campaign,
-use [Sandbox Launcher](launcher.md): its `launcher.container` setting wraps
-the model commands for you.
+use [Sandbox Launcher](launcher.md) with `sandbox-launcher --container`.
 
 For a single project, run each `sandbox` command on this page **inside the
 image**, replacing the example `--conf --run` below with the step's options.
@@ -39,8 +38,8 @@ Use the full image for `--subset`.
 
 ### Apptainer
 
-After [HPC setup](container_hpc.md), start in the repository folder and
-put `--container` immediately after `sandbox` for each step:
+After [HPC setup](container_hpc.md), put `--container` after `sandbox`
+for every step. The YAML file is the same as for a native run.
 
 ```bash
 source ./sandbox_activate.sh
@@ -50,9 +49,8 @@ sandbox --container --conf -i my_project.yaml
 sandbox --container --run -i my_project.yaml
 ```
 
-With both installations, plain `sandbox` uses the host. Keep the same choice
-for configuration and execution. The shortcut mounts the current folder,
-the configuration's folder and `SANDBOX_DATA_DIR` at their host paths.
+Without the flag, `sandbox` requests a native run. The shortcut mounts the
+current folder, the configuration's folder and `SANDBOX_DATA_DIR` at their host paths.
 For other folders your site does not mount, set `APPTAINER_BINDPATH`
 (or `SINGULARITY_BINDPATH` for SingularityCE) to the extra paths separated
 by commas.

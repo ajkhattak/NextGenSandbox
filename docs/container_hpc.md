@@ -11,7 +11,7 @@ MPI, NetCDF, or R installation is needed on the host for those models.
   provides SingularityCE instead, use `singularity` in place of `apptainer`
   for the module and commands below.
 - Allow about 30 GB on project or scratch storage for the image, conversion
-  cache, and optional host Python environments. This excludes experiment
+  cache, and lightweight host launcher. This excludes experiment
   inputs and outputs.
 - Making the image file needs more than 4 GB of memory. Use an appropriate
   interactive allocation if your site does not permit this on a login node.
@@ -66,12 +66,12 @@ Prepare the host's container tools once, then reload the environment:
 source ./sandbox_activate.sh
 ```
 
-This automatically installs the small image-creation and mounting utilities
-and makes them available to normal container commands, including launcher
-jobs. It also prepares writable cache and temporary folders under your build
-directory for both Apptainer and SingularityCE. No host Python environment,
-compiler, or model build is needed. Repeat this step after updating the
-repository if the container tools have changed.
+This installs the image utilities and a small, private Python environment
+for Sandbox Launcher. It also prepares writable cache and temporary folders
+under your build directory. The launcher communicates with Slurm on the host;
+Sandbox and the models run inside the image. You do not need to install
+Python yourself or run `./bootstrap.sh --sandbox`. Rerun this step after
+updating an older container installation.
 
 ## 3. Obtain the Image
 
@@ -94,32 +94,17 @@ Keep the image on storage visible from the login and compute nodes. Do not
 run `./bootstrap.sh --all`, `--ngen`, `--models`, `--troute`, or `--subset` on
 the host for this installation.
 
-## 4. Optional: Install the Host Launcher Environment
+## 4. Verify the Installation
 
-**For Sandbox Launcher campaigns**, install the host Python environments:
-
-```bash
-./bootstrap.sh --sandbox
-source ./sandbox_activate.sh
-```
-
-This installs Python tools for scheduling, input preparation, and status
-reporting; the model software still comes from the image. No native compiler
-stack is needed. Allow roughly 5 GB for these environments; a slow disk or
-network can leave the build at `preparing distributions` for several minutes.
-
-**For commands run only inside the image**, skip this optional step and
-continue below. The image already contains Sandbox and Python.
-
-## 5. Verify the Installation
-
-Check the image without preparing any inputs or running a model:
+Put `--container` immediately after either command, even if this is your only
+installation. Without the flag, both commands require a native installation.
 
 ```bash
 sandbox --container --help
+sandbox-launcher --container --help
 ```
 
-Expect the Sandbox command's usage and options, with no error. The first start
+Expect both commands' usage and options, with no error. The first start
 on a node can take a minute or more. The shortcut uses Apptainer if available,
 otherwise SingularityCE. It looks for `nextgen-sandbox.sif` in the repository.
 For a different location, set `SANDBOX_CONTAINER_IMAGE` to the full path of the
@@ -133,20 +118,13 @@ shell, replace the path below with your shared repository location and run:
 cd /path/to/NextGenSandbox
 source ./sandbox_activate.sh
 sandbox --container --help
+sandbox-launcher --container --help
 ```
 
 Expect the same usage text. No input data, project YAML, or simulation is
 needed for either check.
 
-If you installed the host environment in step 4, also check:
-
-```bash
-sandbox --help
-sandbox-launcher --help
-```
-
-Expect both commands' usage text. You do not need a project YAML file for
-these checks. A host `./bootstrap.sh --check` can report ngen or model builds
+A host `./bootstrap.sh --check` can report ngen or model builds
 as missing: that is expected because this route uses the image instead.
 
 ### If a Check Fails
@@ -167,7 +145,7 @@ missing tools; setup cannot guarantee connectivity to the image registry.
 
 ## Setup Complete
 
-You have a verified image file and, if selected, the host launcher tools. In
+You have a verified image file and the host launcher tools. In
 a new terminal, return to the repository folder and run:
 
 ```bash

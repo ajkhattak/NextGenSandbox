@@ -230,11 +230,13 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   is the guide for Docker, and `docs/container_hpc.md` for the setup on HPC.
   Campaigns then follow the same steps as without the container, in
   `docs/launcher.md`.
-- `launcher.container` runs every `sandbox` command of a Sandbox Launcher
+- `sandbox-launcher --container` runs every `sandbox` command of a Sandbox Launcher
   campaign in the container image with Apptainer (or SingularityCE):
   `--conf` while preparing, and `--conf` and `--run` in local runs and Slurm
-  worker jobs. The computer running the launcher then needs only
-  `./bootstrap.sh --sandbox` and Apptainer. The campaign's output and input
+  worker jobs. `./bootstrap.sh --container` installs the host helpers and
+  lightweight launcher. Use `--container` after `sandbox` or `sandbox-launcher`
+  to select the image. The optional `launcher.container` block only overrides
+  the image and mounts; it no longer selects the runtime. The campaign's output and input
   folders, the launcher YAML's folder, `SANDBOX_DATA_DIR` (created if it does
   not exist yet), the folders of the files the configuration names (forcing,
   observations, geopackages), the folder a PSO run starts from
@@ -242,12 +244,12 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   mounted at their own paths; runs start with a clean environment, plus the
   job's temporary folder (`TMPDIR`), which `outputs.local_routing_output`
   needs, and your USGS API key (`API_USGS_PAT`), if set. The launcher checks the
-  image once when a campaign starts, and in `sandbox-launcher check`: that it
+  image once when a campaign starts, and in `sandbox-launcher --container check`: that it
   runs, and that its Sandbox accepts the campaign's configuration. It shows the
   commits of the image and the launcher, and at each start saves them in
   `<output_dir>/launcher/<campaign_name>_container_image.jsonl`, so a campaign
   can be reproduced; it warns when a campaign continues with an image of another
-  commit. Without the setting, nothing changes. The Container
+  commit. Without the flag, execution is native. The Container
   workflow also runs the first tutorial run read-only and as a user, as
   Apptainer does. See `docs/container_hpc.md`, and
   "Container" in `docs/launcher_reference.md`.
@@ -263,8 +265,8 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   from a CSV file, calibrated on water year 2016 (5 DDS iterations) and
   validated on water year 2017, each after a 3-month spinup, with PET, CFE, and
   t-route.
-  It uses the models built on your computer or, with `launcher.container` in its
-  `launcher_config.yaml`, the container image. The new
+  It uses the models built on your computer or, with `--container`, the
+  container image. The new
   `docs/tutorial_launcher.md`, optional step 8 of Getting Started, describes it.
 - `./bootstrap.sh --all --skip STEP` leaves out a step of `--all`
   (`sandbox`, `subset`, `ngen`, `models`, or `troute`), and that step's

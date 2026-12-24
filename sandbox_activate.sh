@@ -237,10 +237,10 @@ EOF
     fi
 else
     if [ -d "$SANDBOX_BUILD_DIR/venv/container/bin" ]; then
-        echo "Using container host tools; host Python is optional for Sandbox Launcher."
+        echo "Using container host tools and Sandbox Launcher."
     else
         echo "Sandbox environment has not been built for this setup."
-        echo "  Native installation or host launcher: ./bootstrap.sh --sandbox"
+        echo "  Native installation: ./bootstrap.sh --sandbox"
         echo "  Container installation on HPC: ./bootstrap.sh --container"
     fi
 fi
@@ -312,7 +312,7 @@ if [ "$(uname -s)" = "Linux" ]; then
 fi
 
 if [ -d "$SANDBOX_BUILD_DIR/venv/container/bin" ]; then
-    # The shell-only sandbox command is a fallback when host Python is absent.
+    # Prefer native commands; keep the container launcher's Python off PATH.
     sandbox_reset_list PATH "$SANDBOX_ENV/bin:$SANDBOX_DIR/scripts/bootstrap/container-cli:$SANDBOX_BUILD_DIR/venv/container/bin"
     sandbox_container_storage() {
         local current previous

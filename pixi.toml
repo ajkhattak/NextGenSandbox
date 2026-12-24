@@ -5,7 +5,7 @@
 #   sandbox -> $SANDBOX_BUILD_DIR/venv/sandbox       (SANDBOX_ENV)
 #   forcing -> $SANDBOX_BUILD_DIR/venv/forcing       (FORCING_ENV)
 #   subset  -> $SANDBOX_BUILD_DIR/rvenv/venv_subset  (R subsetting, Linux)
-# --container installs only the Linux host helpers into venv/container.
+# --container installs the Linux host helpers and a private launcher Python.
 #
 # After changing a dependency, run `pixi lock` and commit pixi.lock.
 
@@ -29,6 +29,22 @@ platforms = ["linux-64"]
 [feature.container.dependencies]
 squashfs-tools = "*"
 squashfuse = "*"
+
+# The host coordinates jobs and reads configuration, observations and
+# checkpoints. The image supplies the model and geospatial dependencies.
+[feature.launcher]
+platforms = ["linux-64"]
+
+[feature.launcher.dependencies]
+python = "3.11.*"
+
+[feature.launcher.pypi-dependencies]
+numpy = "==1.26.4"
+pandas = "==2.2.0"
+pyarrow = "==11.0.0"
+pydantic = "==1.10.27"
+python-dateutil = ">=2.8,<3"
+pyyaml = ">=6,<7"
 
 # ---------------------------------------------------------------------------
 # Sandbox: CLI, ngen-cal, t-route runtime, ML models (LSTM, dHBV2)
@@ -164,6 +180,7 @@ r-duckdb = "*"
 
 [environments]
 container = { features = ["container"], no-default-feature = true }
+launcher = { features = ["launcher"], no-default-feature = true }
 sandbox = { features = ["sandbox"], no-default-feature = true }
 forcing = { features = ["forcing"], no-default-feature = true }
 subset = { features = ["subset"], no-default-feature = true }

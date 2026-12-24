@@ -80,8 +80,7 @@ simulation:
 launcher:
   campaign_name: tutorial
 
-  # To run the models in the container image (docs/container_hpc.md), remove the
-  # "# " from these two lines:
+  # Optional: override the image path for sandbox-launcher --container.
   # container:
   #   image: "../../../nextgen-sandbox.sif"
 
