@@ -12,6 +12,7 @@ be run directly.
 - `build_venv_subset.sh` builds the R subsetting environment.
 - `pixi_envs.sh` installs the locked environments from the repository's
   `pixi.toml` and `pixi.lock` and links them to the paths the workflow uses.
+  When the output is not a terminal, it prints progress lines during an install.
   When no pixi is found, it installs a pinned pixi release
   (`SANDBOX_PIXI_VERSION`, checked against its SHA-256) into
   `$SANDBOX_BUILD_DIR/pixi`. On computers that `pixi.lock` does not cover, or

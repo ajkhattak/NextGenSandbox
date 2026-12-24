@@ -208,6 +208,100 @@ link_pixi_environment() {
     echo "Linked $link_path -> $prefix"
 }
 
+# Seconds between progress lines while pixi installs (shorter in tests).
+SANDBOX_PROGRESS_SECONDS="${SANDBOX_PROGRESS_SECONDS:-30}"
+
+# Print a size given in KB as MB or GB.
+readable_kb() {
+    local mb=$(($1 * 1024 / 1000000))
+
+    if [ "$mb" -ge 1000 ]; then
+        printf "%s.%s GB\n" "$((mb / 1000))" "$((mb % 1000 / 100))"
+    else
+        printf "%s MB\n" "$mb"
+    fi
+}
+
+# Succeed while the script that started the install runs. Ctrl+C does not reach
+# background jobs, and kill -0 also succeeds for a script that has ended but is
+# not yet cleaned up by its parent (state Z).
+build_is_running() {
+    case "$(ps -o stat= -p "$$" 2>/dev/null)" in
+        *Z*) return 1 ;;
+    esac
+    kill -0 "$$" 2>/dev/null
+}
+
+# Print how long an install has run and how much the package cache has grown,
+# first after 10 seconds, then every $SANDBOX_PROGRESS_SECONDS. Runs in the
+# background until it is stopped, or until the build that started it is gone.
+report_install_progress() {
+    local env_name="$1"
+    local cache_dir="$2"
+    local next=10 measure=true first=true
+    local size start_kb="" kb began message
+
+    # Only the progress lines go to the build's output. sleep and du do not keep
+    # it open, so a finished or interrupted build does not wait for them.
+    exec 3>&1 >/dev/null 2>&1
+    SECONDS=0
+    if [ "$next" -gt "$SANDBOX_PROGRESS_SECONDS" ]; then
+        next="$SANDBOX_PROGRESS_SECONDS"
+    fi
+
+    while true; do
+        kb=""
+        if [ "$measure" = true ]; then
+            began="$SECONDS"
+            # du reports an error for files that pixi removes meanwhile.
+            size="$(exec 3>&-; exec du -sk "$cache_dir")" || true
+            kb="${size%%[!0-9]*}"
+            start_kb="${start_kb:-${kb:-0}}"
+            # Measuring is slow on some shared disks: show only the time there.
+            [ $((SECONDS - began)) -le 5 ] || measure=false
+        fi
+
+        if [ "$SECONDS" -ge "$next" ]; then
+            message="  Still installing $env_name: $((SECONDS / 60)) min $((SECONDS % 60)) s"
+            if [ -n "$kb" ] && [ "$kb" -gt "$start_kb" ]; then
+                message="$message, $(readable_kb $((kb - start_kb))) added to the package cache"
+            fi
+            echo "$message" >&3
+            if [ "$first" = true ]; then
+                echo "  A first install downloads its packages, which can take several minutes." >&3
+                first=false
+            fi
+            next=$((SECONDS + SANDBOX_PROGRESS_SECONDS))
+        fi
+
+        while [ "$SECONDS" -lt "$next" ]; do
+            sleep 1 3>&-
+            build_is_running || return 0
+        done
+    done
+}
+
+# Run `pixi install` with the given options. pixi draws its own progress bars in
+# a terminal but shows nothing when its output is saved to a log, as with
+# ./bootstrap.sh --all: report progress in that case.
+run_pixi_install() {
+    local pixi_bin="$1"
+    local env_name="$2"
+    local reporter="" status=0
+    shift 2
+
+    if [ ! -t 2 ]; then
+        report_install_progress "$env_name" "$PIXI_CACHE_DIR" &
+        reporter=$!
+    fi
+    "$pixi_bin" install "$@" -e "$env_name" || status=$?
+    if [ -n "$reporter" ]; then
+        kill "$reporter" 2>/dev/null || true
+        wait "$reporter" 2>/dev/null || true
+    fi
+    return "$status"
+}
+
 # Install one environment exactly as recorded in pixi.lock and link it.
 install_pixi_environment() {
     local pixi_bin="$1"
@@ -235,7 +329,7 @@ install_pixi_environment() {
 
     echo "Installing locked pixi environment: $env_name"
     # --locked stops with an error if pixi.toml changed without `pixi lock`.
-    "$pixi_bin" install --manifest-path "$manifest" --locked -e "$env_name" \
+    run_pixi_install "$pixi_bin" "$env_name" --manifest-path "$manifest" --locked \
         || return 1
 
     prefix="$("$pixi_bin" run --manifest-path "$manifest" --frozen \

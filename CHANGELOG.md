@@ -194,6 +194,11 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Added
 
+- `./bootstrap.sh` shows progress while pixi installs an environment: after 10
+  seconds, and then every 30, a line with the time and how much the package
+  cache has grown. pixi hides its own progress bars when its output is also
+  saved to a log, so `./bootstrap.sh --all` looked stuck during the first
+  install. In a terminal, `--sandbox` and `--subset` keep pixi's progress bars.
 - `general.divide_attributes` names a parquet file from which `sandbox --conf`
   reads the divide attributes, instead of the `divide-attributes` layer of each
   geopackage. One file can cover a whole region; rows are matched by `divide_id`.

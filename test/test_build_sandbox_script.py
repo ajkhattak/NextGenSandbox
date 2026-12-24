@@ -2,6 +2,7 @@ from pathlib import Path
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -798,6 +799,98 @@ class TestBuildSandboxScript(unittest.TestCase):
         self.assertIn("--locked", helpers)
         self.assertIn("$SANDBOX_BUILD_DIR/pixi_envs", helpers)
         self.assertIn("$SANDBOX_BUILD_DIR/pixi_cache", helpers)
+
+    def _install_with_slow_pixi(self, root, install, **options):
+        """Install an environment with a stand-in pixi whose `install` runs ``install``."""
+        checkout, build = root / "checkout", root / "build"
+        (checkout / ".pixi").mkdir(parents=True)
+        (checkout / ".pixi" / "config.toml").write_text("detached-environments = true\n")
+        prefix = build / "pixi_envs" / "envs" / "sandbox"
+        prefix.mkdir(parents=True)
+        pixi = root / "pixi"
+        pixi.write_text(
+            "#!/bin/sh\n"
+            'case "$1" in\n'
+            f"    install) {install} ;;\n"
+            f'    run) echo "{prefix}" ;;\n'
+            "esac\n"
+        )
+        pixi.chmod(0o755)
+        helpers = self.repo_root / "scripts" / "bootstrap" / "pixi_envs.sh"
+        return subprocess.Popen(
+            [
+                "bash", "-c",
+                'set -e; source "$1"; install_pixi_environment "$2" sandbox "$3"; echo done',
+                "_", str(helpers), str(pixi), str(build / "venv" / "sandbox"),
+            ],
+            env={
+                "PATH": "/usr/bin:/bin",
+                "HOME": str(root),
+                "SANDBOX_DIR": str(checkout),
+                "SANDBOX_BUILD_DIR": str(build),
+                "SANDBOX_PROGRESS_SECONDS": "1",
+            },
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            **options,
+        )
+
+    def test_pixi_install_reports_progress_when_its_output_is_saved(self):
+        # pixi shows no progress bars without a terminal (./bootstrap.sh --all).
+        with tempfile.TemporaryDirectory() as tmp:
+            process = self._install_with_slow_pixi(
+                Path(tmp),
+                'sleep 1; mkdir -p "$PIXI_CACHE_DIR"; '
+                'dd if=/dev/zero of="$PIXI_CACHE_DIR/package" bs=1000000 count=5 2>/dev/null; '
+                "sleep 3",
+            )
+            output = process.communicate(timeout=30)[0]
+
+            self.assertEqual(process.returncode, 0, output)
+            self.assertRegex(
+                output,
+                r"Still installing sandbox: 0 min \d+ s, [45] MB added to the package cache",
+            )
+            self.assertEqual(output.count("A first install downloads its packages"), 1)
+            self.assertTrue(output.endswith("done\n"), output)
+            self.assertNotIn("Terminated", output)
+
+    def test_quick_pixi_install_reports_no_progress(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            process = self._install_with_slow_pixi(Path(tmp), "true")
+            output = process.communicate(timeout=30)[0]
+
+            self.assertEqual(process.returncode, 0, output)
+            self.assertNotIn("Still installing", output)
+            self.assertNotIn("Terminated", output)
+
+    def test_failed_pixi_install_still_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            process = self._install_with_slow_pixi(
+                Path(tmp), "sleep 2; echo 'no network' >&2; exit 3"
+            )
+            output = process.communicate(timeout=30)[0]
+
+            self.assertNotEqual(process.returncode, 0, output)
+            self.assertIn("no network", output)
+            self.assertNotIn("done", output)
+
+    def test_interrupted_pixi_install_stops_reporting(self):
+        # Ctrl+C reaches every process of the build. The progress lines, which run
+        # in the background, must stop too: the output closes when all have ended.
+        with tempfile.TemporaryDirectory() as tmp:
+            process = self._install_with_slow_pixi(
+                Path(tmp), "exec sleep 60", start_new_session=True,
+                # Ctrl+C is ignored when the tests themselves run in the background.
+                preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),
+            )
+            time.sleep(2.5)
+            os.killpg(process.pid, signal.SIGINT)
+            output = process.communicate(timeout=15)[0]
+
+            self.assertNotEqual(process.returncode, 0, output)
+            self.assertIn("Still installing sandbox", output)
 
     def test_concurrent_builds_keep_their_own_pixi_environments(self):
         # Two builds with separate build folders (GCC and Intel) set up their

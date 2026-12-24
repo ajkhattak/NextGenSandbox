@@ -82,6 +82,14 @@ is missing. If a build fails, fix the reported problem and run `--all` again;
 completed components are reused when up to date. Logs are in
 `$SANDBOX_BUILD_DIR/logs/`.
 
+The first install of the Python environments is a large download and can take
+several minutes. Lines such as this one, every 30 seconds, show that it is
+still working:
+
+```text
+Still installing sandbox: 2 min 10 s, 640 MB added to the package cache
+```
+
 Continue to [Verify the Installation](#verify-the-installation). For skipped
 components and other build options, see
 [one-command build options](install_details.md#one-command-build-options).
