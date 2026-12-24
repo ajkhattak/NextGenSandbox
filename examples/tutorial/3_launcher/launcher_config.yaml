@@ -4,7 +4,7 @@
 # gages in gages.csv, each after a 3-month spinup.
 # Relative paths are taken from this file's folder.
 #
-# The example: docs/tutorial_launcher.md. The steps to run it: docs/launcher.md
+# Step-by-step instructions: docs/tutorial_launcher.md
 
 general:
   input_dir: "input"

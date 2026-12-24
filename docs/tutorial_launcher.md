@@ -1,17 +1,29 @@
 # Launcher Example (5 Gages)
 
-Use this ready-made campaign to try [Sandbox Launcher](launcher.md) without
-editing your single-project file. It calibrates and validates CFE for five
-gages. The example includes `gages.csv` and `launcher_config.yaml`.
+Run a complete campaign using the supplied `gages.csv` and
+`launcher_config.yaml`. Sandbox Launcher calibrates CFE for each gage,
+then tests the calibrated parameters on a later water year. You don't
+need to create a project file or run the two-gage example first.
 
 ## Before You Start
 
-Use the hydrofabric from [Download Data](download.md) and set your
-[USGS key](observations.md#api-key) for the streamflow download. Choose
-one route. In this example, `CONFIG` points to the supplied file, **not**
-the two-gage campaign in `my_project/`.
+- Complete [Download Data](download.md). This example needs the CONUS
+  hydrofabric, not the LSTM or dHBV files.
+- Set your [USGS API key](observations.md#api-key) for the streamflow
+  download. For native and HPC container runs, set it in
+  `sandbox_settings.sh`. Docker users can enter it in the host terminal below.
+- Prepare the inputs on a machine with access to AWS and USGS. On HPC,
+  use a writable checkout visible to both the preparation and compute nodes.
 
-## Option 1: Native Sandbox
+Choose **one** route. All commands use the example folder `3_launcher/`,
+not the `my_project/` folder from the earlier guides.
+
+| How you installed Sandbox | Where to start |
+| --- | --- |
+| Native on HPC or a local computer | [Option 1: Run the Example with Native Sandbox](#option-1-run-the-example-with-native-sandbox) |
+| Apptainer, SingularityCE, or Docker | [Option 2: Run the Example with a Container](#option-2-run-the-example-with-a-container) |
+
+## Option 1: Run the Example with Native Sandbox
 
 From the `NextGenSandbox` repository folder:
 
@@ -21,13 +33,22 @@ cd examples/tutorial/3_launcher
 CONFIG=launcher_config.yaml
 ```
 
-Skip Option 2 and go to [Run It](#run-it).
+Use the **Native or Docker** commands to prepare and check the inputs.
+Skip Option 2 and go to [Step 1](#step-1-check-the-example).
 
-## Option 2: Container
+## Option 2: Run the Example with a Container
+
+Use the **full** image. Choose the method for your system:
+
+| Computer | Follow |
+| --- | --- |
+| **A. HPC system** | [Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) |
+| **B. Local Linux workstation or Mac** | [Docker](#docker-on-a-local-machine) |
 
 ### Apptainer or SingularityCE on HPC
 
-On the host, start in the `NextGenSandbox` repository folder:
+Start in the `NextGenSandbox` repository folder **on the host**. The
+launcher needs access to Slurm, so don't open a shell inside the image.
 
 ```bash
 source ./sandbox_activate.sh
@@ -35,14 +56,21 @@ cd examples/tutorial/3_launcher
 CONFIG=launcher_config.yaml
 ```
 
-Use the **HPC container** commands in the launcher guide. Skip Docker
-and go to [Run It](#run-it).
+Use the **HPC container** commands below. They include `--container` to run
+the models in the image. Skip Docker and go to [Step 1](#step-1-check-the-example).
 
 ### Docker on a Local Machine
 
-On the host, start in the folder containing `sandbox_data/`.
-[Set your USGS key](tutorial_online.md#docker-on-a-local-machine) in this
-terminal, then open the full image:
+**On the host**, start Docker and open a terminal in the folder containing
+`sandbox_data/` from [Docker downloads](download.md#docker-on-a-local-machine).
+If you haven't set your key in this terminal, run the following line,
+paste your key, and press Enter. The key won't appear on screen.
+
+```bash
+read -s API_USGS_PAT && export API_USGS_PAT
+```
+
+Open the container from that same terminal:
 
 ```bash
 docker run --rm -it --platform linux/amd64 \
@@ -51,7 +79,8 @@ docker run --rm -it --platform linux/amd64 \
   ghcr.io/ajkhattak/nextgen-sandbox:full bash
 ```
 
-Inside Docker, copy the example on the first visit and enter it:
+**Inside Docker**, run this block. It copies the example only on the first
+visit, so reopening the container keeps your edits and results.
 
 ```bash
 if [ ! -d 3_launcher ]; then
@@ -61,25 +90,20 @@ cd 3_launcher
 CONFIG=launcher_config.yaml
 ```
 
-Stay inside Docker. Use the **Native or Docker** commands and run locally.
-Your example stays in `3_launcher/` next to `sandbox_data/` on the host.
+Stay inside Docker for the remaining steps. Use the **Native or Docker**
+commands without `--container` and run locally. Your `3_launcher/` folder
+is next to `sandbox_data/` on the host.
 
-## Run It
+## Step 1: Check the Example
 
-- **Slurm:** in `launcher_config.yaml`, uncomment and set `account` and
-  `partition` if your site requires them. Review the resource limits.
-- **Local:** use `--backend local` for the preview and run. The file also
-  contains Slurm settings; you can omit the entire `launcher.slurm` block
-  on a local-only machine. Two workers can each use up to four processes.
-  Reduce `launcher.local.max_workers` and `simulation.partitioning.max_procs`
-  if needed.
+In the terminal you just prepared, confirm that both files are present:
 
-Go directly to [Step 2: Prepare the Inputs](launcher.md#step-2-prepare-the-inputs)
-and follow Steps 2 to 5 with the `CONFIG` you set above. Expect **five**
-gages, not two. The campaign is finished when all five show `COMPLETED`
-and `DONE` under Validation. If a gage fails, see [When Work Stops](launcher.md#when-work-stops).
+```bash
+ls "$CONFIG" gages.csv
+```
 
-## What It Runs
+You should see `launcher_config.yaml` and `gages.csv`. If either is missing,
+stop and repeat the folder setup for your route. Keep this terminal open.
 
 | Gage | Name | Area (km²) |
 |---|---|---|
@@ -97,29 +121,208 @@ months of spinup, which are not scored. Validation uses a different year:
 | Calibration | July to September 2015 | October 2015 to September 2016 (water year 2016) |
 | Validation | July to September 2016 | October 2016 to September 2017 (water year 2017) |
 
-Five DDS iterations only show that a campaign works; a real calibration needs
-hundreds.
+The example uses five DDS iterations to demonstrate the workflow, not to
+produce a final calibration. Leave the gages, dates, and model unchanged.
 
-## What It Made
+- **HPC with Slurm:** In `launcher_config.yaml`, uncomment and set
+  `launcher.slurm.account` and `partition` only if your site requires them.
+  The example allows five active worker jobs, up to four MPI tasks per
+  basin, and requests one hour and 8 GB per worker job. Check your
+  [site and campaign limits](launcher_reference.md#limits) before submitting.
+- **Local computer or Docker:** The default runs up to two experiments at
+  once, each using up to four processes. For a smaller machine, set
+  `launcher.local.max_workers` and `simulation.partitioning.max_procs` to
+  `1`. You don't need a Slurm account. Edit the file on the host if needed.
+
+## Step 2: Prepare the Inputs
+
+Run **one block** for your route, one command at a time. First subset the
+basins, then prepare hourly atmospheric forcing, then download observed
+streamflow. These commands use `sandbox`, not `sandbox-launcher`.
+
+**Native or Docker**
+
+```bash
+sandbox --subset -i "$CONFIG" --jobs 1
+sandbox --forc -i "$CONFIG" --jobs 1
+sandbox download usgs_streamflow -i "$CONFIG" --jobs 1
+```
+
+**HPC container**
+
+```bash
+sandbox --container --subset -i "$CONFIG" --jobs 1
+sandbox --container --forc -i "$CONFIG" --jobs 1
+sandbox --container download usgs_streamflow -i "$CONFIG" --jobs 1
+```
+
+- For subsetting and forcing, look for **5 successes and 0 failures**
+  before continuing. A message that `sandbox` ignores launcher settings is
+  normal during input preparation. `--jobs 1` prepares one gage at a time;
+  it doesn't limit how many experiments run together.
+- For streamflow, confirm the five IDs, dates, and folder
+  `observations/streamflow/` before answering `y`. Check
+  `hourly_streamflow_qc.csv` in that folder for gaps in coverage.
+
+If a step fails, [resume that step](#if-a-step-fails) before continuing.
+
+## Step 3: Check the Campaign
+
+**Native or Docker**
+
+```bash
+sandbox-launcher check --config "$CONFIG"
+```
+
+**HPC container**
+
+```bash
+sandbox-launcher --container check --config "$CONFIG"
+```
+
+Check that the report lists **5 mapped gages**, **1 formulation**
+(`pet_cfe`), and the input files for each gage. It should end with:
+
+```text
+Launcher configuration and required resources look valid.
+```
+
+This check doesn't launch anything. The launcher will generate the model
+configurations for each gage, so don't run `sandbox --conf` separately.
+
+## Step 4: Preview and Start
+
+Choose [HPC with Slurm](#a-hpc-with-slurm) or
+[local execution](#b-local-computer). Run the preview first. On a fresh
+campaign, expect one planned calibration per gage. Validation follows
+calibration automatically.
+
+### A. HPC with Slurm
+
+Use a host where your site permits `sbatch`. If you changed terminals,
+repeat your route's activation, `cd`, and `CONFIG` commands first.
+
+**Preview only.** Use the command for your installation.
+
+Native HPC:
+
+```bash
+sandbox-launcher dryrun --backend slurm --config "$CONFIG"
+```
+
+HPC container:
+
+```bash
+sandbox-launcher --container dryrun --backend slurm --config "$CONFIG"
+```
+
+Review the five `Would submit` lines, including time and memory. The
+preview can show one MPI task per gage before the launcher generates
+partitions. The actual jobs can use up to four with the supplied settings.
+
+**Submit once** using the same route.
+
+Native HPC:
+
+```bash
+sandbox-launcher submit --config "$CONFIG"
+```
+
+HPC container:
+
+```bash
+sandbox-launcher --container submit --config "$CONFIG"
+```
+
+Slurm first queues the coordinator, `tutorial_launcher`. It submits and
+monitors worker jobs. You can log out after submission. Skip local execution
+and go to [Step 5](#step-5-verify-all-five-experiments).
+
+### B. Local Computer
+
+In your native terminal or inside Docker, preview the five experiments:
+
+```bash
+sandbox-launcher dryrun --backend local --config "$CONFIG"
+```
+
+Check for `Would run locally` beside each gage ID. When ready, start:
+
+```bash
+sandbox-launcher run --backend local --config "$CONFIG"
+```
+
+Keep the terminal open until the command returns. Then check the results
+before exiting Docker.
+
+## Step 5: Verify All Five Experiments
+
+Use the same folder and terminal as before. If you reconnected, repeat
+your route's setup commands, **not** the submission.
+
+**Native or Docker**
+
+```bash
+sandbox-launcher status --detailed --config "$CONFIG"
+```
+
+**HPC container**
+
+```bash
+sandbox-launcher --container status --detailed --config "$CONFIG"
+```
+
+On Slurm, repeat this command to follow progress. On a local machine,
+a message about `squeue` or unavailable scheduler status is normal without
+Slurm. The launcher can still identify completed runs from their files.
+
+The campaign is finished when **all five rows** show `COMPLETED` and
+`DONE` under Validation. The summary should include:
+
+```text
+TOTAL              | 5
+COMPLETED          | 5
+```
+
+## Find Your Results
+
+Open the `3_launcher/` folder on the host. For native and HPC container runs,
+it's under `examples/tutorial/` in the repository. Docker users can type
+`exit` and open `3_launcher/` next to `sandbox_data/`.
 
 ```text
 3_launcher/
-├── input/<gage_id>/                 the basins and forcing
-├── observations/streamflow/         the streamflow, one CSV per gage
+├── input/<gage_id>/                 basin and atmospheric forcing
+├── observations/streamflow/         observed streamflow and coverage report
 └── output/
-    ├── launcher/, logs/             the Slurm script, the coordinator's state, job logs
+    ├── launcher/, logs/             coordinator files and job logs (Slurm)
     └── pet_cfe/<gage_id>/
-        ├── <time>_worker/           one folder for calibration, one for validation
-        │   ├── metrics.parquet      KGE, NSE, and other scores
-        │   └── output_sim_obs/      simulated and observed streamflow, side by side
-        └── run_index.yml            which folder is which
+        ├── run_index.yml            links each task to its worker folder
+        └── <time>_worker/           one for calibration, one for validation
+            ├── metrics.parquet      KGE, NSE, and other scores
+            └── output_sim_obs/      simulated and observed streamflow
 ```
 
-To keep these results while trying a different campaign, use a new output
-folder. Only Slurm runs create scheduler logs and coordinator files.
+Start with `output/pet_cfe/02082950/run_index.yml`. Find the completed
+`validation` entry and follow its `worker_dirs` path to `metrics.parquet`
+and `output_sim_obs/sim_obs_validation.parquet`. For Docker, `/work/` in a
+path represents the host folder containing `3_launcher/`.
 
-## Use It for Your Gages
+## If a Step Fails
 
-Copy the folder, put your gages in `gages.csv`, and change the periods, the
-formulation, and `calibration.optimizer.iterations`. If your ID column has
-another name, set `general.gages.file.column`.
+- **Input preparation:** check the failed gage's logs under `logs/` in
+  `3_launcher/`. Repeat the failed subset or forcing command with
+  `--resume` appended. For streamflow, append `--skip-existing` instead.
+- **Campaign check:** correct any missing inputs listed in the report,
+  then repeat Step 3. Don't submit until the check passes.
+- **Experiment stopped:** read the local terminal error or the Slurm job's
+  `.err` file under `output/logs/`. Check [When Work Stops](launcher.md#when-work-stops)
+  before restarting. Don't resubmit while the coordinator is still active.
+
+## Use Your Own Gages
+
+Copy **only** `launcher_config.yaml` and `gages.csv` into a new campaign
+folder. Replace the IDs in the `STAID` column, preserving leading zeros.
+If you rename that column, update `general.gages.file.column`. Adjust the
+periods, atmospheric forcing coverage, and iteration count for your study.
+See [Scale with Launcher](launcher.md) for the complete configuration workflow.
