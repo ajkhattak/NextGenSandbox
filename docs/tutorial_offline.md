@@ -133,7 +133,7 @@ The tutorial folder now holds:
 ├── .sandbox_config.sandbox.yaml   the same, with full paths (written by sandbox)
 ├── data/                          the inputs, shipped with the repository
 │   ├── gage_01308000.gpkg         the basin's hydrofabric: divides, flowpaths, attributes
-│   ├── forcing_01308000.nc        hourly AORC weather for each divide
+│   ├── forcing_01308000.nc        hourly AORC atmospheric forcing for each divide
 │   └── streamflow_01308000.csv    hourly USGS streamflow at the gage, in m³/s
 └── output/pet_cfe/01308000/       one folder per formulation and gage
     ├── configs/control/           the files Sandbox wrote for ngen

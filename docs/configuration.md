@@ -145,7 +145,7 @@ that's `2016-10-01` through `2020-09-30 23:00:00`.
 
 See [Time periods](configuration_reference.md#time-periods) for a single
 run without calibration, or [Forcing sources](configuration_reference.md#forcing-sources)
-to reuse local weather files.
+to reuse local atmospheric forcing files.
 
 ### 3. Choose how to get observed streamflow
 

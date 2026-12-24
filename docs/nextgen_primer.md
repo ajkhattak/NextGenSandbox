@@ -54,10 +54,10 @@ one model can be swapped for another without changing the rest.
   geopackage (`gage_01308000.gpkg`) by `sandbox --subset`.
 
 **Forcing**
-: The weather that drives the models: precipitation, temperature, radiation,
-  humidity, wind, and pressure, hourly, averaged over each divide. Sandbox
-  prepares it from AORC, NOAA's hourly gridded weather, with
-  `sandbox --forc` ([Forcing Data](forcing.md)).
+: Atmospheric forcing inputs drive the models: precipitation, temperature,
+  radiation, humidity, wind, and pressure. The `sandbox --forc` command
+  averages NOAA's hourly gridded AORC data over each divide
+  ([Forcing Data](forcing.md)).
 
 **Model** (or module)
 : One hydrologic component: PET computes potential evapotranspiration, CFE
@@ -120,7 +120,7 @@ starts at `sandbox --conf`, with the geopackage and forcing already in its
 %%{init: {"themeVariables": {"fontSize": "18px"}, "flowchart": {"wrappingWidth": 600}}}%%
 flowchart TD
     G(["USGS gage 01308000"]) --> S["<b>sandbox #45;#45;subset</b> cuts the basin out of the hydrofabric<br/><i>gage_01308000.gpkg</i>"]
-    S --> F["<b>sandbox #45;#45;forc</b> averages AORC weather over each divide<br/><i>forcing .nc</i>"]
+    S --> F["<b>sandbox #45;#45;forc</b> averages AORC atmospheric forcing over each divide<br/><i>forcing .nc</i>"]
     F --> C["<b>sandbox #45;#45;conf</b> writes the realization and the model files<br/><i>realization .json</i>"]
     C --> N["<b>sandbox #45;#45;run</b>: ngen runs the formulation for each divide<br/><i>nex-*_output.csv</i>, the flow at each nexus"]
     N --> T["<b>t-route</b> routes the flow down the streams to the gage<br/><i>troute_output_*.nc</i>, streamflow at the gage"]

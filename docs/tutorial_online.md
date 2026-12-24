@@ -2,7 +2,7 @@
 
 Return to Champlin Creek, New York (USGS gage `01308000`), the basin from
 your [first offline run](tutorial_offline.md). This time you'll prepare the
-basin and weather inputs, calibrate CFE, and run two trained models, LSTM
+basin and atmospheric forcing inputs, calibrate CFE, and run two trained models, LSTM
 and dHBV. You'll compare all three with observed streamflow on one plot.
 The three configuration files are ready to use. No edits are needed.
 
@@ -10,8 +10,8 @@ The three configuration files are ready to use. No edits are needed.
 
 - **Data:** Complete [Download Data](download.md). Keep the same data folder
   for this tutorial. You don't need to copy anything from `1_offline/`.
-- **Internet:** You need access to AWS for hourly weather data and USGS for
-  streamflow. On HPC, use a node where your site permits both downloads
+- **Internet:** You need access to AWS for hourly atmospheric forcing data
+  and USGS for streamflow. On HPC, use a node where your site permits both downloads
   and short serial simulations.
 - **USGS access:** We recommend a [free USGS API key](observations.md#api-key),
   especially on HPC, where users can share a request limit. For native or
@@ -136,18 +136,19 @@ is missing, first confirm you're using the folder from [Download Data](download.
 If the folder is correct, run `sandbox download all` in this same shell.
 Continue only when all three rows say `downloaded`.
 
-### 2. Prepare the Basin and Weather Data
+### 2. Prepare the Basin and Atmospheric Forcing Inputs
 
 Extract the basin from the national hydrofabric, then download hourly AORC
-weather data from AWS. Do this **once**. All three models share the inputs.
+atmospheric forcing data from AWS. Do this **once**. All three models share
+the inputs.
 
 ```bash
 sandbox --subset -i sandbox_config.yaml
 sandbox --forc   -i sandbox_config.yaml
 ```
 
-Check for `input/01308000/hydrofabric/gage_01308000.gpkg` and weather files
-under `input/01308000/forcing/2016_to_2018/`. The folder name uses 2018 as
+Check for `input/01308000/hydrofabric/gage_01308000.gpkg` and atmospheric
+forcing files under `input/01308000/forcing/2016_to_2018/`. The folder name uses 2018 as
 the end boundary; the downloads cover 2016 and 2017.
 
 ### 3. Calibrate CFE
