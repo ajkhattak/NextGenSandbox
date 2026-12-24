@@ -1,94 +1,105 @@
 # First Run (Offline)
 
-Run NextGen for a small basin, for one year, with data that ships in the
-repository: no downloads and no internet. It proves the installation works and
-shows what a Sandbox run makes, in under a minute.
+After [installation](install.md), choose **one** route. Both run the same
+one-year simulation and plot simulated streamflow against USGS observations.
+The example includes the configuration and all inputs. No internet access,
+downloads, or USGS API key are needed.
 
-The basin is USGS gage 01308000, Champlin Creek on Long Island, New York: three
-catchments (divides) of the hydrofabric, 58.5 km² in all. The run uses water
-year 2017 (October 2016 to September 2017) and one formulation: PET for
-evapotranspiration, CFE for runoff, and t-route for routing to the gage.
+| Route | Choose it when |
+| --- | --- |
+| [Option 1: Native installation](#option-1-native-installation) | You built NextGenSandbox on an HPC system or local computer. |
+| [Option 2: Container installation](#option-2-container-installation) (preview) | You installed an image for Apptainer, SingularityCE, or Docker. |
 
-## Before You Start
+The example covers Champlin Creek on Long Island, New York (USGS gage
+01308000, three divides, 58.5 km²), from October 2016 through September 2017.
+It uses PET for evapotranspiration, CFE for runoff, and t-route for routing
+to the gage. On HPC, use a node where your site allows a short serial run.
 
-Finish your chosen [installation](install.md), then use **one** of the three
-run methods below. No additional input downloads or project configuration
-are required. A first container start may take longer than the simulation.
+## Option 1: Native Installation
 
-## Run It
-
-### Native Installation
-
-From the repository folder, load and check the native installation:
+All three [native setup paths](install.md#option-1-native-installation) use
+the same commands. From the `NextGenSandbox` repository folder, run:
 
 ```bash
 source ./sandbox_activate.sh
-./bootstrap.sh --check
-```
-
-The check's **Build Status** should report ngen, the models, and t-route as up
-to date. Then run:
-
-```bash
 sandbox --conf --run -i examples/tutorial/1_offline/sandbox_config.yaml
 python examples/tutorial/plot_hydrograph.py examples/tutorial/1_offline/sandbox_config.yaml
 ```
 
+`--conf` writes the model configuration files, `--run` runs ngen and t-route,
+and the Python script saves the plot and prints the scores.
+Skip Option 2 and go to [What You Should See](#what-you-should-see).
+
+## Option 2: Container Installation
+
+Use the image you already installed. Choose **one** of these methods:
+
+| Computer | Follow |
+| --- | --- |
+| **A. HPC system** | [Apptainer or SingularityCE](#apptainer-on-hpc) |
+| **B. Local Linux workstation or Mac** | [Docker](#docker-on-a-local-machine) |
+
 ### Apptainer on HPC
 
 From the repository folder prepared during [HPC setup](container_hpc.md),
-load its settings and use the image you already pulled:
+run the example with `--container`:
 
 ```bash
 source ./sandbox_activate.sh
-IMAGE="$PWD/nextgen-sandbox.sif"
-apptainer run --cleanenv --bind "$PWD:/work" --pwd /work "$IMAGE" bash -c \
-  'sandbox --conf --run -i examples/tutorial/1_offline/sandbox_config.yaml &&
-   python examples/tutorial/plot_hydrograph.py examples/tutorial/1_offline/sandbox_config.yaml'
+sandbox --container --conf --run -i examples/tutorial/1_offline/sandbox_config.yaml
 ```
 
-Use a node where your site allows a short serial simulation. The repository
-is mounted at `/work`, so outputs stay in your checkout. No native model build
-or host Python environment is needed for this run.
+Then make the plot using Python **inside the image**. Stay in the same
+folder. For SingularityCE, replace `apptainer` with `singularity` below.
+
+```bash
+IMAGE="${SANDBOX_CONTAINER_IMAGE:-$PWD/nextgen-sandbox.sif}"
+apptainer run --cleanenv --bind "$PWD:/work" --pwd /work "$IMAGE" \
+  python examples/tutorial/plot_hydrograph.py examples/tutorial/1_offline/sandbox_config.yaml
+```
+
+The results stay in your checkout. Skip Docker and go to
+[What You Should See](#what-you-should-see).
 
 ### Docker on a Local Machine
 
-After [Docker setup](container_local.md), open a terminal in an empty folder.
-The image contains the example, so no Git clone or host activation is needed:
+After [Docker setup](container_local.md), keep Docker running and open a
+terminal in an empty, writable folder. This command copies the example from
+the image on the first run, runs it, and makes the plot. No Git clone or
+host activation is needed:
 
 ```bash
 docker run --rm --platform linux/amd64 \
   --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" \
   ghcr.io/ajkhattak/nextgen-sandbox:full bash -c \
-  'cp -r /opt/sandbox/examples/tutorial/1_offline . &&
+  'if [ ! -e 1_offline ]; then cp -r /opt/sandbox/examples/tutorial/1_offline .; fi &&
    sandbox --conf --run -i 1_offline/sandbox_config.yaml &&
    python /opt/sandbox/examples/tutorial/plot_hydrograph.py 1_offline/sandbox_config.yaml'
 ```
 
-Docker writes the example and its results under `1_offline/` in that folder.
-In the paths below, replace `examples/tutorial/1_offline/` with `1_offline/`
-for this method. To run again, omit the `cp -r` line; do not copy the example
-into itself. The files belong to your user.
-
-`sandbox --conf` writes the model configuration files and `--run` runs ngen and
-t-route. The second command plots the simulated streamflow against the
-observations and scores it.
+Docker writes the example and results to `1_offline/` in your current folder.
+Later runs reuse that copy, including any changes to the configuration.
 
 ## What You Should See
 
-The run takes 10 to 30 seconds and ends with:
+The simulation usually takes 10 to 30 seconds. Starting a container for the
+first time can take longer. Look for:
 
 ```text
 NextGenSandbox run step completed successfully.
 ```
 
-The plot script prints the score and where it saved the plot:
+The plot script prints the scores and the path to the plot:
 
 ```text
 Gage 01308000, from 2017-01-01 00:00:00 to 2017-09-30 23:00:00 (spinup left out). KGE and NSE: 1 is a perfect match.
-  CFE                                  KGE -16.08   NSE  -304.87   (6552 hours)
-  Plot: .../examples/tutorial/1_offline/output/pet_cfe/01308000/hydrograph_01308000.png
+  CFE                                  KGE -15.44   NSE  -282.55   (6552 hours)
+  Plot: .../1_offline/output/pet_cfe/01308000/hydrograph_01308000.png
 ```
+
+Open `output/pet_cfe/01308000/hydrograph_01308000.png` in your example
+folder. For native and HPC runs, that folder is `examples/tutorial/1_offline/`
+in the repository. For Docker, it is `1_offline/` in the folder you started from.
 
 ### Check Your Installation
 
@@ -96,10 +107,9 @@ Compare the scores your run printed with these:
 
 | Run | KGE | NSE |
 |---|---|---|
-| CFE | −16.08 | −304.87 |
+| CFE | −15.44 | −282.55 |
 
-Use these reference scores to check the result. The input data and pinned
-model code are the same for all three methods. If the result differs,
+Use these reference scores to check the result. If the result differs,
 use [If It Fails](#if-it-fails); check the native build or the image version
 appropriate to your installation.
 
@@ -114,7 +124,7 @@ score.
 The tutorial folder now holds:
 
 ```text
-examples/tutorial/1_offline/
+1_offline/
 ├── sandbox_config.yaml            the configuration you ran
 ├── .sandbox_config.sandbox.yaml   the same, with full paths (written by sandbox)
 ├── data/                          the inputs, shipped with the repository
@@ -154,22 +164,20 @@ examples/tutorial/1_offline/
 [Directory Layout](directory_layout.md) describes every folder a run can make,
 including the calibration and validation folders.
 
-To run again from scratch, delete `examples/tutorial/1_offline/output`. Git
-ignores it, and the `.sandbox.yaml` copy.
+To run again from scratch, move the `output/` folder out of your example
+folder first. This preserves your earlier results.
 
 ## Try a Change
 
-The configuration is short; open
-`examples/tutorial/1_offline/sandbox_config.yaml` and read it. Paths in it are
-relative to its own folder, so it runs from any clone. To see a setting at work,
-change the spinup to `"6 months"`, run both commands again, and compare the
-scores and the plot.
+Open `sandbox_config.yaml` in your example folder. Change the spinup to
+`"6 months"`, move the previous `output/` aside, then repeat the commands
+for your route. Compare the scores and the plot.
 
 ## If It Fails
 
-- **`sandbox: command not found`**: the environment is not loaded. Run
-  `source ./sandbox_activate.sh` for a native build. For a container, use the
-  full Apptainer or Docker command above, not a bare host `sandbox` command.
+- **`sandbox: command not found`**: for native or HPC container runs, run
+  `source ./sandbox_activate.sh` from the repository folder. Use `--container`
+  only for the HPC container route. For Docker, run the full Docker command above.
 - **Your scores differ from the table**: a component is not at its pinned
   version, or the build differs. With a native installation,
   `./bootstrap.sh --check` names out-of-date components. For containers, check

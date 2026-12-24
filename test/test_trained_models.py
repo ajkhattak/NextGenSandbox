@@ -295,7 +295,7 @@ class TestLstmDownload(TrainedModelTest):
 
     def test_conf_downloads_the_default_attributes_once(self):
         self.check()
-        path = self.data / "lstm" / "conus_div_attributes_hfv2.2_for_lstm.parquet"
+        path = self.data / "lstm" / "conus_div_attributes_hfv2.2_for_lstm_20261223.parquet"
         self.assertEqual(path.read_bytes(), LSTM_ATTRIBUTES)
         self.assertEqual(
             sorted(p.name for p in path.parent.iterdir()), [f".{path.name}.lock", path.name]

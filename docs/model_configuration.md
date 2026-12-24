@@ -125,12 +125,12 @@ LSTM reads a trained NeuralHydrology model and a table of divide attributes.
 - `train_cfg_file`: the `config.yml` of a training run. The trained model that
   comes with NextGenSandbox, in the `extern/lstm` submodule, is the default:
   `./trained_neuralhydrology_models/nh_AORC_hourly_slope_elev_precip_temp_seq999_seed101_2801_191806/config.yml`.
-- `attributes_file`: `conus_div_attributes_hfv2.2_for_lstm.parquet`, with the
-  mean elevation (m), terrain slope, and area (km²) of every hydrofabric v2.2
-  divide, published with the
-  [NextGenSandbox hydrofabric](https://zenodo.org/records/25313803).
+- `attributes_file`: `conus_div_attributes_hfv2.2_for_lstm_20261223.parquet`, with the
+  mean elevation (m), terrain slope (m/km), and area (km²) of every
+  hydrofabric v2.2 divide, published with the
+  [NextGenSandbox hydrofabric](https://zenodo.org/records/25584824).
   `sandbox --conf` downloads it into `$SANDBOX_DATA_DIR/lstm/` the first time
-  (37 MB). On HPC systems, compute nodes usually have no internet access, so
+  (39 MB). On HPC systems, compute nodes usually have no internet access, so
   download it on a login node first:
 
     ```bash
@@ -141,12 +141,12 @@ LSTM reads a trained NeuralHydrology model and a table of divide attributes.
 
     ```bash
     mkdir -p "$SANDBOX_DATA_DIR/lstm"
-    curl -L -o "$SANDBOX_DATA_DIR/lstm/conus_div_attributes_hfv2.2_for_lstm.parquet" "https://zenodo.org/records/25313803/files/conus_div_attributes_hfv2.2_for_lstm.parquet?download=1"
+    curl -L -o "$SANDBOX_DATA_DIR/lstm/conus_div_attributes_hfv2.2_for_lstm_20261223.parquet" "https://zenodo.org/records/25584824/files/conus_div_attributes_hfv2.2_for_lstm_20261223.parquet?download=1"
     ```
 
     ```bash
     mkdir -p "$SANDBOX_DATA_DIR/lstm"
-    wget -O "$SANDBOX_DATA_DIR/lstm/conus_div_attributes_hfv2.2_for_lstm.parquet" "https://zenodo.org/records/25313803/files/conus_div_attributes_hfv2.2_for_lstm.parquet?download=1"
+    wget -O "$SANDBOX_DATA_DIR/lstm/conus_div_attributes_hfv2.2_for_lstm_20261223.parquet" "https://zenodo.org/records/25584824/files/conus_div_attributes_hfv2.2_for_lstm_20261223.parquet?download=1"
     ```
 
 Sandbox looks for a relative `train_cfg_file` or `attributes_file` in
@@ -161,6 +161,11 @@ To use your own trained model, copy its training run, for example under
 sets `run_dir` to the folder of each `config.yml`, so you do not need to edit
 it. For LSTM ensembles, both `train_cfg_file` and `attributes_file` may be
 lists; see the examples in `configs/basefiles/config_lstm.yaml`.
+
+If you make your own attributes file, use the units of the training data. The
+LSTM that comes with NextGenSandbox needs the slope in m/km, but
+`terrain_slope` in a hydrofabric geopackage is in degrees:
+m/km = 1000 × tan(degrees).
 
 LSTM is not calibrated: it runs as a control run, so set
 `simulation.time.control`.

@@ -65,7 +65,7 @@ downloaded and the next step:
 Data folder: /path/to/NextGenSandbox/data   ($SANDBOX_DATA_DIR)
   hydrofabric  2.4 GB download, 5.8 GB on disk    downloaded
   dhbv         165 MB download                    downloaded
-  lstm         37 MB download                     downloaded
+  lstm         39 MB download                     downloaded
 
 Next: the full workflow, online; see docs/tutorial_online.md
 ```
@@ -76,9 +76,9 @@ Running it again downloads nothing that is already there.
 
 | Name | What it is | Download | On disk | Needed by |
 |---|---|---|---|---|
-| `hydrofabric` | The NextGenSandbox CONUS hydrofabric: Lynker Spatial's hydrofabric v2.2 with the model attributes Sandbox needs ([Zenodo](https://zenodo.org/records/25265509)) | 2.4 GB | 5.8 GB | `sandbox --subset`, to cut each gage's basin out of it |
+| `hydrofabric` | The NextGenSandbox CONUS hydrofabric: Lynker Spatial's hydrofabric v2.2 with the model attributes Sandbox needs ([Zenodo](https://zenodo.org/records/25584824)) | 2.4 GB | 5.8 GB | `sandbox --subset`, to cut each gage's basin out of it |
 | `dhbv` | The dHBV 2.1 trained model from MHPI, and the attributes of every hydrofabric v2.2 divide that dHBV reads | 165 MB | 165 MB | formulations with dHBV |
-| `lstm` | The attributes of every hydrofabric v2.2 divide that the LSTM reads ([Zenodo](https://zenodo.org/records/25313803)) | 37 MB | 37 MB | formulations with LSTM |
+| `lstm` | The attributes of every hydrofabric v2.2 divide that the LSTM reads ([Zenodo](https://zenodo.org/records/25584824)) | 39 MB | 39 MB | formulations with LSTM |
 
 They go to `$SANDBOX_DATA_DIR`, which is the `data` folder of the repository
 unless `sandbox_settings.sh` sets another: `hydrofabric/`, `dhbv2/`, and
@@ -106,17 +106,17 @@ To download the hydrofabric without Sandbox, for example with a site download
 tool, use either command:
 
 ```bash
-curl -L -o conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip "https://zenodo.org/records/25265509/files/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip?download=1"
+curl -L -o conus_nextgen_hf_v2.2_static_attrs_dem_90m_20261223.gpkg.zip "https://zenodo.org/records/25584824/files/conus_nextgen_hf_v2.2_static_attrs_dem_90m_20261223.gpkg.zip?download=1"
 ```
 
 ```bash
-wget -O conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip "https://zenodo.org/records/25265509/files/conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip?download=1"
+wget -O conus_nextgen_hf_v2.2_static_attrs_dem_90m_20261223.gpkg.zip "https://zenodo.org/records/25584824/files/conus_nextgen_hf_v2.2_static_attrs_dem_90m_20261223.gpkg.zip?download=1"
 ```
 
 Then unzip it into `$SANDBOX_DATA_DIR/hydrofabric`, where Sandbox looks for it:
 
 ```bash
-unzip -j conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg -d "$SANDBOX_DATA_DIR/hydrofabric"
+unzip -j conus_nextgen_hf_v2.2_static_attrs_dem_90m_20261223.gpkg.zip conus_nextgen_hf_v2.2_static_attrs_dem_90m_20261223.gpkg -d "$SANDBOX_DATA_DIR/hydrofabric"
 ```
 
 Or unzip it anywhere else and set `subsetting.hydrofabric.gpkg_path` to the

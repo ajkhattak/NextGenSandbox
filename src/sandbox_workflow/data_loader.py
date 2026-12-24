@@ -33,7 +33,7 @@ os_name = platform.system()
 # Divide attributes computed during --subset (compute_divide_attributes: true),
 # or already present in the NextGenSandbox hydrofabric.
 DERIVED_DIVIDE_ATTRIBUTES = ("twi", "width_dist", "giuh", "N_nash_surface", "K_nash_surface")
-NEXTGENSANDBOX_HYDROFABRIC = "https://zenodo.org/records/25265509"
+NEXTGENSANDBOX_HYDROFABRIC = "https://zenodo.org/records/25584824"
 
 
 # Attributes that come with the hydrofabric (soil, groundwater, land cover, ...).

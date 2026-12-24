@@ -30,6 +30,10 @@
 #
 # - LEFT side = fixed (must match trained model)
 # - RIGHT side = flexible (must match your file)
+#
+# Units must be those of the training data. The LSTM in extern/lstm needs
+# elevation in m and slope in m/km. The terrain_slope of a hydrofabric
+# geopackage is in degrees: m/km = 1000 * tan(degrees).
 ############################################################
 
 
@@ -41,7 +45,7 @@
 
 # The trained LSTM in extern/lstm, and the attributes Sandbox downloads:
 train_cfg_file: ./trained_neuralhydrology_models/nh_AORC_hourly_slope_elev_precip_temp_seq999_seed101_2801_191806/config.yml
-attributes_file: ./conus_div_attributes_hfv2.2_for_lstm.parquet
+attributes_file: ./conus_div_attributes_hfv2.2_for_lstm_20261223.parquet
 
 static_attributes:
   training:

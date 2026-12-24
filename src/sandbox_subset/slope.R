@@ -4,7 +4,8 @@
 
 # ########################### Slope ########################
 # Function computes slope from a DEM to replace the hydrofabric slope values
-# DEFAULT UNITS = "degrees"
+# DEFAULT UNITS = "degrees", as Noah-OWP-Modular needs. The LSTM needs m/km:
+# 1000 * tan(degrees); its attributes file on Zenodo has it converted already.
 
 slope_function <- function(div_infile) {
   

@@ -136,7 +136,7 @@ jobs:
           docker run --rm ${{ matrix.tag }} bash -c \
             "sandbox --conf --run -i $config && python /opt/sandbox/examples/tutorial/plot_hydrograph.py $config" \
             | tee tutorial.txt
-          grep -E "CFE +KGE +-16\.08 +NSE +-304\.87" tutorial.txt
+          grep -E "CFE +KGE +-15\.44 +NSE +-282\.55" tutorial.txt
 
       # Apptainer (HPC, launcher.container) runs the image read-only and as
       # the user, not root: the same run that way, as in docs/container.md.
@@ -150,7 +150,7 @@ jobs:
              sandbox --conf --run -i 1_offline/sandbox_config.yaml &&
              python /opt/sandbox/examples/tutorial/plot_hydrograph.py 1_offline/sandbox_config.yaml" \
             | tee tutorial_user.txt
-          grep -E "CFE +KGE +-16\.08 +NSE +-304\.87" tutorial_user.txt
+          grep -E "CFE +KGE +-15\.44 +NSE +-282\.55" tutorial_user.txt
 
       # The check sandbox --subset runs first (R packages, WhiteboxTools).
       - name: Check the R subsetting environment read-only, as a user

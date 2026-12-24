@@ -152,8 +152,8 @@ Compare the scores your runs printed with these:
 
 | Run | KGE | NSE |
 |---|---|---|
-| CFE calibrated (best of 2 iterations) | −0.26 | −2.94 |
-| LSTM | −5.69 | −90.89 |
+| CFE calibrated (best of 2 iterations) | −0.24 | −2.86 |
+| LSTM | −4.55 | −65.41 |
 | dHBV | −1.32 | −9.08 |
 
 Scores close to these mean subsetting, forcing, calibration, LSTM,

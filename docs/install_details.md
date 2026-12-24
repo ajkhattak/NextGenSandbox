@@ -440,7 +440,7 @@ or see [diagnostics.md](./diagnostics.md).
 
 **Setup complete:** the installation is ready when this check passes. In each
 new terminal, return to the repository and source `sandbox_activate.sh`.
-Continue to [First Run (Offline)](tutorial_offline.md#native-installation),
+Continue to [First Run (Offline): Native](tutorial_offline.md#option-1-native-installation),
 which is separate from setup.
 
 ## One-Command Build Options

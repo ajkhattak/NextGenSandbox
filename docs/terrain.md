@@ -5,7 +5,7 @@ geopackage, such as a hydrologic region or an island, and summarizes them for
 each divide in a parquet file. It needs no gage ID and no `divide-attributes`
 layer, and it does not change the geopackage.
 
-Most users do not need it: the [NextGenSandbox hydrofabric](https://zenodo.org/records/25265509)
+Most users do not need it: the [NextGenSandbox hydrofabric](https://zenodo.org/records/25584824)
 that `sandbox --subset` downloads already has these attributes. It is a one-time
 step for preparing another hydrofabric, so its settings are not part of
 `sandbox_config.yaml`.

@@ -18,7 +18,7 @@ subsetting:
   hydrofabric:
     version: "2.2"
     # Without gpkg_path, --subset uses the NextGenSandbox CONUS hydrofabric
-    # (https://zenodo.org/records/25265509) and downloads it to
+    # (https://zenodo.org/records/25584824) and downloads it to
     # $SANDBOX_DATA_DIR/hydrofabric the first time. To use another file:
     # gpkg_path: "/path/to/hydrofabric.gpkg"
     # Set true to subset from Lynker Spatial's hydrofabric instead: the

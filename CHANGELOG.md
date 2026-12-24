@@ -12,12 +12,24 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   some geopackages `IVGTYP_nlcd`); see "Fixed". Values could be saved to the wrong divides, and with the default
   DEM, elevations were 100 times too small. Run `sandbox --subset` again for
   these gages, then `--conf` and any calibration.
-- **The NextGenSandbox CONUS hydrofabric has attributes on the wrong divides.**
+- **Use the corrected NextGenSandbox CONUS hydrofabric.** The earlier file,
   `conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg`
-  (https://zenodo.org/records/25265509) was made with the first of these errors:
-  the same attributes are misplaced in every VPU, and `IVGTYP_nlcd` in 10 of the
-  21. A corrected file will be published on Zenodo. Once it is, subset the gages
-  again from it and repeat `--conf` and any calibration.
+  (https://zenodo.org/records/25265509), was made with the first of these errors:
+  the same attributes are on the wrong divides in every VPU, and `IVGTYP_nlcd`
+  in 10 of the 21. Sandbox now uses
+  `conus_nextgen_hf_v2.2_static_attrs_dem_90m_20261223.gpkg`
+  (https://zenodo.org/records/25584824); nothing else in it changed. Run
+  `sandbox download hydrofabric`, on a login node on HPC, then repeat `--subset`,
+  `--conf`, and any calibration. If your configuration sets `gpkg_path` to the
+  earlier file, remove the setting or point it to the new file. You can then
+  delete the earlier file from `$SANDBOX_DATA_DIR/hydrofabric` (5.8 GB).
+- **Repeat LSTM runs with the corrected attributes file.** The earlier
+  `conus_div_attributes_hfv2.2_for_lstm.parquet` had the slopes on the wrong
+  divides, and in degrees; the LSTM was trained with slopes in m/km. Sandbox now
+  uses `conus_div_attributes_hfv2.2_for_lstm_20261223.parquet`, from the same
+  Zenodo record. Run `sandbox download lstm`, then `--conf` and `--run`. If you
+  have your own copy of `config_lstm.yaml`, set `attributes_file` in it to the
+  new file.
 - **Linux: rebuild the Sandbox environment for the CPU-only PyTorch.** On
   Linux, PyTorch now comes from PyTorch's CPU-only index
   (`torch 2.12.1+cpu`) instead of PyPI, whose Linux build also installs the
@@ -81,7 +93,7 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 - **`sandbox --subset` downloads the hydrofabric when `gpkg_path` is not
   set.** `subsetting.hydrofabric.gpkg_path` is now optional. Without it,
   `--subset` uses the NextGenSandbox CONUS hydrofabric
-  (https://zenodo.org/records/25265509), downloading it once (2.4 GB) into
+  (https://zenodo.org/records/25584824), downloading it once (2.4 GB) into
   `$SANDBOX_DATA_DIR/hydrofabric` before any parallel runs start.
   `sandbox download hydrofabric` downloads it ahead of time. A configured
   `gpkg_path` is used as before, and a missing one now stops `--subset` at
@@ -91,7 +103,7 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   it, so jobs and users that share the folder download it only once.
 - **`subsetting.hydrofabric.compute_divide_attributes` now defaults to
   `false`.** The documented hydrofabric is now the NextGenSandbox CONUS
-  hydrofabric on Zenodo (https://zenodo.org/records/25265509), which already
+  hydrofabric on Zenodo (https://zenodo.org/records/25584824), which already
   contains the model attributes. If you subset from Lynker Spatial's original
   geopackage, set `compute_divide_attributes: true` in your configuration;
   otherwise `sandbox --conf` stops and names the missing attributes.
@@ -323,8 +335,9 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 - `sandbox --conf` downloads dHBV's trained model (MHPI's dHBV 2.1 MTS,
   `dhbv_2.1_mts.zip`) and divide attributes (`dhbv_attrs.parquet`, 164 MB) into
   `$SANDBOX_DATA_DIR/dhbv2` the first time a dHBV formulation needs them, and
-  the LSTM divide attributes (`conus_div_attributes_hfv2.2_for_lstm.parquet`,
-  37 MB, from Zenodo) into `$SANDBOX_DATA_DIR/lstm`. `sandbox download dhbv`
+  the LSTM divide attributes
+  (`conus_div_attributes_hfv2.2_for_lstm_20261223.parquet`, 39 MB, from Zenodo)
+  into `$SANDBOX_DATA_DIR/lstm`. `sandbox download dhbv`
   and `sandbox download lstm` download them ahead of time, for example on a
   login node. Before it generates any file, `--conf` also checks the LSTM and
   dHBV files and stops with a message that names a missing file, where it
@@ -368,6 +381,9 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Changed
 
+- The tutorial's basin file, `examples/tutorial/1_offline/data/gage_01308000.gpkg`,
+  is subset from the corrected hydrofabric, so the expected scores in
+  `docs/tutorial_offline.md` and `docs/tutorial_online.md` changed.
 - `docs/configuration.md` has only the steps to write a configuration. Every
   setting is in the new `docs/configuration_reference.md`. `docs/diagnostics.md`
   starts with a table that leads from an error message to its fix.
