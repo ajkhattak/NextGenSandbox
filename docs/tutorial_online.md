@@ -40,11 +40,11 @@ PLOT_SCRIPT=../plot_hydrograph.py
 ### Apptainer on HPC
 
 From the repository folder, load the settings and mount the same data cache
-used in [Container Downloads](download.md#container-downloads):
+used for [HPC downloads](download.md#apptainer-or-singularityce-on-hpc):
 
 ```bash
 source ./sandbox_activate.sh
-IMAGE="$PWD/nextgen-sandbox.sif"
+IMAGE="${SANDBOX_CONTAINER_IMAGE:-$PWD/nextgen-sandbox.sif}"
 export APPTAINERENV_API_USGS_PAT="$API_USGS_PAT"
 apptainer run --cleanenv \
   --env SANDBOX_DATA_DIR="$SANDBOX_DATA_DIR" --bind "$SANDBOX_DATA_DIR" \
@@ -66,7 +66,7 @@ are written to your repository through the `/work` mount.
 ### Docker on a Local Machine
 
 From the host folder containing `sandbox_data/` from
-[Container Downloads](download.md#container-downloads), start a container shell:
+[Docker downloads](download.md#docker-on-a-local-machine), start a container shell:
 
 ```bash
 docker run --rm -it --platform linux/amd64 \
