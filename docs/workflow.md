@@ -471,10 +471,7 @@ selected resources.
 
 ## Next: Scale with Sandbox Launcher
 
-Once a project runs, Sandbox Launcher runs many gages and formulations from
-one configuration, locally or as Slurm jobs, resumes long calibrations, and
-can calibrate each gage on selected years, such as high-runoff and low-runoff
-years. Its configuration is this one plus a `launcher` block; see
-[Formulations and Launcher Configuration](configuration_reference.md#formulations-and-launcher-configuration).
-
-Continue to the [Sandbox Launcher guide](launcher.md).
+Continue to [Scale with Launcher](launcher.md). You'll copy
+`configs/my_project.yaml`, add a second gage, and preview both experiments
+before running locally or submitting to Slurm. The campaign uses separate
+folders so your single-project results stay intact.

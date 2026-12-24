@@ -1,31 +1,83 @@
 # Launcher Example (5 Gages)
 
-A small campaign to learn [Sandbox Launcher](launcher.md) with: it calibrates and
-validates CFE for five gages. The files are in `examples/tutorial/3_launcher/`:
+Use this ready-made campaign to try [Sandbox Launcher](launcher.md) without
+editing your single-project file. It calibrates and validates CFE for five
+gages. The example includes `gages.csv` and `launcher_config.yaml`.
 
-| File | What it is |
-|---|---|
-| `gages.csv` | the five gages |
-| `launcher_config.yaml` | the launcher file |
+## Before You Start
+
+Use the hydrofabric from [Download Data](download.md) and set your
+[USGS key](observations.md#api-key) for the streamflow download. Choose
+one route. In this example, `CONFIG` points to the supplied file, **not**
+the two-gage campaign in `my_project/`.
+
+## Option 1: Native Sandbox
+
+From the `NextGenSandbox` repository folder:
+
+```bash
+source ./sandbox_activate.sh
+cd examples/tutorial/3_launcher
+CONFIG=launcher_config.yaml
+```
+
+Skip Option 2 and go to [Run It](#run-it).
+
+## Option 2: Container
+
+### Apptainer or SingularityCE on HPC
+
+On the host, start in the `NextGenSandbox` repository folder:
+
+```bash
+source ./sandbox_activate.sh
+cd examples/tutorial/3_launcher
+CONFIG=launcher_config.yaml
+```
+
+Use the **HPC container** commands in the launcher guide. Skip Docker
+and go to [Run It](#run-it).
+
+### Docker on a Local Machine
+
+On the host, start in the folder containing `sandbox_data/`.
+[Set your USGS key](tutorial_online.md#docker-on-a-local-machine) in this
+terminal, then open the full image:
+
+```bash
+docker run --rm -it --platform linux/amd64 \
+  --user "$(id -u):$(id -g)" -e HOME=/tmp -e API_USGS_PAT \
+  -v "$PWD:/work" -v "$PWD/sandbox_data:/data" \
+  ghcr.io/ajkhattak/nextgen-sandbox:full bash
+```
+
+Inside Docker, copy the example on the first visit and enter it:
+
+```bash
+if [ ! -d 3_launcher ]; then
+  cp -r /opt/sandbox/examples/tutorial/3_launcher .
+fi
+cd 3_launcher
+CONFIG=launcher_config.yaml
+```
+
+Stay inside Docker. Use the **Native or Docker** commands and run locally.
+Your example stays in `3_launcher/` next to `sandbox_data/` on the host.
 
 ## Run It
 
-1. [Download the hydrofabric](download.md), if you have not:
-   `sandbox download hydrofabric`.
-2. Set your free USGS [API key](observations.md#api-key). Without one, USGS may
-   stop the streamflow download.
-3. If your site needs a Slurm account or partition, remove the `#` before
-   `account` and `partition` in `launcher_config.yaml`, and set them.
-4. For a container, use `sandbox --container` and `sandbox-launcher --container`
-   instead of `sandbox` and `sandbox-launcher`. No YAML changes are needed.
-5. Follow the steps in [Sandbox Launcher](launcher.md), with:
+- **Slurm:** in `launcher_config.yaml`, uncomment and set `account` and
+  `partition` if your site requires them. Review the resource limits.
+- **Local:** use `--backend local` for the preview and run. The file also
+  contains Slurm settings; you can omit the entire `launcher.slurm` block
+  on a local-only machine. Two workers can each use up to four processes.
+  Reduce `launcher.local.max_workers` and `simulation.partitioning.max_procs`
+  if needed.
 
-    ```bash
-    CONFIG=examples/tutorial/3_launcher/launcher_config.yaml
-    ```
-
-It is finished when all five gages show `COMPLETED`, and `DONE` under
-`Validation`. If a gage fails, see [When Work Stops](launcher.md#when-work-stops).
+Go directly to [Step 2: Prepare the Inputs](launcher.md#step-2-prepare-the-inputs)
+and follow Steps 2 to 5 with the `CONFIG` you set above. Expect **five**
+gages, not two. The campaign is finished when all five show `COMPLETED`
+and `DONE` under Validation. If a gage fails, see [When Work Stops](launcher.md#when-work-stops).
 
 ## What It Runs
 
@@ -51,7 +103,7 @@ hundreds.
 ## What It Made
 
 ```text
-examples/tutorial/3_launcher/
+3_launcher/
 ├── input/<gage_id>/                 the basins and forcing
 ├── observations/streamflow/         the streamflow, one CSV per gage
 └── output/
@@ -63,8 +115,8 @@ examples/tutorial/3_launcher/
         └── run_index.yml            which folder is which
 ```
 
-Git ignores `input/`, `observations/`, and `output/`; delete them to start
-again.
+To keep these results while trying a different campaign, use a new output
+folder. Only Slurm runs create scheduler logs and coordinator files.
 
 ## Use It for Your Gages
 
