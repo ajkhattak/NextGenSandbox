@@ -1,35 +1,36 @@
 # Full Workflow (Online)
 
-Run the whole Sandbox workflow for the basin of the [first run](tutorial_offline.md):
-prepare every input yourself, calibrate CFE, and run two trained models, LSTM
-and dHBV. It checks every step a project of your own uses, for one gage and a
-short calibration.
-
-The basin and period are the first run's: gage 01308000, Champlin Creek on Long
-Island, New York, scored on January to September 2017. This time nothing
-ships with the repository:
-
-- `sandbox --subset` cuts the basin out of the CONUS hydrofabric;
-- `sandbox --forc` downloads its hourly AORC forcing from AWS;
-- calibration downloads the gage's streamflow from USGS.
+Return to Champlin Creek, New York (USGS gage `01308000`), the basin from
+your [first offline run](tutorial_offline.md). This time you'll prepare the
+basin and weather inputs, calibrate CFE, and run two trained models, LSTM
+and dHBV. You'll compare all three with observed streamflow on one plot.
+The three configuration files are ready to use. No edits are needed.
 
 ## Before You Start
 
-Finish the [first run](tutorial_offline.md) and [download the data](download.md).
-Use the **full** container image if you chose a container installation:
-subsetting, LSTM, and dHBV are needed here.
+- **Data:** Complete [Download Data](download.md). Keep the same data folder
+  for this tutorial. You don't need to copy anything from `1_offline/`.
+- **Internet:** You need access to AWS for hourly weather data and USGS for
+  streamflow. On HPC, use a node where your site permits both downloads
+  and short serial simulations.
+- **USGS access:** We recommend a [free USGS API key](observations.md#api-key),
+  especially on HPC, where users can share a request limit. For native or
+  HPC container runs, follow the linked instructions to set `API_USGS_PAT`
+  in `sandbox_settings.sh`. Docker users can enter the key below instead.
+  Keep it out of the example YAML files.
 
-Run on a computer with internet access to AWS and USGS. On HPC, use a node
-where your site permits these downloads and a short serial simulation; not
-all compute nodes have internet access. Set your [USGS API key](observations.md#api-key)
-in the host terminal before starting below. With a Docker-only installation,
-export `API_USGS_PAT` in that terminal; no `sandbox_settings.sh` is needed.
+Choose **one** option that matches your installation, then follow the
+[same five steps](#run-it) for all three models.
 
-Choose **one** environment below, then continue to [Run It](#run-it).
+| Online workflow | Choose it if you completed |
+| --- | --- |
+| [Option 1: Full Workflow with Native Sandbox](#option-1-full-workflow-with-native-sandbox) | Native Installation on an HPC system or local computer. |
+| [Option 2: Full Workflow with a Container](#option-2-full-workflow-with-a-container) | Container Installation (preview) with Apptainer, SingularityCE, or Docker. |
 
-### Native Installation
+## Option 1: Full Workflow with Native Sandbox
 
-From the repository folder:
+If you completed [Native Installation](install.md#option-1-native-installation),
+start in the `NextGenSandbox` repository folder:
 
 ```bash
 source ./sandbox_activate.sh
@@ -37,36 +38,64 @@ cd examples/tutorial/2_online
 PLOT_SCRIPT=../plot_hydrograph.py
 ```
 
-### Apptainer on HPC
+Stay in this terminal. Skip Option 2 and go to [Run It](#run-it).
 
-From the repository folder, load the settings and mount the same data cache
-used for [HPC downloads](download.md#apptainer-or-singularityce-on-hpc):
+## Option 2: Full Workflow with a Container
+
+If you completed [Container Installation](install.md#option-2-container-installation),
+use the **full** image, which includes the tools for subsetting. Choose
+one method:
+
+| Computer | Follow |
+| --- | --- |
+| **A. HPC system** | [Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) |
+| **B. Local Linux workstation or Mac** | [Docker](#docker-on-a-local-machine) |
+
+Here you'll open a shell inside the image once so both Sandbox and Python
+are available through plotting. **Inside the container, use `sandbox` without
+`--container`.** You don't need a native build.
+
+### Apptainer or SingularityCE on HPC
+
+**On the host**, start in the `NextGenSandbox` repository folder. This opens
+the image with the data folder from [HPC downloads](download.md#apptainer-or-singularityce-on-hpc).
+For SingularityCE, replace `apptainer run` with `singularity run` and
+`APPTAINERENV_` with `SINGULARITYENV_` **before** running the block.
 
 ```bash
 source ./sandbox_activate.sh
 IMAGE="${SANDBOX_CONTAINER_IMAGE:-$PWD/nextgen-sandbox.sif}"
-export APPTAINERENV_API_USGS_PAT="$API_USGS_PAT"
+export APPTAINERENV_API_USGS_PAT="${API_USGS_PAT:-}"
 apptainer run --cleanenv \
-  --env SANDBOX_DATA_DIR="$SANDBOX_DATA_DIR" --bind "$SANDBOX_DATA_DIR" \
-  --bind "$PWD:/work" --pwd /work "$IMAGE" bash
+  --bind "$SANDBOX_DATA_DIR:/data" \
+  --bind "$PWD:/work" --pwd /work "$IMAGE" bash --norc
 ```
 
-This opens a shell **inside the image**, with Sandbox and Python loaded.
-For SingularityCE, use `singularity run` and replace `APPTAINERENV_` with
-`SINGULARITYENV_`. In the container shell, run:
+**Inside the container**, enter the online example:
 
 ```bash
 cd examples/tutorial/2_online
 PLOT_SCRIPT=/opt/sandbox/examples/tutorial/plot_hydrograph.py
 ```
 
-No host Python environment or native model build is needed. Inputs and outputs
-are written to your repository through the `/work` mount.
+The container's `/work` folder is your repository on the host. Stay in the
+container, skip Docker, and go to [Run It](#run-it).
 
 ### Docker on a Local Machine
 
-From the host folder containing `sandbox_data/` from
-[Docker downloads](download.md#docker-on-a-local-machine), start a container shell:
+**On the host**, keep Docker running and open a terminal in the folder
+containing `sandbox_data/` from [Docker downloads](download.md#docker-on-a-local-machine).
+Do not enter `sandbox_data/`. No Git clone or host activation is needed.
+
+If you have a USGS key and haven't exported it in this terminal, run this
+line, paste the key when the terminal waits for input, and press Enter.
+The key won't appear on screen.
+
+```bash
+read -s API_USGS_PAT && export API_USGS_PAT
+```
+
+Start the container from that same terminal:
 
 ```bash
 docker run --rm -it --platform linux/amd64 \
@@ -75,8 +104,8 @@ docker run --rm -it --platform linux/amd64 \
   ghcr.io/ajkhattak/nextgen-sandbox:full bash
 ```
 
-Inside that shell, copy the online example from the image **only if you have
-not copied it before**, then enter it:
+**Inside the container**, run this block. It copies the example on your
+first visit and reuses it on later visits:
 
 ```bash
 if [ ! -d 2_online ]; then
@@ -86,69 +115,87 @@ cd 2_online
 PLOT_SCRIPT=/opt/sandbox/examples/tutorial/plot_hydrograph.py
 ```
 
-No Git clone or host Python is needed. The example, inputs, and outputs stay
-in `2_online/` in your host folder. In the output paths below, replace
-`examples/tutorial/2_online/` with `2_online/` for this method.
+The example and results stay in `2_online/` next to `sandbox_data/` on your
+computer. Stay in the container and continue below.
 
 ## Run It
 
-Run the remaining commands in the shell you prepared above, from the
-`2_online` folder. For containers, **stay inside the container shell** through
-plotting and any reruns. First, check the mounted data cache:
+All routes now use the same commands. Stay in the `2_online/` folder in
+the terminal or container shell you just prepared. Run each step in order
+and wait for it to finish. If a command fails, [stop and check the error](#if-it-fails).
+
+### 1. Check the Data
 
 ```bash
 sandbox download --list
 ```
 
-All three datasets should say `downloaded`. If not, stop and check the cache
-location against [Download Data](download.md) before continuing.
+Look for `downloaded` beside **hydrofabric**, **dhbv**, and **lstm**.
+Inside either container, the data folder should be `/data`. If a dataset
+is missing, first confirm you're using the folder from [Download Data](download.md).
+If the folder is correct, run `sandbox download all` in this same shell.
+Continue only when all three rows say `downloaded`.
 
-CFE, calibrated:
+### 2. Prepare the Basin and Weather Data
+
+Extract the basin from the national hydrofabric, then download hourly AORC
+weather data from AWS. Do this **once**. All three models share the inputs.
 
 ```bash
 sandbox --subset -i sandbox_config.yaml
 sandbox --forc   -i sandbox_config.yaml
+```
+
+Check for `input/01308000/hydrofabric/gage_01308000.gpkg` and weather files
+under `input/01308000/forcing/2016_to_2018/`. The folder name uses 2018 as
+the end boundary; the downloads cover 2016 and 2017.
+
+### 3. Calibrate CFE
+
+Generate the model configuration, then run the calibration. Sandbox retrieves
+observed streamflow from USGS and runs CFE once with the starting parameters
+and twice more with adjusted parameters.
+
+```bash
 sandbox --conf   -i sandbox_config.yaml
 sandbox --run    -i sandbox_config.yaml
 ```
 
-LSTM and dHBV, on the inputs that the commands above prepared:
+### 4. Run LSTM and dHBV
+
+These models are already trained. Each command generates its configuration
+and runs the model once, without calibration.
 
 ```bash
 sandbox --conf --run -i sandbox_config_lstm.yaml
 sandbox --conf --run -i sandbox_config_dhbv.yaml
 ```
 
-Then plot all three against the observations:
+### 5. Compare the Hydrographs
+
+Run this in the **same shell** so `PLOT_SCRIPT` still points to the
+plotting script:
 
 ```bash
 python "$PLOT_SCRIPT" \
     sandbox_config.yaml sandbox_config_lstm.yaml sandbox_config_dhbv.yaml
 ```
 
-`PLOT_SCRIPT` was set in your chosen environment above. When finished with a
-container session, type `exit` to return to the host; the mounted files remain.
-
-Each configuration runs one formulation, so there are three. Their `general`
-and `forcings` sections are the same: they share the basin and forcing in
-`examples/tutorial/2_online/input/`. To run many gages and formulations from
-one file, use [Sandbox Launcher](launcher.md).
-
 ## What You Should See
 
-| Step | Time | What it does |
-|---|---|---|
-| `--subset` | minutes | writes `input/01308000/data/gage_01308000.gpkg` |
-| `--forc` | minutes, depending on the connection | downloads 2016 and 2017 for the three divides, and writes the forcing in `input/01308000/forcing/` |
-| `--conf --run` (CFE) | about 20 seconds | downloads the streamflow, then runs ngen three times: once with the starting parameters, then 2 calibration iterations |
-| LSTM, dHBV | 10 to 20 seconds each | one run each |
+The script prints three sets of scores and saves one plot showing observed
+streamflow and all three simulations. It doesn't open a plot window.
+For containers, type `exit` after plotting to return to the host.
 
-The plot script prints a score for each run, and saves a plot of the three
-against the observations.
+Open `output/pet_cfe/01308000/hydrograph_01308000.png` in your example folder:
 
-### Check Your Installation
+- **Native or HPC container:** `examples/tutorial/2_online/` in your repository.
+- **Docker:** `2_online/` next to `sandbox_data/` on your computer.
 
-Compare the scores your runs printed with these:
+### Check Your Results
+
+Compare the scores with these reference values. For both KGE and NSE, 1 is
+a perfect match.
 
 | Run | KGE | NSE |
 |---|---|---|
@@ -170,17 +217,17 @@ all three are scored on January to September 2017.
 ## What the Run Made
 
 ```text
-examples/tutorial/2_online/
+2_online/
 ├── sandbox_config.yaml, sandbox_config_lstm.yaml, sandbox_config_dhbv.yaml
 ├── input/01308000/                 shared by the three
-│   ├── data/gage_01308000.gpkg     the subset basin
+│   ├── hydrofabric/gage_01308000.gpkg  the subset basin
 │   └── forcing/2016_to_2018/       the forcing, raw and corrected
 └── output/
     ├── pet_cfe/01308000/
     │   ├── configs/calibration/    ngen-cal_calib_config.yaml and the model files
     │   ├── <time>_worker/          the calibration's working folder
     │   │   ├── objective_log.txt   the objective of each iteration (lower is better)
-    │   │   ├── best_params.txt     the best iteration and its parameters
+    │   │   ├── best_params.txt     last iteration, best iteration, and best score
     │   │   ├── metrics.parquet     KGE, NSE, and other scores of each iteration
     │   │   ├── output_best/        the best run's nexus and t-route output
     │   │   └── output_sim_obs/     simulated and observed streamflow, side by side
@@ -191,25 +238,27 @@ examples/tutorial/2_online/
 ```
 
 [Calibration](calibration.md) explains the worker folder and its files, and
-[Directory Layout](directory_layout.md) every folder a run can make. Git
-ignores `input/` and `output/`; delete them to start again. For Docker these
-folders are under your host's `2_online/`, not inside a repository.
+[Directory Layout](directory_layout.md) describes the rest of the files.
 
-## Try a Change
+## Optional: Try a Longer Calibration
 
-- Set `calibration.optimizer.iterations` to `20` in `sandbox_config.yaml`, and
-  rerun the CFE configuration and simulation commands in [Run It](#run-it)
-  from the same environment (subsetting and forcing are done). If you exited
-  the container, reopen it using your chosen method above. It takes a few
-  minutes; see how `objective_log.txt` changes.
-- Change `calibration.objective.function` to `nse`; see
-  [Observations and Objectives](observations.md).
+In your host's `2_online/` folder, edit only `sandbox_config.yaml`:
+
+- Change `calibration.optimizer.iterations` from `2` to `20`.
+- Change `general.output_dir` from `"output"` to `"output_20"` to keep
+  the first calibration and plot intact.
+
+If you closed your shell, repeat the setup for your route. Then repeat
+[Step 3](#3-calibrate-cfe) and [Step 5](#5-compare-the-hydrographs) only.
+The new plot goes in `output_20/pet_cfe/01308000/`. It uses the original
+LSTM and dHBV runs so you can compare the change in CFE scores.
 
 ## If It Fails
 
-- **`sandbox` or `python` is missing on the host**: with a container
-  installation, run these commands inside the container shell above, not
-  directly on the host.
+- **`sandbox` or `python` is missing, or `PLOT_SCRIPT` is empty**: repeat
+  the setup for your route. For containers, run Steps 1 to 5 inside the image.
+- **`sandbox_config.yaml` not found**: run `pwd`. The path should end in
+  `/2_online`. Return to the example folder for your route.
 - **The data cache appears empty inside the container**: check that you
   mounted the same host cache used for downloading, rather than a new folder.
 - **`--subset` starts a 2.4 GB download**: the hydrofabric is not
@@ -218,6 +267,9 @@ folders are under your host's `2_online/`, not inside a repository.
 - **`--forc` cannot reach AWS, or calibration cannot reach USGS**: the
   computer has no internet access, or a proxy blocks it. See
   [Diagnostics](diagnostics.md).
+- **USGS rejects a request or reports a limit**: check your
+  [API key and request limits](observations.md#api-key). If you change the
+  key, reload your native environment or reopen the container from the host.
 - **LSTM or dHBV fails at `--run`**: see
   [Running LSTM](model_configuration.md#running-lstm) and
   [Running dHBV](model_configuration.md#running-dhbv).
