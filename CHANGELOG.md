@@ -493,6 +493,14 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
+- `sandbox` now stops at the start, before any download or generated file, when
+  the environment is only partly loaded, and prints the command that loads it.
+  This happens in an interactive Slurm job, whose shell can inherit the
+  variables and `PATH` but not the modules; before, `--run` failed later with
+  `mpirun was not found`. `sandbox --container` and `sandbox-launcher
+  --container` do the same when Apptainer or the environment is missing. Source
+  `sandbox_activate.sh` again after updating, so that it notes the environment's
+  `mpirun`.
 - `./bootstrap.sh --subset` no longer fails on slow connections with
   `download from 'https://api.github.com/repos/mikejohnson51/zonal/...' failed`.
   R stopped every download after 60 seconds; the R package installation now

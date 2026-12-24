@@ -20,7 +20,7 @@ It marks each item, and ends with a list of recommended next steps:
 
 | Message | Go to |
 | --- | --- |
-| `sandbox: command not found`, `No module named 'sandbox'`, `The Sandbox environment is not loaded` | [Sandbox Environment Is Not Loaded](#sandbox-environment-is-not-loaded) |
+| `sandbox: command not found`, `No module named 'sandbox'`, `The Sandbox environment is not loaded`, `only partly loaded`, `not fully loaded`, `mpirun was not found` | [Sandbox Environment Is Not Loaded](#sandbox-environment-is-not-loaded) |
 | `Loaded an old profile copy` | [Switching From An Old sandbox_profile.sh](#switching-from-an-old-sandbox_profilesh) |
 | `Not initialized: ... extern/` | [Git Submodules Not Initialized](#git-submodules-not-initialized) |
 | `[PROBLEM]`, or `--all` stops | [One-Command Install Stops](#one-command-install-stops) |
@@ -56,6 +56,12 @@ source ./sandbox_activate.sh
 
 If `sandbox` is still not found, build the environment with
 `./bootstrap.sh --sandbox`.
+
+On HPC, also run it in the shell of every interactive job (`salloc` or `srun`).
+That shell can find `sandbox` but miss your modules, so `sandbox` stops with
+`only partly loaded` (native) or `not fully loaded` (`--container`). If the
+message returns after you load the environment, add the missing module, MPI or
+Apptainer, to `sandbox_settings.sh`.
 
 ### Switching From An Old sandbox_profile.sh
 

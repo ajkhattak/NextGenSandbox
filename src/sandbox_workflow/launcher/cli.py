@@ -339,8 +339,10 @@ def container_runtime() -> str:
             return name
     raise FileNotFoundError(
         "launcher.container needs Apptainer (or SingularityCE), but neither "
-        "apptainer nor singularity was found in PATH. On HPC, load its module "
-        "in sandbox_settings.sh (or in launcher.environment_script)."
+        "apptainer nor singularity was found in PATH. Run `source "
+        "./sandbox_activate.sh` from the NextGenSandbox folder in this shell. If "
+        "it is still missing, load its module in sandbox_settings.sh (or in "
+        "launcher.environment_script)."
     )
 
 
@@ -5735,7 +5737,7 @@ def print_check_report(ctx: LauncherContext) -> None:
     else:
         runtime = next(
             (name for name in CONTAINER_RUNTIMES if shutil.which(name)),
-            "NOT FOUND (load the apptainer module)",
+            "NOT FOUND (source ./sandbox_activate.sh, or load the apptainer module)",
         )
         print(f"Container       : {container.image}")
         print(f"Container tool  : {runtime}")

@@ -437,10 +437,12 @@ Sandbox checks that the data sources can be reached before the step starts,
 and stops with one message if they cannot (see
 [diagnostics.md](./diagnostics.md#this-computer-cannot-reach-the-data)). In an
 interactive Slurm allocation, `--jobs` must not exceed `SLURM_CPUS_PER_TASK`
-unless `--allow-oversubscribe` is given:
+unless `--allow-oversubscribe` is given. Load the environment in the new shell
+first:
 
 ```bash
 salloc --cpus-per-task=4 --time=02:00:00     # add --account and --partition if your site requires them
+source ./sandbox_activate.sh
 sandbox --forc -i configs/my_project.yaml --jobs "$SLURM_CPUS_PER_TASK"
 ```
 

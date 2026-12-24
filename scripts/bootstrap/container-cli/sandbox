@@ -12,8 +12,12 @@ if [[ ${1:-} != --container ]]; then
 fi
 shift
 
-image=${SANDBOX_CONTAINER_IMAGE:-"$SANDBOX_DIR/nextgen-sandbox.sif"}
-[[ -f $image && -r $image ]] || fail "Cannot read $image. Pull nextgen-sandbox.sif or set SANDBOX_CONTAINER_IMAGE."
+# Set by sandbox_activate.sh; a new shell may inherit PATH without them.
+repo=$(cd "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd -P)
+activate="source '$repo/sandbox_activate.sh'"
+if [[ -z ${SANDBOX_DIR:-} || -z ${SANDBOX_BUILD_DIR:-} || -z ${SANDBOX_DATA_DIR:-} ]]; then
+    fail "The Sandbox environment is not loaded in this shell. Run: $activate"
+fi
 if command -v apptainer >/dev/null; then
     runtime=apptainer
     prefix=APPTAINERENV_
@@ -21,8 +25,13 @@ elif command -v singularity >/dev/null; then
     runtime=singularity
     prefix=SINGULARITYENV_
 else
-    fail "Load your site's Apptainer or SingularityCE module first."
+    fail "Neither apptainer nor singularity was found, so the Sandbox environment is not fully loaded in this shell.
+Run: $activate
+If the message returns, load your site's Apptainer or SingularityCE module in sandbox_settings.sh."
 fi
+
+image=${SANDBOX_CONTAINER_IMAGE:-"$SANDBOX_DIR/nextgen-sandbox.sif"}
+[[ -f $image && -r $image ]] || fail "Cannot read $image. Pull nextgen-sandbox.sif or set SANDBOX_CONTAINER_IMAGE."
 
 # Mount at the original paths so generated configs work across invocations.
 options=(run --cleanenv --pwd "$PWD")

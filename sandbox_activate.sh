@@ -339,6 +339,16 @@ fi
 unset -f sandbox_drop_envs sandbox_reset_list
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
 
+# Note the mpirun of this environment. A shell started from this one, such as an
+# interactive Slurm job, can inherit these variables but not the modules; sandbox
+# then finds this mpirun missing and asks to source this script again
+# (check_environment_loaded in src/sandbox_workflow/cli.py).
+SANDBOX_MPIRUN="$(command -v mpirun 2>/dev/null || true)"
+case "$SANDBOX_MPIRUN" in
+    /*) export SANDBOX_MPIRUN ;;
+    *) unset SANDBOX_MPIRUN ;;
+esac
+
 echo "NextGenSandbox environment loaded."
 echo "  Repository : $SANDBOX_DIR"
 echo "  Settings   : ${SANDBOX_SETTINGS:-(none)}"

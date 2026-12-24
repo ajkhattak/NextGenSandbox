@@ -131,6 +131,7 @@ as missing: that is expected because this route uses the image instead.
 
 | Message | Next step |
 | --- | --- |
+| `not loaded in this shell`, `not fully loaded in this shell` | Run `source ./sandbox_activate.sh` in this shell. If the message returns, load your site's runtime module in `sandbox_settings.sh`. |
 | `apptainer: command not found` | Reload the settings and check your site's runtime module. |
 | `mksquashfs` or `unsquashfs` not found | Run `./bootstrap.sh --container`, then source `sandbox_activate.sh` again in this shell. |
 | `signal: killed` while pulling | Use an allocation with more memory. |

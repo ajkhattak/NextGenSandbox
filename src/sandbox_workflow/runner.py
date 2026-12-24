@@ -48,8 +48,10 @@ class Runner:
         ) and not self.mpirun_exists:
             raise RuntimeError(
                 f"MPI execution requires mpirun for {num_procs} process(es), "
-                "but mpirun was not found in PATH. Load the MPI environment "
-                "used to build ngen and try again."
+                "but mpirun was not found in PATH. Run `source ./sandbox_activate.sh` "
+                "from the NextGenSandbox folder in this shell, and try again. If mpirun "
+                "is still missing, load the MPI module used to build ngen in "
+                "sandbox_settings.sh."
             )
 
     def subprocess_environment(self) -> dict[str, str]:

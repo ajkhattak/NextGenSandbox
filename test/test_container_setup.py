@@ -204,6 +204,35 @@ exit 17
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines()[-5:], [str(image), "sandbox", "validate", "-i", "config.yaml"])
 
+    def test_shell_without_the_runtime_module_says_to_activate(self):
+        self.install()
+        (self.repo / "nextgen-sandbox.sif").touch()
+        activate = "/repo/sandbox_activate.sh'"
+        # A new shell that inherits the variables and PATH, but not the module.
+        lose_module = 'source ./sandbox_activate.sh >/dev/null && rm "$TOOLS/apptainer" && bash -c "$COMMAND"'
+        result = self.shell(lose_module, TOOLS=str(self.tools), COMMAND="sandbox --container --run -i config.yaml")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not fully loaded in this shell", result.stderr)
+        self.assertIn(activate, result.stderr)
+        # A shell where the environment was never loaded.
+        for name in ("sandbox", "sandbox-launcher"):
+            with self.subTest(command=name):
+                result = self.shell(f"scripts/bootstrap/container-cli/{name} --container --help", SANDBOX_BUILD_DIR="")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("not loaded in this shell", result.stderr)
+                self.assertIn(activate, result.stderr)
+
+    def test_activation_notes_mpirun_for_shells_that_lose_the_modules(self):
+        show = 'set -euo pipefail; source ./sandbox_activate.sh >/dev/null; bash -c \'echo "mpirun=${SANDBOX_MPIRUN:-none}"\''
+        path = f"{self.tools}:/usr/bin:/bin"
+        if not shutil.which("mpirun", path=path):
+            self.assertIn("mpirun=none", self.shell(show, SANDBOX_MPIRUN="/old/mpirun").stdout)
+        self.tool("mpirun", "#!/bin/sh\n")
+        for shell in filter(None, (shutil.which("bash"), shutil.which("zsh"))):
+            with self.subTest(shell=shell):
+                result = subprocess.run([shell, "-c", show], cwd=self.repo, env=self.env, capture_output=True, text=True)
+                self.assertIn(f"mpirun={self.tools}/mpirun", result.stdout, result.stderr)
+
     @unittest.skipUnless(shutil.which("zsh"), "zsh is not installed")
     def test_zsh_activation_supplies_the_same_host_helpers(self):
         self.install()
