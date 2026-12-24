@@ -752,6 +752,14 @@ class TestBuildSandboxScript(unittest.TestCase):
             with self.subTest(call=call.strip()):
                 self.assertIn("ref = ", call)
 
+    def test_r_packages_get_more_than_the_default_60_seconds_to_download(self):
+        r_script = (
+            self.repo_root / "src" / "sandbox_subset" / "install_load_libs.R"
+        ).read_text()
+
+        limit = r_script.index('options(timeout = max(600, getOption("timeout")))')
+        self.assertLess(limit, r_script.index("install.packages("))
+        self.assertLess(limit, r_script.index("remotes::install_github("))
 
     def test_pixi_manifest_defines_locked_environments(self):
         try:

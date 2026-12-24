@@ -208,6 +208,15 @@ The last R packages come from `cloud.r-project.org`, `github.com`, and
 `whiteboxgeo.com`. Use a node that can reach them, then run
 `./bootstrap.sh --subset` again.
 
+If `download from 'https://api.github.com/...' failed` appears on a node that
+can reach them, the connection may be too slow: R stops a download after 10
+minutes. Allow more time, in seconds:
+
+```bash
+export R_DEFAULT_INTERNET_TIMEOUT=1800
+./bootstrap.sh --subset
+```
+
 ### Subset Build Cannot Find Conda Or Hits Home Quota
 
 Only when you build with conda. Load your site's conda module first:

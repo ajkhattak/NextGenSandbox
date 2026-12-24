@@ -477,6 +477,10 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
+- `./bootstrap.sh --subset` no longer fails on slow connections with
+  `download from 'https://api.github.com/repos/mikejohnson51/zonal/...' failed`.
+  R stopped every download after 60 seconds; the R package installation now
+  allows 10 minutes, or longer with `R_DEFAULT_INTERNET_TIMEOUT`.
 - PSO launcher jobs now always run with the settings (`particles`, `pool`, and
   the rest) that their MPI tasks and memory were requested for. The launcher
   saves them with each gage's configuration, as `pso_settings_<gage_id>.yaml`.
