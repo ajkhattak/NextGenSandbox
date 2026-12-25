@@ -254,13 +254,12 @@ NextGenSandbox run step completed successfully.
 
 The preview can also print that message. To confirm the actual experiment
 finished, open **`output/pet_cfe/01308000_pet_cfe/run_index.yml`** in your
-project folder. Use your own gage ID if you changed it. Docker users can
-type `exit` now; the files stay in `my_project/output/` on the host.
+project folder. Use your own gage ID if you changed it.
 
-Find the latest entries with `status: completed` for **both** tasks. An
-earlier `status: dryrun` is just the preview. Each entry's `worker_dirs`
-points to that task's results, so you don't need to guess from timestamps.
-For Docker, a path starting with `/work/` starts at `my_project/` on the host.
+Find the latest entries with `status: completed` for **both calibration and
+validation**. An earlier `status: dryrun` is just the preview. Each entry's
+`worker_dirs` points to that task's results. For Docker, a path starting
+with `/work/` starts at `my_project/` on the host.
 
 | Task | What to look for in its worker folder |
 | --- | --- |
@@ -270,6 +269,48 @@ For Docker, a path starting with `/work/` starts at `my_project/` on the host.
 For the starter's KGE objective, the optimizer minimizes **1 − KGE**. A
 lower value in the objective log is better. See [Calibration](calibration.md)
 for metrics and [Directory Layout](directory_layout.md) for other files.
+
+### Export Results (Optional)
+
+To take the results into your own analysis tools, run one command from
+`my_project/` (or `/work` inside Docker). Pass the **output folder** from
+`general.output_dir`, not the YAML file.
+
+**Native or Docker**
+
+```bash
+sandbox results output
+```
+
+**HPC container**
+
+```bash
+sandbox --container results output
+```
+
+Open **`output/summary/`** on the host. Docker users can now type `exit`.
+The folder contains two tables for the whole project:
+
+| File | Contents |
+| --- | --- |
+| `metrics.parquet` | One row per experiment and evaluation period. The starter has two rows: best calibration and validation. Each includes the evaluation dates and saved metrics under their original names. |
+| `streamflow.parquet` | One row per timestamp per period, with `value_time`, observed flow (`obs_flow`) and simulated flow (`sim_flow`) in m³/s. The series exclude spinup and keep the original time resolution. |
+
+Both tables include `gage_id`, `formulation`, `scenario` (if any) and
+`best_iteration`. Validation rows carry the same best DDS iteration or PSO
+generation as their calibration. If there is no completed calibration in
+the run index, the validation's `best_iteration` is empty.
+
+To match streamflow to its scores within an export, use **`experiment`,
+`period` and `period_name`** together. The experiment is the gage folder
+relative to the output folder. The period is `calibration` or `validation`;
+`period_name` distinguishes multiple validation periods.
+
+For each experiment, Sandbox uses `run_index.yml` to select the latest
+completed calibration or restart and the latest completed run of each
+subsequent validation period. It ignores failed attempts and previews.
+Rerun the command to refresh both files without rerunning the model or
+recalculating scores.
 
 If both tasks completed, **your experiment is finished**. The remaining
 options are for different execution environments, additional gages, or

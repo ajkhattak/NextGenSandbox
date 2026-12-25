@@ -70,6 +70,16 @@ if [[ ${1:-} == plot ]]; then
         bind_config -i "$config"
     done
     set -- python /opt/sandbox/examples/tutorial/plot_hydrograph.py "$@"
+elif [[ ${1:-} == results ]]; then
+    # Use this checkout's exporter even with an image predating it.
+    shift
+    script="$repo/src/sandbox_workflow/results.py"
+    [[ $script == "$PWD/"* ]] || bind "$script"
+    if [[ -d ${1:-} ]]; then
+        output=$(cd "$1" && pwd)
+        [[ $output/ == "$PWD/"* || $output/ == "$data/"* ]] || bind "$output"
+    fi
+    set -- python -P "$script" "$@"
 else
     bind_config "$@"
     set -- sandbox "$@"

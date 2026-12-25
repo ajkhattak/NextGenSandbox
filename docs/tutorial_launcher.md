@@ -289,6 +289,27 @@ COMPLETED          | 5
 
 ## Find Your Results
 
+Once all five experiments finish, export their saved metrics and
+streamflow. From `3_launcher/`, run:
+
+**Native or Docker**
+
+```bash
+sandbox results output
+```
+
+**HPC container**
+
+```bash
+sandbox --container results output
+```
+
+Expect **10 rows** in `output/summary/metrics.parquet`: the best calibration
+and the validation for each gage. Both rows should have the same
+`best_iteration` for that gage. The corresponding time series are in
+`output/summary/streamflow.parquet`. See
+[Export Results](workflow.md#export-results-optional) for the column names.
+
 Open the `3_launcher/` folder on the host. For native and HPC container runs,
 it's under `examples/tutorial/` in the repository. Docker users can type
 `exit` and open `3_launcher/` next to `sandbox_data/`.
@@ -298,6 +319,9 @@ it's under `examples/tutorial/` in the repository. Docker users can type
 ├── input/<gage_id>/                 basin and atmospheric forcing
 ├── observations/streamflow/         observed streamflow and coverage report
 └── output/
+    ├── summary/                     exported results for all five gages
+    │   ├── metrics.parquet
+    │   └── streamflow.parquet
     ├── launcher/, logs/             coordinator files and job logs (Slurm)
     └── pet_cfe/<gage_id>/
         ├── run_index.yml            links each task to its worker folder
@@ -305,11 +329,6 @@ it's under `examples/tutorial/` in the repository. Docker users can type
             ├── metrics.parquet      KGE, NSE, and other scores
             └── output_sim_obs/      simulated and observed streamflow
 ```
-
-Start with `output/pet_cfe/02082950/run_index.yml`. Find the completed
-`validation` entry and follow its `worker_dirs` path to `metrics.parquet`
-and `output_sim_obs/sim_obs_validation.parquet`. For Docker, `/work/` in a
-path represents the host folder containing `3_launcher/`.
 
 ## If a Step Fails
 

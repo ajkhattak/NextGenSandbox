@@ -331,10 +331,36 @@ For a local campaign, `Slurm is not configured for this campaign` is
 expected. The launcher can confirm completed runs from their files, but
 unfinished local runs may show `UNKNOWN` because there is no scheduler.
 
+### Export Campaign Results (Optional)
+
+Once both experiments finish, stay in `my_project/` (or `/work` inside
+Docker). Read the **campaign** output, not the single-project `output/`.
+
+**Native or Docker**
+
+```bash
+sandbox results campaign_output
+```
+
+**HPC container**
+
+```bash
+sandbox --container results campaign_output
+```
+
+Look in **`campaign_output/summary/`**. The starter produces four rows in
+`metrics.parquet`: best calibration and validation for each of the two gages.
+`streamflow.parquet` contains the corresponding observed and simulated
+flows. See [Export Results](workflow.md#export-results-optional) for how
+to match the two tables.
+
 With the starter's `simulation.label: pet_cfe`, look in `my_project/` for:
 
 ```text
 campaign_output/
+├── summary/                            optional export for all gages
+│   ├── metrics.parquet
+│   └── streamflow.parquet
 ├── pet_cfe/
 │   ├── configs/                         generated files for each gage
 │   ├── 01308000_pet_cfe/run_index.yml    calibration and validation workers
@@ -343,7 +369,7 @@ campaign_output/
 └── logs/                               Slurm job output and errors
 ```
 
-Open each `run_index.yml` to [find the scores and simulated streamflow](workflow.md#what-you-should-see).
+Open each `run_index.yml` to [check individual runs](workflow.md#what-you-should-see).
 Without a simulation label, the gage folders use just the ID. Docker users
 can now type `exit`; results stay on the host.
 

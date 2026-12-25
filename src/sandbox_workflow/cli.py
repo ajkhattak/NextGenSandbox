@@ -460,6 +460,8 @@ OTHER_COMMANDS_HELP = """other commands:
   sandbox --container ...      run a command in the HPC image instead of on the host
   sandbox --container plot FILE [FILE ...]
                                plot one or more tutorial runs from their YAML files
+  sandbox results OUTPUT       export metrics.parquet and streamflow.parquet
+                               to OUTPUT/summary/
   sandbox terrain GPKG         generate terrain rasters and divide attributes for a
                                whole geopackage, or several with -i FILE
   sandbox validate [-i FILE]   check a configuration file and list every problem
@@ -613,7 +615,18 @@ def run_terrain(argv) -> int:
     return terrain_main(argv, sandbox_dir, find_rscript)
 
 
-SUBCOMMANDS = {"validate": run_validate, "download": run_download, "terrain": run_terrain}
+def run_results(argv) -> int:
+    from .results import main
+
+    return main(argv)
+
+
+SUBCOMMANDS = {
+    "validate": run_validate,
+    "download": run_download,
+    "terrain": run_terrain,
+    "results": run_results,
+}
 
 
 def check_config_before_run(path) -> None:

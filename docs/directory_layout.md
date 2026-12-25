@@ -34,6 +34,9 @@ The default `gage` layout organizes resources by gage first:
     dem/  # optional; retained when subsetting.dem.output_dir is "dem"
 
 <output_dir>/
+  summary/  # optional; written by sandbox results <output_dir>
+    metrics.parquet
+    streamflow.parquet
   <formulation_name>/
     <gage_id>[_<label>]/
       simulation_metadata.yml  # optional; written when simulation.outputs.metadata.enabled is true
