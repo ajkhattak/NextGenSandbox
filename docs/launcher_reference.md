@@ -184,12 +184,10 @@ in its `.err` log. Use an image of the same version as the launcher.
 
 ### Separate Settings for the Container
 
-To use both your own build of ngen and the container, keep
-`sandbox_settings.sh`, with the modules ngen was built with, as it is. Put the
-container's settings ([step 2](container_hpc.md#2-edit-the-settings)) in a second file in the repository folder,
-`sandbox_settings_container.sh`, with the same `SANDBOX_BUILD_DIR` as in
-`sandbox_settings.sh`, so that both use the same Sandbox environment. Select it
-in a new terminal, then submit container campaigns from there:
+If you have both installations, keep your native modules in `sandbox_settings.sh`
+and create [separate container settings](container_hpc.md#2-edit-the-settings).
+In each new terminal for container work, select the file from the repository
+folder before starting the launcher:
 
 ```bash
 export SANDBOX_SETTINGS=sandbox_settings_container.sh

@@ -417,33 +417,62 @@ experiment. The supplied ID must belong to `general.gages`.
 
 ## Parallel Hydrofabric or Forcing Preparation
 
-Subsetting and forcing preparation run one independent serial command per
-gage. Add `--jobs N` to run N gages at a time:
+This option is useful for **multiple gages**. The single-gage starter needs
+only [Step 2](#step-2-prepare-the-inputs). Use `--jobs N` to prepare up to
+N gages at a time. Run subsetting first, then atmospheric forcing.
+
+**On HPC**, use a node where the site permits downloads and parallel work.
+For example, request four CPUs with Slurm, adding your account and partition
+if required:
+
+```bash
+salloc --cpus-per-task=4 --time=02:00:00
+```
+
+If your site keeps you on the login node after allocation, follow its
+instructions to open a shell on the allocated node. In that shell, start
+in the repository folder, activate Sandbox, then switch to the project
+**beside** the repository. Replace the first path with your checkout:
+
+```bash
+cd /path/to/NextGenSandbox
+source ./sandbox_activate.sh
+cd ../my_project
+ls configs/my_project.yaml
+```
+
+**On a local computer**, stay in `my_project/` for native runs or `/work`
+inside the project's Docker shell. If the shell is closed, repeat the
+[native](#option-1-run-your-project-with-native-sandbox) or
+[Docker](#docker-on-a-local-machine) setup above.
+
+Choose one block below. The examples assume four CPUs. Reduce `--jobs`
+if fewer are available. On Slurm, Sandbox rejects values above
+`SLURM_CPUS_PER_TASK` unless you explicitly use `--allow-oversubscribe`.
+
+**Native or Docker**
 
 ```bash
 sandbox --subset -i configs/my_project.yaml --jobs 4
 sandbox --forc -i configs/my_project.yaml --jobs 4
 ```
 
+**HPC container**
+
+```bash
+sandbox --container --subset -i configs/my_project.yaml --jobs 4
+sandbox --container --forc -i configs/my_project.yaml --jobs 4
+```
+
 `--jobs` runs one step at a time, `--subset` or `--forc`, for every gage the
 step selects from the project gage set. It cannot be combined with `--gage`.
 
-Both steps need internet access: forcing preparation always downloads data,
-and subsetting does when `subsetting.hydrofabric.compute_divide_attributes` is
-`true`. On an HPC system, compute nodes usually have no internet access, so
-run these steps on an interactive or login node, not in an `sbatch` job.
+Atmospheric forcing preparation downloads data. Subsetting also needs
+internet access if the hydrofabric isn't cached or
+`subsetting.hydrofabric.compute_divide_attributes` is `true`.
 Sandbox checks that the data sources can be reached before the step starts,
 and stops with one message if they cannot (see
-[diagnostics.md](./diagnostics.md#this-computer-cannot-reach-the-data)). In an
-interactive Slurm allocation, `--jobs` must not exceed `SLURM_CPUS_PER_TASK`
-unless `--allow-oversubscribe` is given. Load the environment in the new shell
-first:
-
-```bash
-salloc --cpus-per-task=4 --time=02:00:00     # add --account and --partition if your site requires them
-source ./sandbox_activate.sh
-sandbox --forc -i configs/my_project.yaml --jobs "$SLURM_CPUS_PER_TASK"
-```
+[Diagnostics](./diagnostics.md#this-computer-cannot-reach-the-data)).
 
 `--jobs` may be lower than the available CPUs to reduce memory, filesystem
 I/O, or remote-data pressure. When more gages are selected than concurrent
@@ -457,12 +486,9 @@ Each gage writes its own log under `logs/<step>_<time>/` in the current folder
 - `failed_gages.txt`
 
 Successful subset and forcing results are also recorded in
-`<general.input_dir>/sandbox_status.json`. Resume an interrupted run with the
-same command plus `--resume`:
-
-```bash
-sandbox --forc -i configs/my_project.yaml --jobs 4 --resume
-```
+`<general.input_dir>/sandbox_status.json`. To resume an interrupted step,
+repeat that step's command from the same project folder with `--resume`
+appended.
 
 Resume skips only gages recorded as successful for the selected step. Failed,
 pending, and previously unrecorded gages run again. Running without `--resume`

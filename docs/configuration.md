@@ -21,6 +21,11 @@ both periods and a short 10-iteration calibration. You'll edit one file,
   online tutorial. On HPC, choose writable project or scratch storage for
   your experiment.
 
+**Coming from the online tutorial?** In the same native or HPC container
+terminal, run `cd "$SANDBOX_DIR"` to return from `2_online/` to your
+repository. With Docker, type `exit` if you're still inside the container
+and stay in the host folder containing `sandbox_data/`.
+
 Choose **one** option, then follow the same [editing steps](#edit-your-project)
 for either installation.
 
@@ -98,8 +103,9 @@ computer. Edit the file on your computer and run commands in this shell.
 
 ## Edit Your Project
 
-Open **`my_project/configs/my_project.yaml`** in a text editor. Leave the
-`.json` file alone. Edit the existing sections rather than adding a second
+Open **`configs/my_project.yaml`** inside the host's `my_project/` folder
+in a text editor. Leave the `.json` file alone.
+Edit the existing sections rather than adding a second
 copy of them. Use spaces, not tabs, and keep the indentation shown.
 
 ### 1. Set the folders and gage

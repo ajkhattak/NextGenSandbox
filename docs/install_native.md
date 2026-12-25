@@ -14,22 +14,25 @@ Choose **one** presentation after preparing the prerequisites and checkout:
 
 ## Before You Begin
 
-- Install Git, Bash, and `curl` or `wget`, and use a node with internet access.
 - Prepare the [build prerequisites for your platform](prerequisites.md):
-  compilers, MPI, CMake, NetCDF, Boost, UDUNITS2, and SQLite3.
+  download tools, compilers, MPI, CMake, NetCDF, Boost, UDUNITS2, and SQLite3.
+  On macOS, install system R as well.
 - Use project or scratch storage on HPC, rather than a small home directory.
   If login nodes restrict compilation, use an interactive node with internet
   access and enough memory for the build.
 - You do not need to install Python separately. On Linux x86-64 and Apple
   Silicon with macOS 14 or later, Sandbox installs pixi and its locked
-  environments. Other platforms need [conda](install_details.md#build-with-conda-instead-of-pixi).
+  environments. On other platforms, you must provide
+  [conda](install_details.md#build-with-conda-instead-of-pixi) before building.
 
 `./bootstrap.sh --all` builds Sandbox and the models; it does **not** install
 system compilers or libraries for you.
 
 ## Prepare the Checkout
 
-Run the following from Bash or zsh:
+In Bash or zsh, start in the writable folder where you want the repository.
+If you already have a checkout, open it in a new terminal and run only
+`source ./sandbox_activate.sh`. Don't clone again.
 
 ```bash
 git clone --depth 10 --recurse-submodules --shallow-submodules \
@@ -65,9 +68,9 @@ prerequisite.
 First complete [Before You Begin](#before-you-begin) and
 [Prepare the Checkout](#prepare-the-checkout) above.
 
-On **macOS**, first install R and its subsetting packages as described in
-[macOS subsetting dependencies](install_details.md#macos). Unlike Linux, macOS
-uses your system R; `--all` checks those packages before building.
+On **macOS**, install the [subsetting packages](install_details.md#macos)
+in your system R if you haven't already. Return here after that step;
+`--all` checks those packages before building.
 
 Build, activate, and check the installation:
 
@@ -117,7 +120,8 @@ should now point inside `$SANDBOX_ENV`.
 ./bootstrap.sh --subset
 ```
 
-**macOS:** install [R](install_details.md#macos), then run:
+**macOS:** with [system R](prerequisites.md#macos) installed, run this
+from the repository folder if you haven't already installed the packages:
 
 ```bash
 Rscript "$SANDBOX_DIR/src/sandbox_subset/install_load_libs.R" --install

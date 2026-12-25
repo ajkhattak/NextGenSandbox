@@ -14,6 +14,9 @@ finished a step, continue from the next one; do not clone or build twice.
 
 ## Step 1: Clone the repository
 
+Start in a writable folder with internet access. If you already have a
+checkout, open its top-level folder in a new terminal and skip to Step 2.
+
 ```bash
 git clone --depth 10 --recurse-submodules --shallow-submodules \
   https://github.com/ajkhattak/NextGenSandbox.git
@@ -170,9 +173,10 @@ creates `sandbox_settings.sh`), paste only those listed lines into
 
 ### pixi
 
-pixi installs the Python and R environments exactly as recorded in
-`pixi.lock`. It brings its own Python, so the system needs neither Python nor
-conda.
+On supported platforms, pixi installs the Python environments from
+`pixi.lock`. It also installs the R environment on Linux. On macOS,
+subsetting uses [system R](#macos). No system Python or conda is needed
+when using pixi.
 
 You don't need to install it. When `./bootstrap.sh --sandbox` (or `--subset`)
 finds no pixi, it downloads pixi 0.87.0 from GitHub into
@@ -187,9 +191,9 @@ Notes:
   `sandbox_settings.sh` with `export PIXI_HOME="/path/to/pixi"`.
 - **Network access.** The build downloads pixi from `github.com`, and packages
   from `conda.anaconda.org`, `pypi.org`, `files.pythonhosted.org`, and
-  `github.com`. Run it on a login node with internet access. If your site uses
-  a web proxy, export `HTTPS_PROXY` (and `HTTP_PROXY`) first. Compute nodes do
-  not need pixi or internet access.
+  `github.com`. Use an internet-connected node where your site permits
+  builds and the selected modules work. If your site uses a web proxy,
+  export `HTTPS_PROXY` (and `HTTP_PROXY`) first.
 - **Supported platforms.** `pixi.lock` covers Linux x86-64 and Apple Silicon
   Macs running macOS 14 or later. On other computers, such as Intel Macs or
   ARM Linux, Sandbox builds with conda instead, as described below, even if

@@ -6,10 +6,15 @@ MPI, NetCDF, or R installation is needed on the host for those models.
 
 ## Before You Start
 
-- Use a login node, or an interactive node, with internet access.
+- Use an internet-connected node where your site permits software setup
+  and your container runtime works. Use an interactive compute node if
+  the login node cannot run the same modules.
 - Have Git, Bash, and your site's Apptainer module available. If your site
   provides SingularityCE instead, use `singularity` in place of `apptainer`
   for the module and commands below.
+- For the automatic pixi download, the host needs `curl` or `wget`, `tar`,
+  `gzip`, and either `sha256sum` or `shasum`. You don't need to install
+  pixi, Python, or conda yourself.
 - Allow about 30 GB on project or scratch storage for the image, conversion
   cache, and lightweight host launcher. This excludes experiment
   inputs and outputs.
@@ -21,7 +26,10 @@ A USGS API key and basin data are **not** needed for setup.
 
 ## 1. Get the Repository
 
-In a new terminal, on project or scratch storage:
+Use a writable folder on project or scratch storage shared by the login
+and compute nodes. If you already have a checkout, open its top-level
+folder in a new terminal and skip to [Step 2](#2-edit-the-settings).
+Otherwise, run:
 
 ```bash
 git clone --depth 10 --recurse-submodules --shallow-submodules \
@@ -30,13 +38,26 @@ cd NextGenSandbox
 source ./sandbox_activate.sh
 ```
 
-The activation creates `sandbox_settings.sh`. A message that the Python
-environment has not been built is expected. Stay in this repository folder
-for the remaining steps.
+The first activation creates `sandbox_settings.sh`. A message that the
+environment has not been built is expected. You only need the container
+installation below. Run all remaining setup commands from the repository
+folder, the one containing `bootstrap.sh`.
 
 ## 2. Edit the Settings
 
-In `sandbox_settings.sh`, load the runtime and choose installation storage:
+**Container only:** edit `sandbox_settings.sh`. If it doesn't exist yet,
+run `source ./sandbox_activate.sh` to create it.
+
+**Already using a native build:** leave `sandbox_settings.sh` unchanged.
+Create a separate file once with
+`cp -i configs/sandbox_settings.example.sh sandbox_settings_container.sh`.
+Edit this copy instead. In this terminal and each new container session,
+including on compute nodes, run `export SANDBOX_SETTINGS=sandbox_settings_container.sh`
+**before** sourcing `sandbox_activate.sh`.
+
+In the settings file you chose, load the runtime and set your storage paths.
+If sharing a checkout, use your native build and data paths in place of
+the examples below:
 
 ```bash
 module purge
@@ -54,10 +75,8 @@ source ./sandbox_activate.sh
 apptainer --version
 ```
 
-Expect an Apptainer version. If the command is missing, check the module name
-with your HPC support. If you also maintain a native installation, use
-[separate settings](launcher_reference.md#separate-settings-for-the-container)
-instead of replacing its compiler settings.
+Expect the runtime version. If the command is missing, check the module name
+with your HPC support.
 
 Prepare the host's container tools once, then reload the environment:
 
@@ -75,7 +94,9 @@ updating an older container installation.
 
 ## 3. Obtain the Image
 
-Pull the full image:
+From the repository folder, pull the full image. If you changed nodes or
+opened a new terminal, reload your settings with `source ./sandbox_activate.sh`
+first so the image utilities are on your path.
 
 ```bash
 apptainer pull nextgen-sandbox.sif docker://ghcr.io/ajkhattak/nextgen-sandbox:full

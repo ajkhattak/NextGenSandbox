@@ -17,6 +17,9 @@ need to create a project file or run the two-gage example first.
 
 Choose **one** route. All commands use the example folder `3_launcher/`,
 not the `my_project/` folder from the earlier guides.
+If you're still in `my_project/` with Sandbox active, run `cd "$SANDBOX_DIR"`
+on the native or HPC host. For Docker, leave the project shell with `exit`
+before starting the example.
 
 | How you installed Sandbox | Where to start |
 | --- | --- |
