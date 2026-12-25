@@ -154,12 +154,26 @@ For another gage, substitute your own ID when looking for the results.
 
 ### Prepare atmospheric forcing
 
-Use the basin from the previous step to download hourly AORC atmospheric
-forcing from AWS and average it over each divide. The dates in
-`forcings.time` cover calibration and validation, including both spinups
-(October 2016 through September 2020 for the starter). Skip this command
-if you configured [existing forcing files](configuration_reference.md#forcing-sources)
-with `rechunk: false`.
+**Already have atmospheric forcing files?** Check that they cover every
+divide in your basin and the full simulation period, including both
+spinups. The starter needs hourly data from October 2016 through September
+2020. The online tutorial covers only part of that period.
+
+- **Already prepared the inputs for this project?** If the basin and
+  dates are unchanged, skip to [Prepare streamflow](#prepare-streamflow).
+- **Using [existing forcing files](configuration_reference.md#forcing-sources)
+  from elsewhere?** Set `forcings.forcing_dir` in `configs/my_project.yaml`
+  to the NetCDF file or CSV folder. For NetCDF, set `rechunk: false` to
+  use the file as is. For CSV, set `format: ".csv"`. In either case,
+  skip to [Prepare streamflow](#prepare-streamflow). If you keep
+  `rechunk: true` for an existing NetCDF file, run the command below once
+  to prepare a local copy without downloading data.
+
+**Need to download atmospheric forcing?** Use the starter's `forcings`
+settings without `forcing_dir`. Check that `forcings.time` covers your
+simulation, then run the command for your installation while connected
+to the internet. Sandbox downloads hourly AORC data from AWS and averages
+it over each divide in your basin.
 
 **Native or Docker**
 
