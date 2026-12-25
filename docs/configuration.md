@@ -154,11 +154,17 @@ forcings:
 
 ### 3. Choose how to get observed streamflow
 
-**One gage with internet access during the run:** keep `observations: {}`.
-Sandbox retrieves the observed streamflow from USGS as in the tutorial.
+**Option 1: Automatically download observed streamflow during the simulation**
 
-**No internet during the run, or many gages:** replace `observations: {}`
-with this block. Keep the literal `<gage_id>` in the path.
+Keep `observations: {}` unchanged. Sandbox retrieves observed streamflow
+from USGS during calibration and validation. The computer or HPC compute
+node running the simulation must have internet access.
+
+**Option 2: Use locally stored observed streamflow**
+
+Choose this option if the compute node has no internet access. We also
+recommend it for experiments with many gages. Replace `observations: {}`
+with the following block. Keep the literal `<gage_id>` in the path.
 
 ```yaml
 observations:
@@ -170,8 +176,8 @@ observations:
     units: "m3/s"
 ```
 
-This tells Sandbox where to look for the local files. They don't need to
-exist yet.
+This tells Sandbox where to read the local files. They don't need to
+exist yet. You'll download any missing files in **Run Your Project**.
 
 ### 4. Check the model and CPU settings
 

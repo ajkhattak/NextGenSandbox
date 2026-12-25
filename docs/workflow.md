@@ -170,16 +170,22 @@ stores the NetCDF files under `input/01308000/forcing/`.
 
 ### Prepare streamflow
 
-Check the `observations` setting you saved in `configs/my_project.yaml`.
+Follow the option you chose in [Configure Your Project](configuration.md#3-choose-how-to-get-observed-streamflow).
 
-| Your setting | What to do |
-| --- | --- |
-| `observations: {}` | **Skip the download below.** Sandbox retrieves observations from USGS during the run, so the run needs internet access. |
-| `observations.streamflow` | **Download now** while connected, unless the configured files already cover your gage and dates. The run will read the local files. |
+**Option 1: Automatically download observed streamflow during the simulation**
 
-**Local files only:** use the command below with the
-[local streamflow block](configuration.md#3-choose-how-to-get-observed-streamflow).
-The command needs `observations.streamflow.path` to know where to save the files.
+With `observations: {}`, skip to [Choose where to run](#choose-where-to-run).
+Sandbox retrieves observed streamflow from USGS during calibration and
+validation. The computer or HPC compute node running the simulation must
+have internet access.
+
+**Option 2: Use locally stored observed streamflow**
+
+If your local files already cover your gage and dates, skip to
+[Choose where to run](#choose-where-to-run). Otherwise, run the command
+for your installation while you have internet access. Sandbox saves the
+files in the folder specified by `observations.streamflow.path` in
+`configs/my_project.yaml`.
 
 **Native or Docker**
 
