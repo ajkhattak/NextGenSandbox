@@ -46,23 +46,17 @@ Choose the method that matches your system:
 ### Apptainer on HPC
 
 From the repository folder prepared during [HPC setup](container_hpc.md),
-run the example with `--container`:
+run both commands on the host. The same commands work with Apptainer
+and SingularityCE:
 
 ```bash
 source ./sandbox_activate.sh
 sandbox --container --conf --run -i examples/tutorial/1_offline/sandbox_config.yaml
+sandbox --container plot examples/tutorial/1_offline/sandbox_config.yaml
 ```
 
-Then make the plot using Python **inside the image**. Stay in the same
-folder. For SingularityCE, replace `apptainer` with `singularity` below.
-
-```bash
-IMAGE="${SANDBOX_CONTAINER_IMAGE:-$PWD/nextgen-sandbox.sif}"
-apptainer run --cleanenv --bind "$PWD:/work" --pwd /work "$IMAGE" \
-  python examples/tutorial/plot_hydrograph.py examples/tutorial/1_offline/sandbox_config.yaml
-```
-
-The results stay in your checkout. Skip Docker and go to
+The second command saves the hydrograph and prints the scores. Both the
+simulation results and plot stay in your checkout. Skip Docker and go to
 [What You Should See](#what-you-should-see).
 
 ### Docker on a Local Machine

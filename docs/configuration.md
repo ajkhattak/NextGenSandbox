@@ -57,8 +57,7 @@ You don't need a native build.
 
 ### Apptainer or SingularityCE on HPC
 
-If you're still in the tutorial container, type `exit` first. From the
-`NextGenSandbox` repository folder **on the host**, run:
+Return to the `NextGenSandbox` repository folder **on the host** and run:
 
 ```bash
 source ./sandbox_activate.sh
@@ -68,8 +67,8 @@ cp -i configs/sandbox_config.schema.json ../my_project/configs/
 cd ../my_project
 ```
 
-Stay in `my_project/` on the host. This time you'll use `sandbox --container`
-to run each command inside the image. It makes the current project folder
+Stay in `my_project/` on the host. Keep using `sandbox --container` as in
+the online tutorial. It makes the current project folder
 and your downloaded data available automatically. Skip Docker and go to
 [Edit Your Project](#edit-your-project).
 

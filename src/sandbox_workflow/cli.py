@@ -458,6 +458,8 @@ def write_gage_override_config(
 
 OTHER_COMMANDS_HELP = """other commands:
   sandbox --container ...      run a command in the HPC image instead of on the host
+  sandbox --container plot FILE [FILE ...]
+                               plot one or more tutorial runs from their YAML files
   sandbox terrain GPKG         generate terrain rasters and divide attributes for a
                                whole geopackage, or several with -i FILE
   sandbox validate [-i FILE]   check a configuration file and list every problem

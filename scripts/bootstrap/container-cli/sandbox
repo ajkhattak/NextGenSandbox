@@ -63,7 +63,17 @@ bind_config() {
         break
     done
 }
-bind_config "$@"
+if [[ ${1:-} == plot ]]; then
+    # Use the tutorial script bundled in the image, including older SIFs.
+    shift
+    for config in "$@"; do
+        bind_config -i "$config"
+    done
+    set -- python /opt/sandbox/examples/tutorial/plot_hydrograph.py "$@"
+else
+    bind_config "$@"
+    set -- sandbox "$@"
+fi
 
 if [[ ${TMPDIR:-} = /* && -d $TMPDIR && -w $TMPDIR ]]; then
     bind "$TMPDIR"
@@ -76,4 +86,4 @@ fi
 if [[ -n ${SLURM_CPUS_PER_TASK:-} ]]; then
     export "${prefix}SLURM_CPUS_PER_TASK=$SLURM_CPUS_PER_TASK"
 fi
-exec "$runtime" "${options[@]}" "$image" sandbox "$@"
+exec "$runtime" "${options[@]}" "$image" "$@"

@@ -190,6 +190,28 @@ exit 17
         self.assertEqual({args[i+1] for i, arg in enumerate(args) if arg == "--bind"},
                          {str(self.repo), str(project), str(self.repo / "data"), str(self.tools)})
 
+    def test_container_plot_uses_bundled_script_and_preserves_config_order(self):
+        self.install()
+        image = self.repo / "nextgen-sandbox.sif"
+        image.touch()
+        project = self.root / "external project"
+        project.mkdir()
+        config = project / "my config.yaml"
+        config.touch()
+        self.tool("apptainer", '#!/bin/sh\nprintf "%s\\n" "$@"\n')
+        result = self.shell(
+            'source ./sandbox_activate.sh >/dev/null && '
+            'sandbox --container plot "$CONFIG" lstm.yaml dhbv.yaml',
+            CONFIG=str(config),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = result.stdout.splitlines()
+        self.assertIn(str(project), args)
+        self.assertEqual(args[-6:], [
+            str(image), "python", "/opt/sandbox/examples/tutorial/plot_hydrograph.py",
+            str(config), "lstm.yaml", "dhbv.yaml",
+        ])
+
     def test_container_flag_requires_image_and_supports_singularity(self):
         (self.tools / "apptainer").rename(self.tools / "singularity")
         self.install()

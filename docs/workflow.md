@@ -46,8 +46,7 @@ Use the **full** image for subsetting. Choose your runtime:
 
 ### Apptainer or SingularityCE on HPC
 
-Start in the `NextGenSandbox` repository folder **on the host**. If you're
-still in the online tutorial's container shell, type `exit` first.
+Start in the `NextGenSandbox` repository folder **on the host**.
 
 ```bash
 source ./sandbox_activate.sh
