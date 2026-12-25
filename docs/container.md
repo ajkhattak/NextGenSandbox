@@ -1,12 +1,7 @@
 # Container Installation (Preview)
 
-This is [Option 2 of Install](install.md#option-2-container-installation).
-The image contains ngen, the models, t-route, and their environments already
-built. You do not install compilers, MPI, NetCDF, Boost, or R for the models
-on the host.
-
-Choose the setup for your computer. Both guides end with a software check,
-without a project configuration, model-data download, or simulation:
+For Getting Started, use **`:full`**. Go straight to the setup guide for
+your computer. The rest of this page is for choosing a different image or version.
 
 | Computer | Runtime | Follow from step 1 |
 | --- | --- | --- |
@@ -67,10 +62,3 @@ If you already have the checkout, start with `docker build`; do not clone
 again. Omit `--build-arg SANDBOX_SKIP=` to leave out the R subsetting tools.
 The build downloads dependencies and compiles the models, so it takes longer
 and needs more disk space than pulling an image.
-
-## After Setup
-
-Finish the [HPC](container_hpc.md) or [local](container_local.md) setup guide
-first. Then continue to [First Run (Offline)](tutorial_offline.md). How to
-mount a project, pass environment variables, and run experiments is covered
-in [Run Your Project with a Container](workflow.md#option-2-run-your-project-with-a-container), after setup.

@@ -63,36 +63,26 @@ compilers other than the MPI wrappers.
 
 ### Choose one HPC toolchain
 
-GCC with a matching OpenMPI installation is the recommended production setup
-because it is widely available across HPC systems. A typical
-`sandbox_settings.sh` contains:
+For a first build, use GCC with matching OpenMPI and NetCDF-Fortran modules.
+In `sandbox_settings.sh`, replace each quoted example with the full module
+name and version provided by your site:
 
 ```bash
-module load gcc/<version>
-module load openmpi/<version-built-with-gcc>
-module load netcdf-fortran/<version-built-with-gcc>
+module load "gcc/<version>"
+module load "openmpi/<version-built-with-gcc>"
+module load "netcdf-fortran/<version-built-with-gcc>"
 export SANDBOX_BUILD_DIR="$SANDBOX_REPO/build/gcc"
 ```
 
-You can keep several setups side by side, for example one per compiler stack,
-per cluster when one clone is shared across machines, or per build type. Name
-each settings file `sandbox_settings_<name>.sh` in the repository folder, give
-each its own `SANDBOX_BUILD_DIR`, and select one when sourcing
-`sandbox_activate.sh`:
+**Optional: a second toolchain.** Give each compiler stack its own settings
+file and build folder. For example, for Intel, copy
+`configs/sandbox_settings.example.sh` to `sandbox_settings_intel.sh` in the
+repository folder and substitute your site's module names below:
 
 ```bash
-export SANDBOX_SETTINGS=sandbox_settings_<name>.sh
-source ./sandbox_activate.sh
-```
-
-For example, an Intel build should use a separate settings file and build
-directory. Copy `configs/sandbox_settings.example.sh` to
-`sandbox_settings_intel.sh` in the repository folder, and set:
-
-```bash
-module load intel/<version>
-module load openmpi/<version-built-with-intel>
-module load netcdf-fortran/<version-built-with-intel>
+module load "intel/<version>"
+module load "openmpi/<version-built-with-intel>"
+module load "netcdf-fortran/<version-built-with-intel>"
 export SANDBOX_BUILD_DIR="$SANDBOX_REPO/build/intel"
 ```
 
@@ -125,10 +115,6 @@ export BOOST_ROOT="/path/to/Boost/1.88.0"
 Using the header directory directly does not require switching the GCC, MPI,
 or NetCDF modules to the compiler used to package that Boost installation.
 Keep downloads out of the settings file so build jobs use the same location.
-
-A USGS API key is not needed to install or verify the software. The later
-[observations guide](observations.md#api-key) explains it when preparing a
-project.
 
 After editing the settings, source `sandbox_activate.sh` again and run the initial check:
 
@@ -222,9 +208,6 @@ for two build folders, such as GCC and Intel, set them up at the same time. Pack
 home-directory quotas are not used. An environment already present at either
 path is moved aside, not deleted. The build prints its new name; delete it once
 the new environment works.
-
-The first command creates the environments. Sourcing `sandbox_activate.sh` again
-activates the Sandbox environment; conda is not needed.
 
 **Upgrading an existing installation.** The first pixi build replaces the
 previous environments, so packages built into them must be rebuilt. After

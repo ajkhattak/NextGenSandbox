@@ -14,9 +14,6 @@ For an HPC system, use [Apptainer setup](container_hpc.md) instead.
   it can be slower and is not covered by the Linux image tests. The
   [native route](install_native.md) is an alternative on Apple Silicon.
 
-You do not need Git, a local Python installation, a project configuration,
-or a USGS API key to complete this setup.
-
 ## 1. Install and Start Docker
 
 - **Linux:** follow [Docker Engine installation](https://docs.docker.com/engine/install/)
@@ -64,22 +61,9 @@ docker run --rm --platform linux/amd64 \
   ghcr.io/ajkhattak/nextgen-sandbox:full sandbox --help
 ```
 
-Expect the Sandbox command's usage and options, with no error. For a shell
-with the image's environment loaded:
-
-```bash
-docker run --rm -it --platform linux/amd64 \
-  ghcr.io/ajkhattak/nextgen-sandbox:full
-```
-
-Type `exit` to leave the shell. Nothing needs to be installed inside it.
+Expect the Sandbox command's usage and options, with no error.
 
 ## Setup Complete
 
-Docker can start the NextGenSandbox image. Keep Docker running when you use
-Sandbox; no host `source ./sandbox_activate.sh` is needed for this route.
-
-Next, follow [First Run (Offline): Docker](tutorial_offline.md#docker-on-a-local-machine).
-That page creates the first example's files. Project mounts, environment
-variables, and experiments are explained later in
-[Run Your Project with Docker](workflow.md#docker-on-a-local-machine).
+Keep Docker running. From a host terminal, continue to
+[First Run (Offline): Docker](tutorial_offline.md#docker-on-a-local-machine).

@@ -37,17 +37,9 @@ libraries.
 
 ## Prepare Your Platform
 
-- **HPC systems.** Load them as modules in `sandbox_settings.sh` (see
-  [Install in Detail: Step 2](install_details.md#step-2-review-your-site-settings)).
-  `utils/setup_hpc.sh` shows an example module set.
-- **Linux.** Use your distribution's packages. `utils/setup_ec2.sh` lists the
-  packages for dnf-based systems such as Amazon Linux, and can build NetCDF,
-  NetCDF-Fortran, and UDUNITS2 from source where the distribution has none.
-- **macOS.** Use Homebrew: the macOS build of the models expects Homebrew's
-  `gcc` and `netcdf-fortran`.
-- **Boost.** Distribution packages are often older than 1.86. ngen uses only
-  Boost's headers, so an unpacked Boost release is enough: set `BOOST_ROOT` to
-  it in `sandbox_settings.sh`, whose comments show where to get it.
+Choose [HPC](#hpc), [Ubuntu or Debian](#ubuntu-or-debian), or [macOS](#macos).
+For dnf-based Linux distributions such as Amazon Linux, `utils/setup_ec2.sh`
+lists the packages and can build NetCDF, NetCDF-Fortran, and UDUNITS2 from source.
 
 ### HPC
 
@@ -56,6 +48,8 @@ plus CMake, UDUNITS2, SQLite3, and Boost headers. Module names and versions
 are site-specific; do not copy another cluster's names unchanged. Record
 the module loads in `sandbox_settings.sh` after cloning, as explained in
 [site settings](install_details.md#step-2-review-your-site-settings).
+`utils/setup_hpc.sh` shows an example module set. For Boost, you can set
+`BOOST_ROOT` to a folder containing the headers without loading a Boost module.
 
 ### Ubuntu or Debian
 
@@ -116,3 +110,7 @@ use, and NetCDF (`nf-config` and `NETCDF_ROOT`). When you build one step at a
 time, CMake, Boost, UDUNITS2, and SQLite3 are checked when
 `./bootstrap.sh --ngen` configures ngen; a missing or too old one stops the
 build with its name.
+
+Ready to build? Start with [the native checkout](install_native.md#prepare-the-checkout)
+for either the one-command build or Quick Path, or follow the
+[detailed instructions](install_details.md).

@@ -7,11 +7,11 @@ need to create a project file or run the two-gage example first.
 
 ## Before You Start
 
-- Complete [Download Data](download.md). This example needs the CONUS
-  hydrofabric, not the LSTM or dHBV files.
-- Set your [USGS API key](observations.md#api-key) for the streamflow
-  download. For native and HPC container runs, set it in
-  `sandbox_settings.sh`. Docker users can enter it in the host terminal below.
+- Reuse the CONUS hydrofabric from [Download Data](download.md). If you're
+  starting here, follow that guide with `download hydrofabric` instead of
+  `download all`. You don't need LSTM or dHBV.
+- We strongly recommend a [USGS API key](observations.md#api-key) for five
+  gages. Without one, the download may stop at the request limit.
 - Prepare the inputs on a machine with access to AWS and USGS. On HPC,
   use a writable checkout visible to both the preparation and compute nodes.
 
@@ -21,10 +21,10 @@ If you're still in `my_project/` with Sandbox active, run `cd "$SANDBOX_DIR"`
 on the native or HPC host. For Docker, leave the project shell with `exit`
 before starting the example.
 
-| How you installed Sandbox | Where to start |
+| Installation | Start here |
 | --- | --- |
-| Native on HPC or a local computer | [Option 1: Run the Example with Native Sandbox](#option-1-run-the-example-with-native-sandbox) |
-| Apptainer, SingularityCE, or Docker | [Option 2: Run the Example with a Container](#option-2-run-the-example-with-a-container) |
+| Option 1: Native | [HPC or local computer](#option-1-run-the-example-with-native-sandbox) |
+| Option 2: Container | [HPC: Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) or [Local: Docker](#docker-on-a-local-machine) |
 
 ## Option 1: Run the Example with Native Sandbox
 
@@ -41,12 +41,7 @@ Skip Option 2 and go to [Step 1](#step-1-check-the-example).
 
 ## Option 2: Run the Example with a Container
 
-Use the **full** image. Choose the method for your system:
-
-| Computer | Follow |
-| --- | --- |
-| **A. HPC system** | [Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) |
-| **B. Local Linux workstation or Mac** | [Docker](#docker-on-a-local-machine) |
+Use the **full** image for subsetting.
 
 ### Apptainer or SingularityCE on HPC
 
@@ -66,14 +61,8 @@ the models in the image. Skip Docker and go to [Step 1](#step-1-check-the-exampl
 
 **On the host**, start Docker and open a terminal in the folder containing
 `sandbox_data/` from [Docker downloads](download.md#docker-on-a-local-machine).
-If you haven't set your key in this terminal, run the following line,
-paste your key, and press Enter. The key won't appear on screen.
-
-```bash
-read -s API_USGS_PAT && export API_USGS_PAT
-```
-
-Open the container from that same terminal:
+[Set your USGS key](observations.md#api-key) in that terminal if needed,
+then open the container:
 
 ```bash
 docker run --rm -it --platform linux/amd64 \
@@ -207,13 +196,13 @@ repeat your route's activation, `cd`, and `CONFIG` commands first.
 
 **Preview only.** Use the command for your installation.
 
-Native HPC:
+**Native HPC**
 
 ```bash
 sandbox-launcher dryrun --backend slurm --config "$CONFIG"
 ```
 
-HPC container:
+**HPC container**
 
 ```bash
 sandbox-launcher --container dryrun --backend slurm --config "$CONFIG"
@@ -225,13 +214,13 @@ partitions. The actual jobs can use up to four with the supplied settings.
 
 **Submit once** using the same route.
 
-Native HPC:
+**Native HPC**
 
 ```bash
 sandbox-launcher submit --config "$CONFIG"
 ```
 
-HPC container:
+**HPC container**
 
 ```bash
 sandbox-launcher --container submit --config "$CONFIG"

@@ -1,27 +1,22 @@
 # First Run (Offline)
 
-Now that you have installed NextGenSandbox, use the bundled example to run
-a one-year simulation and plot simulated streamflow against USGS observations.
-The configuration and all inputs are included, so you
-don't need internet access, additional downloads, or a USGS API key.
-
-Choose **one** option that matches your [installation method](install.md).
-
-| First run | Choose it if you completed |
-| --- | --- |
-| [Option 1: First Run with Native Sandbox](#option-1-first-run-with-native-sandbox) | Native Installation on an HPC system or local computer. |
-| [Option 2: First Run with a Container](#option-2-first-run-with-a-container) | Container Installation (preview) with Apptainer, SingularityCE, or Docker. |
+After [installation](install.md), run the bundled example and plot simulated
+streamflow against USGS observations. No internet access, additional downloads,
+or USGS API key are needed.
 
 The example covers Champlin Creek on Long Island, New York (USGS gage
 01308000, three divides, 58.5 km²), from October 2016 through September 2017.
 It uses PET for evapotranspiration, CFE for runoff, and t-route for routing
 to the gage. On HPC, use a node where your site allows a short serial run.
 
+| Installation | Start here |
+| --- | --- |
+| Option 1: Native | [HPC or local computer](#option-1-first-run-with-native-sandbox) |
+| Option 2: Container | [HPC: Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) or [Local: Docker](#docker-on-a-local-machine) |
+
 ## Option 1: First Run with Native Sandbox
 
-Follow these instructions if you completed [Native Installation](install.md#option-1-native-installation).
-All three native setup paths use the same commands. From the `NextGenSandbox`
-repository folder, run:
+From the `NextGenSandbox` repository folder, run:
 
 ```bash
 source ./sandbox_activate.sh
@@ -35,19 +30,9 @@ Skip Option 2 and go to [What You Should See](#what-you-should-see).
 
 ## Option 2: First Run with a Container
 
-Follow these instructions if you completed [Container Installation](install.md#option-2-container-installation).
-Choose the method that matches your system:
+### Apptainer or SingularityCE on HPC
 
-| Computer | Follow |
-| --- | --- |
-| **A. HPC system** | [Apptainer or SingularityCE](#apptainer-on-hpc) |
-| **B. Local Linux workstation or Mac** | [Docker](#docker-on-a-local-machine) |
-
-### Apptainer on HPC
-
-From the repository folder prepared during [HPC setup](container_hpc.md),
-run both commands on the host. The same commands work with Apptainer
-and SingularityCE:
+From the `NextGenSandbox` repository folder, run these commands **on the host**:
 
 ```bash
 source ./sandbox_activate.sh
@@ -55,8 +40,7 @@ sandbox --container --conf --run -i examples/tutorial/1_offline/sandbox_config.y
 sandbox --container plot examples/tutorial/1_offline/sandbox_config.yaml
 ```
 
-The second command saves the hydrograph and prints the scores. Both the
-simulation results and plot stay in your checkout. Skip Docker and go to
+The plot and simulation results stay in your checkout. Skip Docker and go to
 [What You Should See](#what-you-should-see).
 
 ### Docker on a Local Machine
@@ -101,21 +85,10 @@ in the repository. For Docker, it is `1_offline/` in the folder you started from
 
 ### Check Your Installation
 
-Compare the scores your run printed with these:
-
-| Run | KGE | NSE |
-|---|---|---|
-| CFE | −15.44 | −282.55 |
-
-Use these reference scores to check the result. If the result differs,
-use [If It Fails](#if-it-fails); check the native build or the image version
-appropriate to your installation.
-
-The scores are not a judgment of the model: this run is not calibrated, and
-is only a check. KGE (Kling-Gupta efficiency) and NSE (Nash-Sutcliffe
-efficiency) are 1 for a perfect match. The first 3 months are spinup, for the
-model's stores to fill from their starting values, and are left out of the
-score.
+Compare your scores with the example output above. Negative values are
+expected for this uncalibrated run. KGE (Kling-Gupta efficiency) and NSE
+(Nash-Sutcliffe efficiency) exclude the first three months of spinup, when
+the model's water stores adjust to their starting conditions.
 
 ## What the Run Made
 
@@ -165,7 +138,7 @@ including the calibration and validation folders.
 To run again from scratch, move the `output/` folder out of your example
 folder first. This preserves your earlier results.
 
-## Try a Change
+## Try a Change (Optional)
 
 Open `sandbox_config.yaml` in your example folder. Change the spinup to
 `"6 months"`, move the previous `output/` aside, then repeat the commands
@@ -176,8 +149,8 @@ for your route. Compare the scores and the plot.
 - **`sandbox: command not found`**: for native or HPC container runs, run
   `source ./sandbox_activate.sh` from the repository folder. Use `--container`
   only for the HPC container route. For Docker, run the full Docker command above.
-- **Your scores differ from the table**: a component is not at its pinned
-  version, or the build differs. With a native installation,
+- **Your scores differ from the example**: first check that you used the
+  original configuration and bundled inputs. With a native installation,
   `./bootstrap.sh --check` names out-of-date components. For containers, check
   the [image version](container.md#choose-a-version); rebuilding host models
   does not change the image.
@@ -185,8 +158,8 @@ for your route. Compare the scores and the plot.
   ngen. With a native installation, run `./bootstrap.sh --check`; a model that
   is not up to date is rebuilt by `./bootstrap.sh --all`. With a container,
   keep the full error and image version. See [Diagnostics](diagnostics.md).
-- **`No run output in ...`** from the plot script: run the `sandbox` command
-  first, from the same repository.
+- **`No run output in ...`** from the plot script: check that the simulation
+  finished successfully in the same example folder.
 
 ## Next: Download Data
 

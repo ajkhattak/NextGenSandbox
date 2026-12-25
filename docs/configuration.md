@@ -17,28 +17,22 @@ both periods and a short 10-iteration calibration. You'll edit one file,
 - Start with **one USGS gage** in the contiguous United States (CONUS) with
   hourly streamflow available for the years you want to study. You can keep
   the tutorial gage, `01308000`, to try the new validation step first.
-- Reuse the data folder and [USGS key](observations.md#api-key) from the
-  online tutorial. On HPC, choose writable project or scratch storage for
-  your experiment.
+- Reuse the data folder from the online tutorial and your [USGS key](observations.md#api-key)
+  if you set one. On HPC, use writable project or scratch storage.
 
 **Coming from the online tutorial?** In the same native or HPC container
 terminal, run `cd "$SANDBOX_DIR"` to return from `2_online/` to your
 repository. With Docker, type `exit` if you're still inside the container
 and stay in the host folder containing `sandbox_data/`.
 
-Choose **one** option, then follow the same [editing steps](#edit-your-project)
-for either installation.
-
-| Project setup | Choose it if you completed |
+| Installation | Start here |
 | --- | --- |
-| [Option 1: Configure with Native Sandbox](#option-1-configure-with-native-sandbox) | Native Installation on an HPC system or local computer. |
-| [Option 2: Configure with a Container](#option-2-configure-with-a-container) | Container Installation (preview) with Apptainer, SingularityCE, or Docker. |
+| Option 1: Native | [HPC or local computer](#option-1-configure-with-native-sandbox) |
+| Option 2: Container | [HPC: Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) or [Local: Docker](#docker-on-a-local-machine) |
 
 ## Option 1: Configure with Native Sandbox
 
-From the `NextGenSandbox` repository folder, activate your
-[native installation](install.md#option-1-native-installation) and copy
-the starter file and its editor schema:
+From the `NextGenSandbox` repository folder, copy the starter and its editor schema:
 
 ```bash
 source ./sandbox_activate.sh
@@ -52,14 +46,6 @@ Stay in `my_project/`. Skip Option 2 and go to [Edit Your Project](#edit-your-pr
 
 ## Option 2: Configure with a Container
 
-Use the **full** image from [Container Installation](install.md#option-2-container-installation).
-You don't need a native build.
-
-| Computer | Follow |
-| --- | --- |
-| **A. HPC system** | [Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) |
-| **B. Local Linux workstation or Mac** | [Docker](#docker-on-a-local-machine) |
-
 ### Apptainer or SingularityCE on HPC
 
 Return to the `NextGenSandbox` repository folder **on the host** and run:
@@ -72,15 +58,13 @@ cp -i configs/sandbox_config.schema.json ../my_project/configs/
 cd ../my_project
 ```
 
-Stay in `my_project/` on the host. Keep using `sandbox --container` as in
-the online tutorial. It makes the current project folder
-and your downloaded data available automatically. Skip Docker and go to
+Stay in `my_project/` on the host. Skip Docker and go to
 [Edit Your Project](#edit-your-project).
 
 ### Docker on a Local Machine
 
 **On the host**, open a terminal in the folder containing `sandbox_data/`,
-not inside it. Keep Docker running. If needed, [set your USGS key](tutorial_online.md#docker-on-a-local-machine)
+not inside it. Keep Docker running. If needed, [set your USGS key](observations.md#api-key)
 in this terminal before starting the container.
 
 ```bash
@@ -205,7 +189,7 @@ folder, not from `configs/`.
 sandbox validate -i configs/my_project.yaml
 ```
 
-**Apptainer or SingularityCE** (on the host in `my_project/`):
+**HPC container** (on the host in `my_project/`):
 
 ```bash
 sandbox --container validate -i configs/my_project.yaml

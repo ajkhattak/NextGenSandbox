@@ -6,13 +6,6 @@ hydrofabric, dHBV model and attributes, and LSTM attributes. Download them
 once and reuse them across projects. You don't need a project configuration
 or a USGS API key for this step.
 
-Choose **one** option that matches your [installation method](install.md).
-
-| Download method | Choose it if you completed |
-| --- | --- |
-| [Option 1: Download Data with Native Sandbox](#option-1-download-data-with-native-sandbox) | Native Installation on an HPC system or local computer. |
-| [Option 2: Download Data with a Container](#option-2-download-data-with-a-container) | Container Installation (preview) with Apptainer, SingularityCE, or Docker. |
-
 ## Before You Start
 
 - **Internet:** On HPC, use a node where your site allows large downloads
@@ -26,9 +19,13 @@ Choose **one** option that matches your [installation method](install.md).
   commands below. For Docker, the instructions create a `sandbox_data/`
   folder on your computer.
 
+| Installation | Start here |
+| --- | --- |
+| Option 1: Native | [HPC or local computer](#option-1-download-data-with-native-sandbox) |
+| Option 2: Container | [HPC: Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) or [Local: Docker](#docker-on-a-local-machine) |
+
 ## Option 1: Download Data with Native Sandbox
 
-Follow these instructions if you completed [Native Installation](install.md#option-1-native-installation).
 From the `NextGenSandbox` repository folder, run:
 
 ```bash
@@ -39,15 +36,6 @@ sandbox download all
 Skip Option 2 and go to [What You Should See](#what-you-should-see).
 
 ## Option 2: Download Data with a Container
-
-Follow these instructions if you completed [Container Installation](install.md#option-2-container-installation).
-Use the **full** image for the online tutorial. Choose the method that matches
-your system:
-
-| Computer | Follow |
-| --- | --- |
-| **A. HPC system** | [Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) |
-| **B. Local Linux workstation or Mac** | [Docker](#docker-on-a-local-machine) |
 
 ### Apptainer or SingularityCE on HPC
 
@@ -94,9 +82,7 @@ Data folder: /path/to/NextGenSandbox/data   ($SANDBOX_DATA_DIR)
 Next: the full workflow, online; see docs/tutorial_online.md
 ```
 
-If all three are downloaded, continue to **[Full Workflow (Online)](tutorial_online.md#before-you-start)**.
-The next step is to set your USGS API key and prepare the inputs for the
-same basin you ran offline.
+If all three are downloaded, go straight to **[Full Workflow (Online)](tutorial_online.md)**.
 
 If a dataset is missing or only partly downloaded, repeat the command for
 your method. Sandbox skips files it already has. To check the folder and
@@ -123,12 +109,9 @@ that need a dataset also download it themselves the first time, so skipping
 this page only moves the wait to that step, which on HPC may run where there
 is no internet.
 
-Not downloaded here: each gage's forcing and streamflow. They depend on the
-gage and period, so `sandbox --forc` downloads the forcing (AORC, from AWS)
-and calibration downloads the streamflow (USGS), for each project. To download
-a project's streamflow ahead of time, use
-`sandbox download usgs_streamflow -i <config>`; see
-[Prepare streamflow](workflow.md#prepare-streamflow).
+Atmospheric forcing and observed streamflow depend on the gage and dates.
+You'll prepare those separately in the online tutorial. For projects without
+internet access during the run, see [Prepare streamflow](workflow.md#prepare-streamflow).
 
 ## Optional: Download the Hydrofabric Manually
 
@@ -171,6 +154,5 @@ file (see [Hydrofabric sources](configuration_reference.md#hydrofabric-sources))
 
 ## Next: Full Workflow (Online)
 
-Continue to [Full Workflow (Online)](tutorial_online.md): the same basin as the
-first run, with every input prepared from these datasets and online sources,
-and a calibration.
+Continue to [Full Workflow (Online)](tutorial_online.md) to prepare the basin
+and calibrate CFE.

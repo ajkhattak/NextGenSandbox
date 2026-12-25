@@ -4,19 +4,14 @@ This route builds NextGenSandbox on Linux, an HPC system, or macOS, without
 Docker or Apptainer. It installs the Sandbox and forcing Python environments,
 the subsetting dependencies, ngen, the models, and t-route.
 
-Choose **one** presentation after preparing the prerequisites and checkout:
-
-- [Install with one command](#install-with-one-command), recommended.
-- [Quick Path](#quick-path), the same build one step at a time.
-- [Detailed instructions](install_details.md), the same installation with more
-  explanation. That guide includes the checkout and site-settings steps below;
-  do not clone twice if you already completed them.
+Prepare the checkout below, then choose [one command](#install-with-one-command)
+or the [Quick Path](#quick-path). For more background on each step, use the
+[detailed guide](install_details.md) instead.
 
 ## Before You Begin
 
-- Prepare the [build prerequisites for your platform](prerequisites.md):
-  download tools, compilers, MPI, CMake, NetCDF, Boost, UDUNITS2, and SQLite3.
-  On macOS, install system R as well.
+- Prepare the [build prerequisites for your platform](prerequisites.md).
+  Sandbox does not install system compilers or libraries.
 - Use project or scratch storage on HPC, rather than a small home directory.
   If login nodes restrict compilation, use an interactive node with internet
   access and enough memory for the build.
@@ -24,9 +19,6 @@ Choose **one** presentation after preparing the prerequisites and checkout:
   Silicon with macOS 14 or later, Sandbox installs pixi and its locked
   environments. On other platforms, you must provide
   [conda](install_details.md#build-with-conda-instead-of-pixi) before building.
-
-`./bootstrap.sh --all` builds Sandbox and the models; it does **not** install
-system compilers or libraries for you.
 
 ## Prepare the Checkout
 
@@ -60,8 +52,7 @@ source ./sandbox_activate.sh
 ```
 
 See [site settings in detail](install_details.md#step-2-review-your-site-settings)
-if you are unsure which modules or paths to use. A USGS API key is not a setup
-prerequisite.
+if you are unsure which modules or paths to use.
 
 ## Install With One Command
 

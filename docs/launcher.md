@@ -14,44 +14,38 @@ progress. You don't run `--conf` or `--run` yourself for each gage.
 - This guide starts with `my_project/configs/my_project.yaml` from
   [Configure Your Project](configuration.md). Prefer a ready-made file?
   Start with the [five-gage example](tutorial_launcher.md) instead.
-- Reuse your downloaded hydrofabric and [USGS key](observations.md#api-key).
-  Prepare inputs where you can reach AWS and USGS. On HPC, use storage
-  accessible from both the preparation node and the compute nodes.
-- Choose **one** route. Keep the same terminal open through the preview.
+- Reuse the downloaded hydrofabric. We recommend a [USGS key](observations.md#api-key)
+  for campaign downloads. Prepare inputs where you can reach AWS and USGS.
+  On HPC, use storage accessible from both preparation and compute nodes.
+- Still in `my_project/` with Sandbox active, or in the project's Docker
+  shell at `/work`? Go straight to [Step 1](#step-1-create-the-campaign-file).
+  Otherwise, reopen the project using your installation below.
 
-| How you installed Sandbox | Where to start |
+| Installation | Start here |
 | --- | --- |
-| Native on HPC or a local computer | [Option 1: Launch a Campaign with Native Sandbox](#option-1-launch-a-campaign-with-native-sandbox) |
-| Apptainer, SingularityCE, or Docker | [Option 2: Launch a Campaign with a Container](#option-2-launch-a-campaign-with-a-container) |
+| Option 1: Native | [HPC or local computer](#option-1-launch-a-campaign-with-native-sandbox) |
+| Option 2: Container | [HPC: Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) or [Local: Docker](#docker-on-a-local-machine) |
 
 ## Option 1: Launch a Campaign with Native Sandbox
 
-If you're still in `my_project/` with Sandbox active, go to [Step 1](#step-1-create-the-campaign-file).
-Otherwise, start in the `NextGenSandbox` repository folder:
+Start in the `NextGenSandbox` repository folder:
 
 ```bash
 source ./sandbox_activate.sh
 cd ../my_project
 ```
 
-Use the **Native or Docker** commands for preparing and checking inputs.
-For execution, choose Slurm on HPC or local on your computer. Skip Option 2
-and go to [Step 1](#step-1-create-the-campaign-file).
+Use the **Native or Docker** commands. Skip Option 2 and go to
+[Step 1](#step-1-create-the-campaign-file).
 
 ## Option 2: Launch a Campaign with a Container
 
 Use the **full** image from your container installation.
 
-| Computer | Follow |
-| --- | --- |
-| **A. HPC system** | [Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) |
-| **B. Local Linux workstation or Mac** | [Docker](#docker-on-a-local-machine) |
-
 ### Apptainer or SingularityCE on HPC
 
 The launcher runs **on the host** so it can submit Slurm jobs. The models
-run in the image. If you're still in `my_project/` with the environment
-loaded, skip the following block. Otherwise, from the repository folder:
+run in the image. From the repository folder:
 
 ```bash
 source ./sandbox_activate.sh
@@ -64,22 +58,9 @@ after both `sandbox` and `sandbox-launcher`. Skip Docker and go to
 
 ### Docker on a Local Machine
 
-If the project's Docker shell is still open in `/work`, continue to
-[Step 1](#step-1-create-the-campaign-file). Otherwise, start Docker and
-open a host terminal in the folder containing `my_project/` and `sandbox_data/`.
-[Set your USGS key](tutorial_online.md#docker-on-a-local-machine) if needed,
-then run:
-
-```bash
-docker run --rm -it --platform linux/amd64 \
-  --user "$(id -u):$(id -g)" -e HOME=/tmp -e API_USGS_PAT \
-  -v "$PWD/my_project:/work" -v "$PWD/sandbox_data:/data" \
-  ghcr.io/ajkhattak/nextgen-sandbox:full bash
-```
-
-Stay **inside Docker** in `/work`. Use the **Native or Docker** commands
-and the **local** backend. Do not add `--container` inside the image.
-You can edit the files on your computer in `my_project/`.
+Use the [project's Docker start command](workflow.md#docker-on-a-local-machine)
+to reopen `my_project/` as `/work`. Return here for **Step 1**. Stay inside
+Docker, use the **Native or Docker** commands and choose **local** execution.
 
 ## Step 1: Create the Campaign File
 
@@ -252,8 +233,8 @@ gage, so validation may not appear until calibration finishes.
 ### A. HPC with Slurm
 
 Use a host where your site allows `sbatch`. If you changed terminals,
-reload your environment, return to the same folder, and set `CONFIG`
-again as in Step 1 or the [five-gage example](tutorial_launcher.md).
+reload your environment, return to `my_project/`, and set
+`CONFIG=configs/my_campaign.yaml` again.
 
 **Native HPC** preview:
 
@@ -307,8 +288,7 @@ returns, check the results below before exiting Docker.
 ## Step 5: Check Progress and Results
 
 After logging back in, repeat the activation and folder commands for your
-route. Set `CONFIG=configs/my_campaign.yaml` in `my_project/` or
-`CONFIG=launcher_config.yaml` in `3_launcher/` for the five-gage example.
+route. Set `CONFIG=configs/my_campaign.yaml` in `my_project/`.
 Don't recopy the file or resubmit the campaign just to check progress.
 
 **Native or Docker**

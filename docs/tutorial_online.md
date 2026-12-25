@@ -13,24 +13,19 @@ The three configuration files are ready to use. No edits are needed.
 - **Internet:** You need access to AWS for hourly atmospheric forcing data
   and USGS for streamflow. On HPC, use a node where your site permits both downloads
   and short serial simulations.
-- **USGS access:** We recommend a [free USGS API key](observations.md#api-key),
-  especially on HPC, where users can share a request limit. For native or
-  HPC container runs, follow the linked instructions to set `API_USGS_PAT`
-  in `sandbox_settings.sh`. Docker users can enter the key below instead.
-  Keep it out of the example YAML files.
+- **USGS access:** You can try this single gage without a key. We recommend
+  a [free USGS API key](observations.md#api-key) on shared networks, especially
+  HPC. If you use a key, set it on the host before starting the tutorial.
+- **Containers:** Use the [full image](container.md#choose-an-image) for subsetting.
 
-Choose **one** option that matches your installation, then follow the
-[same five steps](#run-it) for all three models.
-
-| Online workflow | Choose it if you completed |
+| Installation | Start here |
 | --- | --- |
-| [Option 1: Full Workflow with Native Sandbox](#option-1-full-workflow-with-native-sandbox) | Native Installation on an HPC system or local computer. |
-| [Option 2: Full Workflow with a Container](#option-2-full-workflow-with-a-container) | Container Installation (preview) with Apptainer, SingularityCE, or Docker. |
+| Option 1: Native | [HPC or local computer](#option-1-full-workflow-with-native-sandbox) |
+| Option 2: Container | [HPC: Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) or [Local: Docker](#docker-on-a-local-machine) |
 
 ## Option 1: Full Workflow with Native Sandbox
 
-If you completed [Native Installation](install.md#option-1-native-installation),
-start in the `NextGenSandbox` repository folder:
+Start in the `NextGenSandbox` repository folder:
 
 ```bash
 source ./sandbox_activate.sh
@@ -42,15 +37,6 @@ Use the **Native or Docker** commands for Steps 1 to 4.
 
 ## Option 2: Full Workflow with a Container
 
-If you completed [Container Installation](install.md#option-2-container-installation),
-use the **full** image, which includes the tools for subsetting. Choose
-one method:
-
-| Computer | Follow |
-| --- | --- |
-| **A. HPC system** | [Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) |
-| **B. Local Linux workstation or Mac** | [Docker](#docker-on-a-local-machine) |
-
 ### Apptainer or SingularityCE on HPC
 
 **On the host**, start in the `NextGenSandbox` repository folder:
@@ -60,10 +46,8 @@ source ./sandbox_activate.sh
 cd examples/tutorial/2_online
 ```
 
-Stay on the host for all five steps. Use the **HPC container** commands.
-`sandbox --container` makes the example folder, downloaded data and any
-exported USGS key available inside the image. Skip Docker and go to
-[Run It](#run-it).
+Stay on the host for all five steps, including plotting. Use the **HPC
+container** commands. Skip Docker and go to [Run It](#run-it).
 
 ### Docker on a Local Machine
 
@@ -71,15 +55,8 @@ exported USGS key available inside the image. Skip Docker and go to
 containing `sandbox_data/` from [Docker downloads](download.md#docker-on-a-local-machine).
 Do not enter `sandbox_data/`. No Git clone or host activation is needed.
 
-If you have a USGS key and haven't exported it in this terminal, run this
-line, paste the key when the terminal waits for input, and press Enter.
-The key won't appear on screen.
-
-```bash
-read -s API_USGS_PAT && export API_USGS_PAT
-```
-
-Start the container from that same terminal:
+[Set your USGS key](observations.md#api-key) in that terminal if needed,
+then open the container:
 
 ```bash
 docker run --rm -it --platform linux/amd64 \
@@ -234,11 +211,8 @@ a perfect match.
 | LSTM | −4.55 | −65.41 |
 | dHBV | −1.32 | −9.08 |
 
-Scores close to these mean subsetting, forcing, calibration, LSTM,
-and dHBV all work on your installation. They can differ slightly, because the
-forcing and streamflow are downloaded fresh and USGS revises recent records.
-A score far from the table, or a missing run, points to the step to check; see
-[If It Fails](#if-it-fails).
+Check for **6,552 scored hours** for each model. Scores can vary with the
+downloaded inputs. If they differ substantially, see [If It Fails](#if-it-fails).
 
 The scores are not a judgment of the models: two calibration iterations and a
 single basin are only a check. dHBV needs a year of forcing before it returns
@@ -286,6 +260,11 @@ LSTM and dHBV runs so you can compare the change in CFE scores.
 
 ## If It Fails
 
+- **Scores differ from the table**: check the evaluation dates first. Older
+  builds and [container images](container.md#choose-a-version) used different
+  hydrofabric and LSTM attributes. The reference run uses the
+  [corrected datasets](download.md#what-each-dataset-is) dated `20261223`.
+  Updating the host checkout alone doesn't update a container image.
 - **`sandbox` or `python` is missing**: repeat the setup for your route.
   On an HPC container installation, use `sandbox --container` on the host
   for every step, including plotting. Only Docker uses a container shell.

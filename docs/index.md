@@ -8,32 +8,34 @@ repeatable workflow.
 
 ## Getting Started
 
-First-time users should follow these guides in order. New to NextGen? Start
-with **[NextGen in 5 minutes](nextgen_primer.md)**: the terms you will meet,
-and how Sandbox turns a gage into a NextGen run.
+New to NextGen? Start with **[NextGen in 5 Minutes](nextgen_primer.md)**.
+Then follow Steps 1 to 6 in order. Choose one installation and use its
+commands throughout:
+
+| Installation | Where to run Sandbox commands |
+| --- | --- |
+| Native (HPC or local) | In your activated terminal, use `sandbox` and `sandbox-launcher`. |
+| HPC container (Apptainer or SingularityCE) | Stay on the host. Use `sandbox --container` and `sandbox-launcher --container`. |
+| Local container (Docker) | Start Docker commands on the host. Inside the image, use the **Native or Docker** commands without `--container`. |
 
 1. **[Install NextGenSandbox](install.md)**
 
-    Build the environments, ngen, models, and t-route with one command,
-    `./bootstrap.sh --all`, or use the container image (preview), which has
-    them built.
+    Build the software natively or use a prebuilt container image (preview).
 
 2. **[First run, offline](tutorial_offline.md)**
 
-    Run a small basin for one year with data that ships in the repository,
-    plot its streamflow against the observations, and find your way around
-    the outputs. Under a minute, with no downloads.
+    Run a small basin for one year using bundled inputs and compare simulated
+    streamflow with observations.
 
 3. **[Download data](download.md)**
 
-    Download the CONUS hydrofabric and the LSTM and dHBV files, about 2.6 GB,
-    once for every project with one command, `sandbox download all`.
+    Download the CONUS hydrofabric and the LSTM and dHBV files once
+    (about 2.6 GB). Reuse the same data folder across projects.
 
 4. **[Full workflow, online](tutorial_online.md)**
 
-    The same basin with every input prepared from online sources: subset it,
-    download its forcing and streamflow, calibrate CFE, and compare it with
-    LSTM and dHBV.
+    Prepare the same basin from online sources, calibrate CFE, and compare
+    its streamflow with LSTM, dHBV, and USGS observations.
 
 5. **[Configure a project](configuration.md)**
 
@@ -42,18 +44,17 @@ and how Sandbox turns a gage into a NextGen run.
 
 6. **[Run a project](workflow.md)**
 
-    Prepare hydrofabric and forcing resources, generate model files, inspect
-    the command with dry run, and execute the simulation or calibration.
+    Prepare basin and atmospheric forcing inputs, preview the run, then
+    calibrate and validate your model.
 
 7. **[Scale with Sandbox Launcher](launcher.md)** *(optional)*
 
-    Apply working configuration templates across many gages and formulations,
-    run locally, or submit jobs through Slurm.
+    Extend your project to two gages and run locally or submit jobs through Slurm.
 
 8. **[Launcher example, 5 gages](tutorial_launcher.md)** *(optional)*
 
-    Read five gages from a CSV file, prepare their inputs, and calibrate and
-    validate them with Sandbox Launcher, with or without the container.
+    Run a ready-made campaign from a CSV of gages. You can start this
+    example after Step 3 without creating your own project.
 
 ## Reference Guides
 

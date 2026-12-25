@@ -17,10 +17,10 @@ command performs both tasks.**
   go straight to [Step 2: Prepare the Inputs](#step-2-prepare-the-inputs).
   Otherwise, choose one route below.
 
-| How you installed Sandbox | Where to start |
+| Installation | Start here |
 | --- | --- |
-| Native on HPC or a local computer | [Option 1: Run Your Project with Native Sandbox](#option-1-run-your-project-with-native-sandbox) |
-| Apptainer, SingularityCE, or Docker | [Option 2: Run Your Project with a Container](#option-2-run-your-project-with-a-container) |
+| Option 1: Native | [HPC or local computer](#option-1-run-your-project-with-native-sandbox) |
+| Option 2: Container | [HPC: Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) or [Local: Docker](#docker-on-a-local-machine) |
 
 ## Option 1: Run Your Project with Native Sandbox
 
@@ -37,12 +37,7 @@ Use the **Native or Docker** commands below.
 
 ## Option 2: Run Your Project with a Container
 
-Use the **full** image for subsetting. Choose your runtime:
-
-| Computer | Follow |
-| --- | --- |
-| **A. HPC system** | [Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) |
-| **B. Local Linux workstation or Mac** | [Docker](#docker-on-a-local-machine) |
+Use the **full** image for subsetting.
 
 ### Apptainer or SingularityCE on HPC
 
@@ -53,16 +48,15 @@ source ./sandbox_activate.sh
 cd ../my_project
 ```
 
-Stay on the host in `my_project/`. Use the **HPC container** commands below.
-The `--container` flag runs each command inside the image and mounts your
-project and shared data folder. Skip Docker and go to [Step 1](#step-1-check-the-configuration).
+Stay on the host in `my_project/` and use the **HPC container** commands.
+Skip Docker and go to [Step 1](#step-1-check-the-configuration).
 
 ### Docker on a Local Machine
 
 If you already have the project's Docker shell open in `/work`, go to
 [Step 1](#step-1-check-the-configuration). Otherwise, start Docker. **On the
 host**, open a terminal in the folder containing both `my_project/` and
-`sandbox_data/`. Set your [USGS key](tutorial_online.md#docker-on-a-local-machine)
+`sandbox_data/`. Set your [USGS key](observations.md#api-key)
 in that terminal if needed, then run:
 
 ```bash
@@ -78,34 +72,22 @@ Do not copy the starter files again.
 
 ## Step 1: Check the Configuration
 
-Use **only the command for your route** at each step. Wait for it to finish
-before continuing. If a command fails, [check the error](#when-a-step-fails)
-before trying the next one.
+If you haven't already [checked your configuration](configuration.md#check-your-configuration)
+or you've edited it since, run the command for your installation:
 
-**Native or Docker**
+| Installation | Command |
+| --- | --- |
+| Native or Docker | `sandbox validate -i configs/my_project.yaml` |
+| HPC container | `sandbox --container validate -i configs/my_project.yaml` |
 
-```bash
-sandbox validate -i configs/my_project.yaml
-```
-
-**HPC container**
-
-```bash
-sandbox --container validate -i configs/my_project.yaml
-```
-
-Look for `no problems found` or `0 errors`. A note about a missing input
-folder is normal before subsetting. [Fix any errors](configuration.md#check-your-configuration)
-and repeat the check. This checks the YAML, not the model's performance.
+Fix any errors before continuing. A missing input folder is expected before subsetting.
 
 ## Step 2: Prepare the Inputs
 
 Start in `my_project/` (native or HPC host) or `/work` (Docker shell).
-Use **one command per step**: **Native or Docker** for native installations
-and Docker shells, **HPC container** for Apptainer or SingularityCE on the host.
-
-For the starter project, prepare the basin first and atmospheric forcing
-second. You only need to do this once for the same basin and dates.
+Run one command per step for your installation. If a command fails,
+[check the error](#when-a-step-fails) before continuing. Reuse these inputs
+for later runs with the same basin, dates, and input settings.
 
 ### Prepare the hydrofabric
 
@@ -156,7 +138,8 @@ stores the NetCDF files under `input/01308000/forcing/`.
   observations when it runs.
 - **`observations.streamflow` with files already in place:** skip to Step 3.
 - **`observations.streamflow` with files still needed:** download them now,
-  while you have internet access. Use your [USGS key](observations.md#api-key).
+  while you have internet access. A [USGS key](observations.md#api-key) is
+  recommended for repeated downloads.
 
 **Native or Docker**
 
@@ -288,8 +271,8 @@ sandbox results output
 sandbox --container results output
 ```
 
-Open **`output/summary/`** on the host. Docker users can now type `exit`.
-The folder contains two tables for the whole project:
+Open **`output/summary/`** on the host. The folder contains two tables
+for the whole project:
 
 | File | Contents |
 | --- | --- |
@@ -312,9 +295,8 @@ subsequent validation period. It ignores failed attempts and previews.
 Rerun the command to refresh both files without rerunning the model or
 recalculating scores.
 
-If both tasks completed, **your experiment is finished**. The remaining
-options are for different execution environments, additional gages, or
-reruns. To run a campaign, go to [Sandbox Launcher](launcher.md).
+Once both tasks complete, you're ready for [Scale with Launcher](launcher.md).
+In Docker, keep the shell open to continue or type `exit` to finish.
 
 ## When a Step Fails
 

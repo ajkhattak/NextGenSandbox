@@ -6,7 +6,7 @@ API key to complete setup.
 
 | Route | What you install | Choose it when |
 | --- | --- | --- |
-| [Option 1: Native installation](#option-1-native-installation) | Build the software directly on an HPC system or local computer, without Docker or Apptainer. | You want a native installation or need to change model source code. |
+| [Option 1: Native installation](#option-1-native-installation) | Build the software directly on an HPC system or local computer. | You have the build tools and want to run without a container. |
 | [Option 2: Container installation](#option-2-container-installation) (preview) | Use an image with the software already built. | You want to avoid installing compilers and building the models. |
 
 The native and HPC container guides use the same shallow clone, including
@@ -14,34 +14,25 @@ the pinned submodule sources with a short Git history. One checkout supports
 both routes; do not clone again when switching. Docker-only setup does not
 require a checkout.
 
-New to NextGen? [NextGen in 5 Minutes](nextgen_primer.md) introduces the terms
-used in these guides.
-
 ## Option 1: Native Installation
 
-Use Linux, an HPC system, or macOS. First prepare the
-[native build prerequisites](prerequisites.md), then choose **one** of these
-presentations. They install the same components; only the level of explanation
-differs. You do not need to follow all three.
+On HPC, Linux, or macOS, prepare the [native build prerequisites](prerequisites.md).
+Then choose **one** guide. All three install the same components.
 
-| Presentation | Follow |
+| Guide | What to expect |
 | --- | --- |
-| **A. One command (recommended)** | [Native setup, then Install With One Command](install_native.md): prepare your site settings, then run `./bootstrap.sh --all`. |
-| **B. Quick Path** | [Native setup, then Quick Path](install_native.md): run each build step yourself, with short explanations. |
-| **C. Detailed instructions** | [Native installation in detail](install_details.md): the same steps, with platform-specific settings and explanations. |
-
-All three finish with the same [installation check](install_native.md#verify-the-installation).
-Native prerequisites do **not** apply to the container route below.
+| [A. One command](install_native.md) (recommended) | Prepare the checkout and site settings, then run `./bootstrap.sh --all`. |
+| [B. Quick Path](install_native.md) | Prepare the same checkout and settings, then run each build step with short explanations. |
+| [C. Detailed instructions](install_details.md) | Follow the build step by step with platform-specific explanations. |
 
 ## Option 2: Container Installation
 
-The image supplies ngen, the models, t-route, and their libraries. You do not
-install a compiler, MPI, NetCDF, Boost, or R on the host for the models.
-Follow the setup for your computer, starting at step 1:
+Skip the native prerequisites. Both guides use the **`:full`** image,
+which includes the subsetting tools needed for the online tutorial.
 
 | Computer | Runtime | Setup guide |
 | --- | --- | --- |
-| **A. HPC system** | Apptainer, usually provided by your site | [Container setup on HPC](container_hpc.md) |
+| **A. HPC system** | Apptainer or SingularityCE, usually provided by your site | [Container setup on HPC](container_hpc.md) |
 | **B. Local Linux workstation or Mac** | Docker Engine or Docker Desktop | [Container setup on a local machine](container_local.md) |
 
 The published images are `linux/amd64` (Intel/AMD x86-64). Apple Silicon needs
@@ -53,10 +44,7 @@ Launcher. No separate `./bootstrap.sh --sandbox` or native model build is needed
 
 ## After Setup
 
-Stop installing when your chosen guide says **Setup complete**. Continue to
-[First Run (Offline)](tutorial_offline.md), using its native, Apptainer, or
-Docker instructions. Project configuration, model-data downloads, and running
-experiments are covered after setup, not required to finish it.
+When your guide says **Setup complete**, go to [First Run (Offline)](tutorial_offline.md).
 
 If setup fails, use the troubleshooting section in that guide or
 [Diagnostics](diagnostics.md).

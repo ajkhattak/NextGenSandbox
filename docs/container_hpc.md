@@ -1,8 +1,7 @@
 # Container Setup on HPC (Preview)
 
-Use this guide for Apptainer on a Linux x86-64 HPC system. It installs the
-prebuilt image, not a native build of ngen or the models. No Docker, compiler,
-MPI, NetCDF, or R installation is needed on the host for those models.
+Use this guide for Apptainer or SingularityCE on a Linux x86-64 HPC system.
+You'll install the host tools and pull the prebuilt image. Skip the native build.
 
 ## Before You Start
 
@@ -21,8 +20,6 @@ MPI, NetCDF, or R installation is needed on the host for those models.
 - Making the image file needs more than 4 GB of memory. Use an appropriate
   interactive allocation if your site does not permit this on a login node.
   Ask HPC support which internet-enabled node to use if unsure.
-
-A USGS API key and basin data are **not** needed for setup.
 
 ## 1. Get the Repository
 
@@ -85,12 +82,9 @@ Prepare the host's container tools once, then reload the environment:
 source ./sandbox_activate.sh
 ```
 
-This installs the image utilities and a small, private Python environment
-for Sandbox Launcher. It also prepares writable cache and temporary folders
-under your build directory. The launcher communicates with Slurm on the host;
-Sandbox and the models run inside the image. You do not need to install
-Python yourself or run `./bootstrap.sh --sandbox`. Rerun this step after
-updating an older container installation.
+This installs the image utilities, prepares cache and temporary folders,
+and sets up Sandbox Launcher to communicate with Slurm on the host. You
+don't need `./bootstrap.sh --sandbox`.
 
 ## 3. Obtain the Image
 
@@ -106,14 +100,9 @@ For SingularityCE, use `singularity pull` instead. No extra flags or cache
 variables are needed; activation handles the appropriate runtime settings.
 Explicit cache locations already set by your site are preserved.
 
-This downloads the published software and creates `nextgen-sandbox.sif`; it
-does not build the models from source. `:full` includes all components of the
-native installation. See [image choices](container.md#choose-an-image) if you
-need a smaller image or a specific version.
-
-Keep the image on storage visible from the login and compute nodes. Do not
-run `./bootstrap.sh --all`, `--ngen`, `--models`, `--troute`, or `--subset` on
-the host for this installation.
+Keep `nextgen-sandbox.sif` in the repository on shared storage so both login
+and compute nodes can read it. See [image choices](container.md#choose-an-image)
+for other versions.
 
 ## 4. Verify the Installation
 
@@ -131,9 +120,11 @@ otherwise SingularityCE. It looks for `nextgen-sandbox.sif` in the repository.
 For a different location, set `SANDBOX_CONTAINER_IMAGE` to the full path of the
 SIF file in `sandbox_settings.sh` using `export`.
 
-Also verify execution **on a compute node**, not just the login node. Enter
-an interactive allocation using your site's instructions. In that compute-node
-shell, replace the path below with your shared repository location and run:
+**Already checked on a compute node?** Go to [Setup Complete](#setup-complete).
+Otherwise, repeat the check in an interactive compute-node allocation.
+Replace the example path with your shared repository location. If you created
+a separate settings file in Step 2, run
+`export SANDBOX_SETTINGS=sandbox_settings_container.sh` before activation.
 
 ```bash
 cd /path/to/NextGenSandbox
@@ -142,8 +133,7 @@ sandbox --container --help
 sandbox-launcher --container --help
 ```
 
-Expect the same usage text. No input data, project YAML, or simulation is
-needed for either check.
+Expect the same usage text.
 
 A host `./bootstrap.sh --check` can report ngen or model builds
 as missing: that is expected because this route uses the image instead.
@@ -167,13 +157,4 @@ missing tools; setup cannot guarantee connectivity to the image registry.
 
 ## Setup Complete
 
-You have a verified image file and the host launcher tools. In
-a new terminal, return to the repository folder and run:
-
-```bash
-source ./sandbox_activate.sh
-```
-
-Next, follow [First Run (Offline): Apptainer](tutorial_offline.md#apptainer-on-hpc).
-Project configuration, data preparation, and job submission come after setup
-in [Run Your Project](workflow.md#apptainer-or-singularityce-on-hpc) and [Sandbox Launcher](launcher.md).
+Stay on the host and continue to [First Run (Offline): HPC container](tutorial_offline.md#apptainer-or-singularityce-on-hpc).
