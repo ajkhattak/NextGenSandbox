@@ -28,7 +28,6 @@ import yaml
 
 LAUNCHER_PACKAGE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = Path(__file__).resolve().parents[3]
-LAUNCHER_CONFIG_DIR = REPO_ROOT / "configs" / "launcher"
 CAMPAIGN_STATUS_ORDER = (
     "COMPLETED",
     "RUNNING",
@@ -676,10 +675,6 @@ def check_container_image(ctx: LauncherContext, *, record: bool = False) -> None
             f"{image}\nIt ended with exit code {result.returncode}:\n{output}\n"
             'See "Before You Start" in docs/container_hpc.md for what Apptainer needs.'
         )
-
-
-def default_config_file() -> Path:
-    return LAUNCHER_CONFIG_DIR / "launcher_config.yaml"
 
 
 def worker_script_path(ctx: LauncherContext) -> Path:
@@ -1479,12 +1474,8 @@ def load_context(
     config_file = config_file.expanduser()
     if not config_file.is_absolute():
         config_file = Path.cwd() / config_file
-    if not config_file.exists():
-        fallback = default_config_file()
-        if config_file.name == "launcher_config.yaml" and fallback.exists():
-            config_file = fallback
-        else:
-            raise FileNotFoundError(f"Launcher config file not found: {config_file}")
+    if not config_file.is_file():
+        raise FileNotFoundError(f"Launcher config file not found: {config_file}")
 
     config_file = config_file.resolve()
     launcher_dir = config_file.parent
@@ -5138,9 +5129,15 @@ def is_experiment_complete(
 
 
 def get_active_slurm_jobs() -> list[ActiveSlurmJob]:
+    if shutil.which("squeue") is None:
+        raise RuntimeError("Slurm command squeue not found.")
+    try:
+        user = getpass.getuser()
+    except (KeyError, OSError) as error:
+        raise RuntimeError("Cannot determine the current user for squeue.") from error
+
     # NumTasks represents MPI ranks. NumCPUs represents the scheduler's CPU
     # request, which can be larger when a job requests substantial memory.
-    user = getpass.getuser()
     cmd = [
         "squeue",
         "-u",
@@ -5891,11 +5888,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--config",
-        default="launcher_config.yaml",
-        help=(
-            "Path to any launcher YAML configuration file. Defaults to the "
-            "repository example."
-        ),
+        required=True,
+        help="Path to the campaign's launcher YAML configuration file.",
     )
     parser.add_argument(
         "--coordinator",

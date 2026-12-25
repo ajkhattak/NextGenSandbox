@@ -342,11 +342,26 @@ class TestLauncherSelection(unittest.TestCase):
                 Path("/tmp"),
             )
 
+    def test_launcher_requires_config(self):
+        with (
+            patch.object(sys, "argv", ["sandbox-launcher", "submit"]),
+            patch.object(sys, "stderr", new_callable=StringIO) as stderr,
+            self.assertRaises(SystemExit) as error,
+        ):
+            launcher.parse_args()
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("required: --config", stderr.getvalue())
+
+    def test_missing_launcher_config_never_loads_repository_example(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(FileNotFoundError):
+                launcher.load_context(Path(tmp) / "launcher_config.yaml")
+
     def test_dryrun_is_a_standalone_launcher_mode(self):
         with patch.object(
             sys,
             "argv",
-            ["sandbox_launcher.py", "dryrun", "--backend", "local"],
+            ["sandbox-launcher", "dryrun", "--backend", "local", "--config", "launcher.yaml"],
         ):
             args = launcher.parse_args()
 
@@ -1350,11 +1365,7 @@ class TestLauncherSelection(unittest.TestCase):
         self.assertIn("--time=01:00:00", command)
         self.assertIn("--mem=4G", command)
 
-    def test_launcher_default_files_use_config_and_package_directories(self):
-        self.assertEqual(
-            launcher.default_config_file(),
-            launcher.LAUNCHER_CONFIG_DIR / "launcher_config.yaml",
-        )
+    def test_launcher_coordinator_uses_package_directory(self):
         self.assertTrue(
             (launcher.LAUNCHER_PACKAGE_DIR / "submit_launcher.sh").is_file()
         )
@@ -1871,15 +1882,30 @@ class TestLauncherSelection(unittest.TestCase):
                 }
             )
 
+    def test_local_status_without_squeue_does_not_require_a_username(self):
+        config = REPO_ROOT / "examples/tutorial/3_launcher/launcher_config.yaml"
+        context = launcher.load_context(config, status_only=True)
+        with (
+            patch.object(launcher.shutil, "which", return_value=None),
+            patch.object(launcher.getpass, "getuser") as getuser,
+        ):
+            statuses, error = launcher.collect_campaign_status(context)
+        getuser.assert_not_called()
+        self.assertIn("squeue", error)
+        self.assertEqual(len(statuses), 5)
+
     def test_active_slurm_jobs_use_requested_mpi_tasks(self):
-        with patch.object(
-            launcher.subprocess,
-            "check_output",
-            return_value=(
-                "101 pet_cfe_01109403 4 5 2026-08-25T01:00:00 RUNNING\n"
-                "102 pet_cfe_08070500 12 18 N/A PENDING\n"
-            ),
-        ) as check_output:
+        with (
+            patch.object(launcher.shutil, "which", return_value="/usr/bin/squeue"),
+            patch.object(
+                launcher.subprocess,
+                "check_output",
+                return_value=(
+                    "101 pet_cfe_01109403 4 5 2026-08-25T01:00:00 RUNNING\n"
+                    "102 pet_cfe_08070500 12 18 N/A PENDING\n"
+                ),
+            ) as check_output,
+        ):
             jobs = launcher.get_active_slurm_jobs()
 
         command = check_output.call_args.args[0]

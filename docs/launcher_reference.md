@@ -216,6 +216,9 @@ differences in the scores are normal: the compilers and libraries differ.
 
 ## Commands
 
+Every launcher command requires `--config <file>`. If the file is missing,
+the launcher stops. It never selects a configuration automatically.
+
 | Command | What it does |
 | --- | --- |
 | `check` | Checks the configuration and inputs. Writes nothing. |
