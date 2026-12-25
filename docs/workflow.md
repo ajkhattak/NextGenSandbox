@@ -1,23 +1,26 @@
 # Run Your Project
 
-Use the file you prepared in [Configure Your Project](configuration.md) to
-run your first experiment. The starter project calibrates CFE for one USGS
-gage, then tests the calibrated parameters on a later period. **One run
-command performs both tasks.**
+Start with **`configs/my_project.yaml`** saved in [Configure Your Project](configuration.md).
+You'll check that file, prepare the inputs for your gage and dates, then
+run the experiment. **One run command** calibrates CFE and tests the best
+parameters on a later period.
 
 ## Before You Start
 
-- Have `configs/my_project.yaml` ready. In the examples below, set
-  `PROJECT_DIR` to the full path you chose in [Configure Your Project](configuration.md).
-  The examples use `$HOME/my_project` and the starter's `input/` and `output/` folders.
-- Reuse the shared data folder from [Download Data](download.md). Prepare
-  inputs where you can access AWS and USGS. On HPC, use a node where
-  your site permits downloads. If your compute node has no internet access,
-  [configure local streamflow](configuration.md#3-choose-how-to-get-observed-streamflow)
-  and download it in Step 2 before submitting a job.
-- **Native or HPC container:** if you're still in your project folder with
-  Sandbox active, go straight to [Step 1](#step-1-check-the-configuration).
-  Otherwise, choose your installation below.
+- **On HPC**, prepare inputs on a node where downloads are allowed. If
+  the node that will run the model has no internet access, use the
+  [local streamflow settings](configuration.md#3-choose-how-to-get-observed-streamflow)
+  and download observations in Step 2. Keep the project on shared storage.
+- **USGS access:** You can try one gage without a key. For repeated requests
+  or a shared network, [set a free USGS API key](observations.md#api-key)
+  in your host terminal before starting Docker or requesting observations.
+
+**Continuing in the same terminal from Configure Your Project?** Native
+and HPC container users can go straight to [Step 1](#step-1-check-the-configuration).
+Docker users need to [open the project container](#docker-on-a-local-machine) first.
+
+In a new terminal, choose your installation below. Replace `$HOME/my_project`
+with the full path you chose for your project.
 
 | Installation | Start here |
 | --- | --- |
@@ -35,7 +38,6 @@ cd "$PROJECT_DIR"
 ```
 
 Stay in `my_project/`. Skip Option 2 and go to [Step 1](#step-1-check-the-configuration).
-Use the **Native or Docker** commands below.
 
 ## Option 2: Run Your Project with a Container
 
@@ -51,34 +53,47 @@ PROJECT_DIR="$HOME/my_project"
 cd "$PROJECT_DIR"
 ```
 
-Stay on the host in `my_project/` and use the **HPC container** commands.
-Skip Docker and go to [Step 1](#step-1-check-the-configuration).
+Stay on the host in `my_project/`. Skip Docker and go to
+[Step 1](#step-1-check-the-configuration).
 
 ### Docker on a Local Machine
 
-If you already have the project's Docker shell open in `/work`, go to
-[Step 1](#step-1-check-the-configuration). Otherwise, start Docker. **On the
-host**, open a terminal in the folder containing `sandbox_data/` from
-[Download Data](download.md#docker-on-a-local-machine). Your project can
-be elsewhere. Set your [USGS key](observations.md#api-key) if needed,
-then use your project's full path below:
+The Docker command on the configuration page copied the starter files
+and exited. Start the experiment **from your project folder on the host**.
+In a new terminal, first run `cd "$HOME/my_project"` using your own path.
+
+Set `DATA_DIR` to the full path of the **existing** `sandbox_data/` folder
+from [Download Data](download.md#docker-on-a-local-machine), next to
+`1_offline/`. If you skipped that page, choose a new folder. The
+`mkdir` command creates it only if it's missing.
 
 ```bash
-PROJECT_DIR="$HOME/my_project"
+DATA_DIR="$HOME/sandbox_data"
+mkdir -p "$DATA_DIR"
 docker run --rm -it --platform linux/amd64 \
   --user "$(id -u):$(id -g)" -e HOME=/tmp -e API_USGS_PAT \
-  -v "$PROJECT_DIR:/work" -v "$PWD/sandbox_data:/data" \
+  -v "$PWD:/work" -v "$DATA_DIR:/data" \
   ghcr.io/ajkhattak/nextgen-sandbox:full bash
 ```
 
 Stay **inside the container** in `/work`, which is `my_project/` on your
-computer. Use the **Native or Docker** commands below, without `--container`.
-Do not copy the starter files again.
+computer. Keep this shell open through the run.
 
 ## Step 1: Check the Configuration
 
-From your project folder (or `/work` in Docker), check the saved YAML
-before downloading inputs. Run **one** command for your installation.
+Stay in the folder that contains `configs/` for all five steps. Check
+with `ls configs/my_project.yaml`. If the file isn't there, check your
+working directory before continuing.
+
+At each step, run **only the block for your installation**:
+
+| Where you're working | Commands to use |
+| --- | --- |
+| Native, in your project folder | **Native or Docker** |
+| Apptainer or SingularityCE, in your project folder on the HPC host | **HPC container** (`sandbox --container`) |
+| Docker, inside `/work` | **Native or Docker** |
+
+First check the YAML settings. The model validation happens in Step 5.
 
 **Native or Docker**
 
@@ -92,25 +107,26 @@ sandbox validate -i configs/my_project.yaml
 sandbox --container validate -i configs/my_project.yaml
 ```
 
-Look for `no problems found` or **0 errors**. A note that `input_dir`
-doesn't exist yet is expected before subsetting. Fix errors in
-`configs/my_project.yaml`, save it and repeat the check.
-
-`sandbox validate` checks the configuration. The **validation experiment**
-that tests the calibrated model runs later, in Step 5.
+Continue when you see `no problems found` or **0 errors**. A note that
+`general.input_dir` doesn't exist yet is normal for a new project.
+If there are errors, correct the indicated lines in `configs/my_project.yaml`,
+save it and repeat the check.
 
 ## Step 2: Prepare the Inputs
 
-Start in `my_project/` (native or HPC host) or `/work` (Docker shell).
-Run one command per step for your installation. If a command fails,
-[check the error](#when-a-step-fails) before continuing. Reuse these inputs
-for later runs with the same basin, dates, and input settings.
+The starter needs **a basin hydrofabric, atmospheric forcing and observed
+streamflow**. Even if you completed the online tutorial, prepare the basin
+and forcing here: this project has its own `input/` folder and covers a
+longer period. Wait for each command to finish successfully before moving
+on. If one fails, [check the error](#when-a-step-fails).
 
 ### Prepare the hydrofabric
 
-Skip this step only if you configured [existing GeoPackages](configuration_reference.md#gage-list).
-Otherwise, extract your basin from the shared CONUS hydrofabric. Sandbox
-downloads it first if it's missing from your data folder.
+Extract your gage's basin from the shared CONUS hydrofabric. Sandbox
+reuses the copy from [Download Data](download.md) or downloads it from
+Zenodo if missing (2.4 GB download; allow 8.2 GB free for unpacking).
+The CFE starter doesn't need the LSTM or dHBV datasets.
+Skip this command only if you configured [existing GeoPackages](configuration_reference.md#gage-list).
 
 **Native or Docker**
 
@@ -130,9 +146,12 @@ For another gage, substitute your own ID when looking for the results.
 
 ### Prepare atmospheric forcing
 
-Skip this step if you configured [existing forcing files](configuration_reference.md#forcing-sources)
-with `rechunk: false`. Otherwise, download hourly AORC data from AWS and
-average it over each divide. Longer periods take more time.
+Use the basin from the previous step to download hourly AORC atmospheric
+forcing from AWS and average it over each divide. The dates in
+`forcings.time` cover calibration and validation, including both spinups
+(October 2016 through September 2020 for the starter). Skip this command
+if you configured [existing forcing files](configuration_reference.md#forcing-sources)
+with `rechunk: false`.
 
 **Native or Docker**
 
@@ -151,13 +170,16 @@ stores the NetCDF files under `input/01308000/forcing/`.
 
 ### Prepare streamflow
 
-- **`observations: {}` with internet access during the run:** skip to
-  [Step 3](#step-3-generate-model-configuration). Sandbox retrieves USGS
-  observations when it runs.
-- **`observations.streamflow` with files already in place:** skip to Step 3.
-- **`observations.streamflow` with files still needed:** download them now,
-  while you have internet access. A [USGS key](observations.md#api-key) is
-  recommended for repeated downloads.
+Check the `observations` setting you saved in `configs/my_project.yaml`.
+
+| Your setting | What to do |
+| --- | --- |
+| `observations: {}` | **Skip the download below.** Sandbox retrieves observations from USGS during the run, so the run needs internet access. |
+| `observations.streamflow` | **Download now** while connected, unless the configured files already cover your gage and dates. The run will read the local files. |
+
+**Local files only:** use the command below with the
+[local streamflow block](configuration.md#3-choose-how-to-get-observed-streamflow).
+The command needs `observations.streamflow.path` to know where to save the files.
 
 **Native or Docker**
 
@@ -171,20 +193,24 @@ sandbox download usgs_streamflow -i configs/my_project.yaml
 sandbox --container download usgs_streamflow -i configs/my_project.yaml
 ```
 
-Check the gage, dates (including spinup), and destination shown before
-confirming. For the starter's local observations option, look in
-`observations/streamflow/` for `gage_01308000_hourly_streamflow.csv` and
-`hourly_streamflow_qc.csv`. Check the coverage report for missing hours.
-See [Download Local USGS Streamflow](observations.md#download-local-usgs-streamflow)
-for other download options.
+Check the gage, dates and output folder in the preview. For the starter,
+expect `01308000`, October 1, 2016 through September 30, 2020 (including
+spinup), and `observations/streamflow/` under your project. Type **`y`**
+to download. Look for `gage_01308000_hourly_streamflow.csv` there and
+check `hourly_streamflow_qc.csv` for missing hours in the scored periods.
 
-**Submitting a Slurm job instead of running interactively?** Once the inputs
-are ready, follow the [Slurm example](#submit-a-slurm-job) instead of
-running Steps 3 to 5 here.
+### Choose where to run
+
+- **HPC batch job:** follow [Submit a Slurm Job](#submit-a-slurm-job)
+  **instead of** running Steps 3 to 5 yourself.
+- **HPC interactive session or local computer:** continue to Step 3.
+  If you switch nodes, activate Sandbox again on the allocated node
+  and return to your project folder. You don't need to repeat the downloads.
 
 ## Step 3: Generate Model Configuration
 
-Turn your project YAML into the files ngen, t-route, and ngen-cal use.
+Now turn your project YAML and prepared inputs into the configuration
+files for ngen, t-route and ngen-cal. This step doesn't run the model.
 
 **Native or Docker**
 
@@ -233,6 +259,11 @@ calibration state and uses it for validation.
 
 ## Step 5: Run the Simulation
 
+Run **one** command. With `simulation.tasks: [calibration, validation]`,
+Sandbox first runs the starter's 10 DDS iterations, then uses the best
+calibration parameters for validation. You don't need to edit the YAML
+or start a separate validation job.
+
 **Native or Docker**
 
 ```bash
@@ -257,8 +288,8 @@ The preview can also print that message. To confirm the actual experiment
 finished, open **`output/pet_cfe/01308000_pet_cfe/run_index.yml`** in your
 project folder. Use your own gage ID if you changed it.
 
-Find the latest entries with `status: completed` for **both calibration and
-validation**. An earlier `status: dryrun` is just the preview. Each entry's
+Check that the latest `calibration` and `validation` entries **both** say
+`status: completed`. An earlier `status: dryrun` is just the preview. Each entry's
 `worker_dirs` points to that task's results. For Docker, a path starting
 with `/work/` starts at `my_project/` on the host.
 
@@ -266,6 +297,10 @@ with `/work/` starts at `my_project/` on the host.
 | --- | --- |
 | `calibration` | `objective_log.txt` for iteration scores, `best_params.txt` for the best iteration and score, and `metrics.parquet` for diagnostics. |
 | `validation` | `metrics.parquet` for the later period and `output_sim_obs/sim_obs_validation.parquet` for simulated and observed streamflow. |
+
+With the starter dates, check `evaluation_time` in each entry: calibration
+scores October 2017 through September 2018 and validation scores October
+2019 through September 2020. Neither score includes the year of spinup.
 
 For the starter's KGE objective, the optimizer minimizes **1 − KGE**. A
 lower value in the objective log is better. See [Calibration](calibration.md)
@@ -341,8 +376,10 @@ the same machine. See [Diagnostics](diagnostics.md) for further help.
 
 ## Submit a Slurm Job
 
-This optional example replaces Steps 3 to 5 for the **serial DDS starter**.
-Complete Steps 1 and 2 first. If the compute node has no internet access,
+This example replaces Steps 3 to 5. It requests **one CPU** for the
+[serial DDS setup](configuration.md#4-check-the-model-and-cpu-settings)
+(`simulation.partitioning.mode: serial`). Complete Steps 1 and 2 first.
+If the compute node has no internet access,
 make sure your configuration points to [local streamflow](#prepare-streamflow)
 and the files are already downloaded.
 
@@ -371,9 +408,12 @@ Submit **from the project folder** on the host:
 sbatch run_project.slurm
 ```
 
-Slurm returns a job ID. After the job finishes, check the Slurm output
-and [verify both tasks](#what-you-should-see). Don't also run them
-interactively. For parallel runs, request enough tasks for the model's
+Slurm returns a job ID. Use `squeue -u "$USER"` to see whether the job
+is waiting or running. After it finishes, check `slurm-<job_id>.out`
+in the project folder (unless your site redirects output) and
+[verify both tasks](#what-you-should-see).
+
+For parallel runs, request enough tasks for the model's
 partitions, multiplied by the worker pool size for PSO calibration.
 For a campaign, use [Sandbox Launcher](launcher.md).
 
