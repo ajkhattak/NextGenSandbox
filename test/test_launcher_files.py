@@ -177,7 +177,10 @@ class TestDerivedFile(unittest.TestCase):
     def test_a_sandbox_configuration_with_full_paths_is_used_as_it_is(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "my_project.yaml"
-            path.write_text((REPO / "configs" / "sandbox_config.yaml").read_text())
+            config = yaml.safe_load((REPO / "configs" / "sandbox_config.yaml").read_text())
+            config["general"]["input_dir"] = str(Path(tmp) / "input")
+            config["general"]["output_dir"] = str(Path(tmp) / "output")
+            path.write_text(yaml.safe_dump(config, sort_keys=False))
             self.assertEqual(launcher_files.sandbox_config_file(path), path)
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["my_project.yaml"])
 

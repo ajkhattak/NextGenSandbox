@@ -116,11 +116,17 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   out or start its name with `_` (for example `_calibration_wet`). Sandbox
   Launcher runs the same check before it submits jobs. Older flat time keys
   (`calibration_time` and similar) still work, with a warning.
-  `general.input_dir` and `general.output_dir` must be full paths: a relative
-  path, `~`, or `$HOME` there is now an error, because the workflow uses them
-  as written and changes folders while it runs. Sandbox Launcher
-  configurations may still use paths relative to their own folder.
-
+  `$HOME` and other environment variables in `general.input_dir` and
+  `general.output_dir` are now an error; write a full path, a path relative to
+  the configuration's folder, or `~`.
+- **`sandbox-launcher` runs in the container only with `--container`.** Before,
+  a `launcher.container` block in the launcher configuration was enough. Now
+  the block only sets the image and extra mounts, and without the flag the
+  campaign runs natively, with no warning. Add `--container` to each command,
+  for example `sandbox-launcher --container submit --config <file>`.
+- **`sandbox-launcher` needs `--config <file>`.** Without it, or when a
+  `launcher_config.yaml` was not found, the launcher used the example in
+  `configs/launcher/`. Both now stop with an error.
 - **New activation script: `source ./sandbox_activate.sh`.** It replaces the
   `sandbox_profile.sh` copy that earlier versions asked you to make from
   `configs/sandbox_profile.sh`. Your old copy keeps working after `git pull`,
@@ -270,6 +276,12 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   workflow also runs the first tutorial run read-only and as a user, as
   Apptainer does. See `docs/container_hpc.md`, and
   "Container" in `docs/launcher_reference.md`.
+- `sandbox results <output folder>` exports the completed calibrations and
+  validations of a project or campaign to two files in its `summary/` folder:
+  `metrics.parquet`, with the scores of the best calibration iteration and of
+  each validation, and `streamflow.parquet`, with their observed and simulated
+  flows. With the container, use `sandbox --container results`. See "Export
+  Results" in `docs/workflow.md`.
 - `sandbox download usgs_streamflow -i <config>` downloads the streamflow a
   Sandbox or Sandbox Launcher configuration needs: its gages, from the start
   of its first simulation period (spinup included) to the end of its last, into
