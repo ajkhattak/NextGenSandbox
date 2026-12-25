@@ -1,6 +1,6 @@
 # Check Subset Basins
 
-After `sandbox --subset` (see [Run a Project](workflow.md#prepare-the-hydrofabric)),
+After `sandbox --subset` (see [Run Your Project](workflow.md#prepare-the-hydrofabric-basin-subsetting)),
 you can check that each subset basin agrees with the drainage area that USGS
 reports, before preparing forcing or model configurations. The check is
 optional; the basic workflow does not need it.

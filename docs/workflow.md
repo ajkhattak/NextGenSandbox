@@ -115,18 +115,26 @@ save it and repeat the check.
 ## Step 2: Prepare the Inputs
 
 The starter needs **a basin hydrofabric, atmospheric forcing and observed
-streamflow**. Even if you completed the online tutorial, prepare the basin
-and forcing here: this project has its own `input/` folder and covers a
-longer period. Wait for each command to finish successfully before moving
+streamflow**. Wait for each command to finish successfully before moving
 on. If one fails, [check the error](#when-a-step-fails).
 
-### Prepare the hydrofabric
+### Prepare the hydrofabric (basin subsetting)
 
-Extract your gage's basin from the shared CONUS hydrofabric. Sandbox
-reuses the copy from [Download Data](download.md) or downloads it from
-Zenodo if missing (2.4 GB download; allow 8.2 GB free for unpacking).
-The CFE starter doesn't need the LSTM or dHBV datasets.
-Skip this command only if you configured [existing GeoPackages](configuration_reference.md#gage-list).
+**Already have a basin GeoPackage (`.gpkg`)?** If you configured
+`configs/my_project.yaml` to use your [existing basin GeoPackage](configuration_reference.md#gage-list)
+(`general.gages.option: gpkg`), skip subsetting and go to
+[Prepare atmospheric forcing](#prepare-atmospheric-forcing).
+
+Otherwise, you'll need the shared CONUS hydrofabric:
+
+- **Downloaded it for the online tutorial?** No need to download it again.
+  Go straight to the subsetting command below.
+- **Haven't downloaded it yet?** Follow [Download Data](download.md) for
+  your installation, then return to your project folder. For the CFE
+  starter, use `download hydrofabric` instead of `download all`.
+
+Run the command for your installation to extract your gage's basin from
+the CONUS hydrofabric and save it in this project's `input/` folder.
 
 **Native or Docker**
 
