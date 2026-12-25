@@ -5,9 +5,9 @@
 # https://ajkhattak.github.io/NextGenSandbox/configuration/
 
 general:
-  # Full paths, or relative to this file's folder. $HOME is not expanded.
-  input_dir: "<path_to_input_directory>"
-  output_dir: "<path_to_output_directory>"
+  # Relative to this file in configs/. Use absolute paths for storage elsewhere.
+  input_dir: "../input"
+  output_dir: "../output"
   resource_layout: gage
   domain: conus
   gages:

@@ -7,15 +7,17 @@ command performs both tasks.**
 
 ## Before You Start
 
-- Have `my_project/configs/my_project.yaml` ready. Use the same installation
-  and data folder you used to check this file.
-- Prepare inputs where you can access AWS and USGS. On HPC, use a node where
+- Have `configs/my_project.yaml` ready. In the examples below, set
+  `PROJECT_DIR` to the full path you chose in [Configure Your Project](configuration.md).
+  The examples use `$HOME/my_project` and the starter's `input/` and `output/` folders.
+- Reuse the shared data folder from [Download Data](download.md). Prepare
+  inputs where you can access AWS and USGS. On HPC, use a node where
   your site permits downloads. If your compute node has no internet access,
   [configure local streamflow](configuration.md#3-choose-how-to-get-observed-streamflow)
   and download it in Step 2 before submitting a job.
-- If you **just checked the file** and still have that terminal open,
-  go straight to [Step 2: Prepare the Inputs](#step-2-prepare-the-inputs).
-  Otherwise, choose one route below.
+- **Native or HPC container:** if you're still in your project folder with
+  Sandbox active, go straight to [Step 1](#step-1-check-the-configuration).
+  Otherwise, choose your installation below.
 
 | Installation | Start here |
 | --- | --- |
@@ -24,12 +26,12 @@ command performs both tasks.**
 
 ## Option 1: Run Your Project with Native Sandbox
 
-In a new terminal, start in the `NextGenSandbox` repository folder. These
-commands assume `my_project/` is beside the repository:
+In a new terminal, start in the `NextGenSandbox` repository folder:
 
 ```bash
 source ./sandbox_activate.sh
-cd ../my_project
+PROJECT_DIR="$HOME/my_project"
+cd "$PROJECT_DIR"
 ```
 
 Stay in `my_project/`. Skip Option 2 and go to [Step 1](#step-1-check-the-configuration).
@@ -45,7 +47,8 @@ Start in the `NextGenSandbox` repository folder **on the host**.
 
 ```bash
 source ./sandbox_activate.sh
-cd ../my_project
+PROJECT_DIR="$HOME/my_project"
+cd "$PROJECT_DIR"
 ```
 
 Stay on the host in `my_project/` and use the **HPC container** commands.
@@ -55,14 +58,16 @@ Skip Docker and go to [Step 1](#step-1-check-the-configuration).
 
 If you already have the project's Docker shell open in `/work`, go to
 [Step 1](#step-1-check-the-configuration). Otherwise, start Docker. **On the
-host**, open a terminal in the folder containing both `my_project/` and
-`sandbox_data/`. Set your [USGS key](observations.md#api-key)
-in that terminal if needed, then run:
+host**, open a terminal in the folder containing `sandbox_data/` from
+[Download Data](download.md#docker-on-a-local-machine). Your project can
+be elsewhere. Set your [USGS key](observations.md#api-key) if needed,
+then use your project's full path below:
 
 ```bash
+PROJECT_DIR="$HOME/my_project"
 docker run --rm -it --platform linux/amd64 \
   --user "$(id -u):$(id -g)" -e HOME=/tmp -e API_USGS_PAT \
-  -v "$PWD/my_project:/work" -v "$PWD/sandbox_data:/data" \
+  -v "$PROJECT_DIR:/work" -v "$PWD/sandbox_data:/data" \
   ghcr.io/ajkhattak/nextgen-sandbox:full bash
 ```
 
@@ -72,15 +77,27 @@ Do not copy the starter files again.
 
 ## Step 1: Check the Configuration
 
-If you haven't already [checked your configuration](configuration.md#check-your-configuration)
-or you've edited it since, run the command for your installation:
+From your project folder (or `/work` in Docker), check the saved YAML
+before downloading inputs. Run **one** command for your installation.
 
-| Installation | Command |
-| --- | --- |
-| Native or Docker | `sandbox validate -i configs/my_project.yaml` |
-| HPC container | `sandbox --container validate -i configs/my_project.yaml` |
+**Native or Docker**
 
-Fix any errors before continuing. A missing input folder is expected before subsetting.
+```bash
+sandbox validate -i configs/my_project.yaml
+```
+
+**HPC container**
+
+```bash
+sandbox --container validate -i configs/my_project.yaml
+```
+
+Look for `no problems found` or **0 errors**. A note that `input_dir`
+doesn't exist yet is expected before subsetting. Fix errors in
+`configs/my_project.yaml`, save it and repeat the check.
+
+`sandbox validate` checks the configuration. The **validation experiment**
+that tests the calibrated model runs later, in Step 5.
 
 ## Step 2: Prepare the Inputs
 
@@ -92,7 +109,8 @@ for later runs with the same basin, dates, and input settings.
 ### Prepare the hydrofabric
 
 Skip this step only if you configured [existing GeoPackages](configuration_reference.md#gage-list).
-Otherwise, extract your basin from the [downloaded hydrofabric](download.md).
+Otherwise, extract your basin from the shared CONUS hydrofabric. Sandbox
+downloads it first if it's missing from your data folder.
 
 **Native or Docker**
 
@@ -453,14 +471,14 @@ salloc --cpus-per-task=4 --time=02:00:00
 ```
 
 If your site keeps you on the login node after allocation, follow its
-instructions to open a shell on the allocated node. In that shell, start
-in the repository folder, activate Sandbox, then switch to the project
-**beside** the repository. Replace the first path with your checkout:
+instructions to open a shell on the allocated node. In that shell, activate
+Sandbox, then switch to your project. Use your checkout and project paths:
 
 ```bash
 cd /path/to/NextGenSandbox
 source ./sandbox_activate.sh
-cd ../my_project
+PROJECT_DIR="$HOME/my_project"
+cd "$PROJECT_DIR"
 ls configs/my_project.yaml
 ```
 

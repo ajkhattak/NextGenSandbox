@@ -19,7 +19,8 @@ progress. You don't run `--conf` or `--run` yourself for each gage.
   On HPC, use storage accessible from both preparation and compute nodes.
 - Still in `my_project/` with Sandbox active, or in the project's Docker
   shell at `/work`? Go straight to [Step 1](#step-1-create-the-campaign-file).
-  Otherwise, reopen the project using your installation below.
+  Otherwise, reopen your project below. Replace `$HOME/my_project` with
+  the full path you chose when you created it.
 
 | Installation | Start here |
 | --- | --- |
@@ -32,7 +33,8 @@ Start in the `NextGenSandbox` repository folder:
 
 ```bash
 source ./sandbox_activate.sh
-cd ../my_project
+PROJECT_DIR="$HOME/my_project"
+cd "$PROJECT_DIR"
 ```
 
 Use the **Native or Docker** commands. Skip Option 2 and go to
@@ -49,7 +51,8 @@ run in the image. From the repository folder:
 
 ```bash
 source ./sandbox_activate.sh
-cd ../my_project
+PROJECT_DIR="$HOME/my_project"
+cd "$PROJECT_DIR"
 ```
 
 Stay on the host. Use the **HPC container** commands, with `--container`

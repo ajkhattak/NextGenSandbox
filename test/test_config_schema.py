@@ -19,12 +19,10 @@ TUTORIAL_CONFIGS = sorted((REPO / "examples" / "tutorial").glob("*/sandbox_confi
 
 
 def ready_config(tmp: Path) -> dict:
-    """The default config with its placeholders replaced."""
-    text = DEFAULT_CONFIG.read_text()
-    text = text.replace("<path_to_input_directory>", str(tmp / "inputs"))
-    text = text.replace("<path_to_output_directory>", str(tmp / "outputs"))
-    text = text.replace("<path_to>/conus_nextgen.gpkg", str(tmp / "conus.gpkg"))
-    return yaml.safe_load(text)
+    """Use temporary project folders for tests that modify the starter."""
+    config = yaml.safe_load(DEFAULT_CONFIG.read_text())
+    config["general"].update(input_dir=str(tmp / "inputs"), output_dir=str(tmp / "outputs"))
+    return config
 
 
 def issues(config, text=None):
@@ -33,13 +31,11 @@ def issues(config, text=None):
 
 
 class TestShippedConfigs(unittest.TestCase):
-    def test_templates_need_only_their_placeholders_replaced(self):
-        for path in (DEFAULT_CONFIG, REFERENCE_CONFIG):
-            with self.subTest(path=path.name):
-                _, report = config_schema.load_and_validate(path)
-                self.assertTrue(report.errors)
-                for issue in report.errors:
-                    self.assertIn("replace the placeholder", issue.message, issue.format())
+    def test_reference_config_needs_only_its_placeholders_replaced(self):
+        _, report = config_schema.load_and_validate(REFERENCE_CONFIG)
+        self.assertTrue(report.errors)
+        for issue in report.errors:
+            self.assertIn("replace the placeholder", issue.message, issue.format())
 
     def test_tutorial_configs_are_valid(self):
         # Their relative paths are taken from their folders.
@@ -49,10 +45,11 @@ class TestShippedConfigs(unittest.TestCase):
                 _, report = config_schema.load_and_validate(path)
                 self.assertEqual(report.errors, [], report.format())
 
-    def test_default_config_is_valid_once_placeholders_are_replaced(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            report, _ = issues(ready_config(Path(tmp)))
-        self.assertEqual(report.issues, [], report.format())
+    def test_default_config_is_valid_with_project_relative_folders(self):
+        config, report = config_schema.load_and_validate(DEFAULT_CONFIG)
+        self.assertEqual(report.errors + report.warnings, [], report.format())
+        self.assertEqual(config["general"]["input_dir"], "../input")
+        self.assertEqual(config["general"]["output_dir"], "../output")
 
     def test_json_schema_file_matches_the_models(self):
         committed = json.loads((REPO / "configs" / config_schema.SCHEMA_FILE).read_text())

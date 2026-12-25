@@ -1,29 +1,27 @@
 # Configure Your Project
 
-In the [online tutorial](tutorial_online.md), you calibrated CFE and compared
-it with two trained models. Now choose your own USGS gage, calibrate CFE,
-and **validate** it by testing the calibrated parameters on a later period.
+Create a project folder and edit just **`configs/my_project.yaml`**.
+The starter defines a short CFE calibration and a validation that tests
+the calibrated parameters on a later period.
 
-Start with the project template, not the tutorial files. It already includes
-both periods and a short 10-iteration calibration. You'll edit one file,
-`configs/my_project.yaml`, and check it before downloading any basin inputs.
+You don't need to download or prepare any data now. In **Run Your Project**,
+you'll check the configuration, download any missing inputs and run the model.
 
 ## Before You Start
 
-- Use a **new project folder** so your tutorial results stay intact. The
-  commands below create `my_project/` next to the repository or, for Docker,
-  next to `sandbox_data/`. If that name is taken, choose a different name
-  throughout. If you've already created the project, skip the copy commands.
+- Choose **any writable location** for your project. In the commands below,
+  change `PROJECT_DIR="$HOME/my_project"` to your preferred full path.
+  On HPC, choose project or scratch storage visible from the compute nodes.
+  The guides call this folder `my_project/` wherever you put it.
+- If you already have `configs/my_project.yaml` in your project folder,
+  skip the copy commands and go to [Edit Your Project](#edit-your-project).
 - Start with **one USGS gage** in the contiguous United States (CONUS) with
   hourly streamflow available for the years you want to study. You can keep
   the tutorial gage, `01308000`, to try the new validation step first.
-- Reuse the data folder from the online tutorial and your [USGS key](observations.md#api-key)
-  if you set one. On HPC, use writable project or scratch storage.
 
 **Coming from the online tutorial?** In the same native or HPC container
 terminal, run `cd "$SANDBOX_DIR"` to return from `2_online/` to your
-repository. With Docker, type `exit` if you're still inside the container
-and stay in the host folder containing `sandbox_data/`.
+repository. With Docker, type `exit` if you're still inside the container.
 
 | Installation | Start here |
 | --- | --- |
@@ -36,10 +34,11 @@ From the `NextGenSandbox` repository folder, copy the starter and its editor sch
 
 ```bash
 source ./sandbox_activate.sh
-mkdir -p ../my_project/configs
-cp -i configs/sandbox_config.yaml ../my_project/configs/my_project.yaml
-cp -i configs/sandbox_config.schema.json ../my_project/configs/
-cd ../my_project
+PROJECT_DIR="$HOME/my_project"
+mkdir -p "$PROJECT_DIR/configs"
+cp -i configs/sandbox_config.yaml "$PROJECT_DIR/configs/my_project.yaml"
+cp -i configs/sandbox_config.schema.json "$PROJECT_DIR/configs/"
+cd "$PROJECT_DIR"
 ```
 
 Stay in `my_project/`. Skip Option 2 and go to [Edit Your Project](#edit-your-project).
@@ -52,10 +51,11 @@ Return to the `NextGenSandbox` repository folder **on the host** and run:
 
 ```bash
 source ./sandbox_activate.sh
-mkdir -p ../my_project/configs
-cp -i configs/sandbox_config.yaml ../my_project/configs/my_project.yaml
-cp -i configs/sandbox_config.schema.json ../my_project/configs/
-cd ../my_project
+PROJECT_DIR="$HOME/my_project"
+mkdir -p "$PROJECT_DIR/configs"
+cp -i configs/sandbox_config.yaml "$PROJECT_DIR/configs/my_project.yaml"
+cp -i configs/sandbox_config.schema.json "$PROJECT_DIR/configs/"
+cd "$PROJECT_DIR"
 ```
 
 Stay in `my_project/` on the host. Skip Docker and go to
@@ -63,39 +63,33 @@ Stay in `my_project/` on the host. Skip Docker and go to
 
 ### Docker on a Local Machine
 
-**On the host**, open a terminal in the folder containing `sandbox_data/`,
-not inside it. Keep Docker running. If needed, [set your USGS key](observations.md#api-key)
-in this terminal before starting the container.
+With Docker running, use a terminal **on the host**. This command copies
+the starter and schema from the installed image, then closes the container.
 
 ```bash
-mkdir -p my_project/configs
-docker run --rm -it --platform linux/amd64 \
-  --user "$(id -u):$(id -g)" -e HOME=/tmp -e API_USGS_PAT \
-  -v "$PWD/my_project:/work" -v "$PWD/sandbox_data:/data" \
-  ghcr.io/ajkhattak/nextgen-sandbox:full bash
+PROJECT_DIR="$HOME/my_project"
+mkdir -p "$PROJECT_DIR/configs"
+docker run --rm --platform linux/amd64 \
+  --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PROJECT_DIR:/work" \
+  ghcr.io/ajkhattak/nextgen-sandbox:full bash -c \
+  'cp -n /opt/sandbox/configs/sandbox_config.yaml /work/configs/my_project.yaml &&
+   cp -n /opt/sandbox/configs/sandbox_config.schema.json /work/configs/'
+cd "$PROJECT_DIR"
 ```
-
-**Inside the container**, copy the starter and its editor schema from the image:
-
-```bash
-cp -i /opt/sandbox/configs/sandbox_config.yaml configs/my_project.yaml
-cp -i /opt/sandbox/configs/sandbox_config.schema.json configs/
-```
-
-Keep this shell open in `/work`. That folder is `my_project/` on your
-computer. Edit the file on your computer and run commands in this shell.
 
 ## Edit Your Project
 
-Open **`configs/my_project.yaml`** inside the host's `my_project/` folder
-in a text editor. Leave the `.json` file alone.
-Edit the existing sections rather than adding a second
-copy of them. Use spaces, not tabs, and keep the indentation shown.
+Open **`configs/my_project.yaml`** in your project folder with a text editor.
+Leave **`configs/sandbox_config.schema.json`** unchanged. It helps your editor
+check the YAML. Edit existing sections rather than adding duplicates.
+Use spaces, not tabs, and keep the indentation shown.
 
 ### 1. Set the folders and gage
 
-Replace the two directory placeholders and change the quoted ID to your
-gage. Keep the quotes to preserve leading zeros.
+In `general`, **keep the recommended folder settings** and change only
+`gages.ids` to your gage. Keep the quotes to preserve leading zeros.
+If an older template shows directory placeholders, replace them with the
+two paths shown here.
 
 ```yaml
 general:
@@ -108,33 +102,55 @@ general:
     ids: ["01308000"]
 ```
 
-Paths are relative to the **YAML file**, not your terminal. From `configs/`,
-`../input` and `../output` put the inputs and results directly under
-`my_project/`. Sandbox creates those folders as you run the workflow.
-No host-specific paths are needed in the YAML.
+Paths are relative to the **YAML file** in `configs/`. During the run,
+Sandbox creates `my_project/input/` and `my_project/output/`. Change
+`input_dir` or `output_dir` only if you want to store that data elsewhere.
+For a container, the location must also be accessible inside the image.
 
-Leave `subsetting` unchanged to use the [downloaded hydrofabric](download.md).
+Leave `subsetting` unchanged to use the standard CONUS hydrofabric.
 For a CSV of gages or existing GeoPackages, see [Gage list](configuration_reference.md#gage-list).
 
 ### 2. Check the periods
 
-Keep the starter dates for the first run if your gage has observations for
-these years. Each period starts with a year of **spinup** to initialize
-model storage. Only the following year is scored.
+Find the **`time` block under `simulation`** near the end of the YAML.
+Keep these settings if your gage has observations for the scored years.
+Each `start` marks the beginning of **spinup**, when the model initializes
+its water stores. Only the following `evaluation` year is scored.
+
+```yaml
+simulation:
+  tasks: [calibration, validation]
+  gages: all
+  label: pet_cfe
+  time:
+    calibration:
+      start: "2016-10-01 00:00:00"
+      spinup: "12 months"
+      evaluation: "1 year"
+    validations:
+      - name: validation
+        start: "2018-10-01 00:00:00"
+        spinup: "12 months"
+        evaluation: "1 year"
+```
 
 | Task | Spinup | Scored period |
 | --- | --- | --- |
 | Calibration: fit the parameters | Oct 2016 to Sep 2017 | Oct 2017 to Sep 2018 |
 | Validation: test those parameters | Oct 2018 to Sep 2019 | Oct 2019 to Sep 2020 |
 
-To change the dates, edit `simulation.time.calibration` and the entry under
-`simulation.time.validations`. Keep the scored periods separate. Then set
-`forcings.time` to cover **both runs, including spinup**. For the starter,
-that's `2016-10-01` through `2020-09-30 23:00:00`.
+If you change `simulation.time.calibration` or `simulation.time.validations`,
+keep the scored periods separate. Then find **`forcings.time`** near the
+top of the file. Its dates must cover **both runs, including spinup**.
+The starter's atmospheric forcing window is:
 
-See [Time periods](configuration_reference.md#time-periods) for a single
-run without calibration, or [Forcing sources](configuration_reference.md#forcing-sources)
-to reuse local atmospheric forcing files.
+```yaml
+forcings:
+  # Keep the other forcing settings.
+  time:
+    start: "2016-10-01"
+    end: "2020-09-30 23:00:00"
+```
 
 ### 3. Choose how to get observed streamflow
 
@@ -154,8 +170,8 @@ observations:
     units: "m3/s"
 ```
 
-On the next page, complete [Prepare streamflow](workflow.md#prepare-streamflow)
-while you still have internet access, before running the model.
+This tells Sandbox where to look for the local files. They don't need to
+exist yet.
 
 ### 4. Check the model and CPU settings
 
@@ -178,32 +194,8 @@ For a parallel run instead, keep the starter's `mode: parallel` and set
 See [Formulations](formulations.md) for model choices and the
 [Configuration Reference](configuration_reference.md) for other settings.
 
-## Check Your Configuration
-
-Save the YAML file. Run **one** of the following checks from the project
-folder, not from `configs/`.
-
-**Native** (in `my_project/`) **or Docker** (inside `/work`):
-
-```bash
-sandbox validate -i configs/my_project.yaml
-```
-
-**HPC container** (on the host in `my_project/`):
-
-```bash
-sandbox --container validate -i configs/my_project.yaml
-```
-
-Look for `no problems found` or **0 errors**. A note that `input_dir`
-doesn't exist yet is expected before subsetting. Fix any errors at the
-reported lines, save, and repeat the check.
-
-`sandbox validate` checks the file. It **doesn't run the model** or perform
-the validation experiment in `simulation.tasks`.
-
 ## Next: Run Your Project
 
-Stay in the same terminal and continue to [Prepare the Inputs](workflow.md#step-2-prepare-the-inputs).
-You've already completed the configuration check. Start with `--subset`,
-then `--forc`. Use the same `configs/my_project.yaml` for every step.
+Save **`configs/my_project.yaml`**. That's all for configuration.
+Continue to [Run Your Project](workflow.md) to check the file, prepare
+the inputs and run calibration and validation.
