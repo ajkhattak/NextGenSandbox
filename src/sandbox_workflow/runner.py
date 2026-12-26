@@ -48,8 +48,10 @@ class Runner:
         ) and not self.mpirun_exists:
             raise RuntimeError(
                 f"MPI execution requires mpirun for {num_procs} process(es), "
-                "but mpirun was not found in PATH. Load the MPI environment "
-                "used to build ngen and try again."
+                "but mpirun was not found in PATH. Run `source ./sandbox_activate.sh` "
+                "from the NextGenSandbox folder in this shell, and try again. If mpirun "
+                "is still missing, load the MPI module used to build ngen in "
+                "sandbox_settings.sh."
             )
 
     def subprocess_environment(self) -> dict[str, str]:
@@ -215,6 +217,10 @@ class Runner:
             if not self.ctx.dryrun:
                 print(f"Running basin {gage_id} on cores {self.num_procs} ********", flush=True)
                 print(f"Run command: {command_text}", flush=True)
+                # ngen replaces its other output files, but stops if this one
+                # exists (outputs.per_formulation_nexus_files).
+                for old_file in Path(o_dir, "outputs", "div").glob("formulation_*_nexuses.nc"):
+                    old_file.unlink()
                 result = subprocess.run(run_cmd, env=run_env)
                 if result.returncode != 0:
                     raise RuntimeError(

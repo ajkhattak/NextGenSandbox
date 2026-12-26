@@ -8,7 +8,10 @@
 # With RASTERS, a folder of rasters from an earlier run, only the summary is
 # computed, and DEM and AGGREGATE_FACTOR are not used. Otherwise RASTERS is "".
 #
-# Usage: Rscript terrain.R GPKG DEM RASTERS OUTPUT_DIR AGGREGATE_FACTOR SANDBOX_DIR
+# With NLCD, a land cover raster, the vegetation type is computed too. Otherwise
+# NLCD is "".
+#
+# Usage: Rscript terrain.R GPKG DEM RASTERS OUTPUT_DIR AGGREGATE_FACTOR NLCD SANDBOX_DIR
 
 Sys.setenv("AWS_NO_SIGN_REQUEST" = "YES")
 
@@ -101,7 +104,7 @@ link_rasters <- function(rasters, divides, crs) {
   }
 }
 
-run_terrain <- function(gpkg, dem, existing_rasters, output_dir, aggregate_factor) {
+run_terrain <- function(gpkg, dem, existing_rasters, output_dir, aggregate_factor, nlcd) {
   name <- tools::file_path_sans_ext(basename(gpkg))
   rasters <- file.path(output_dir, "dem", name)
   parquet <- file.path(output_dir, paste0(name, "_divide_attributes.parquet"))
@@ -135,9 +138,16 @@ run_terrain <- function(gpkg, dem, existing_rasters, output_dir, aggregate_facto
       crs = crs
     )
   }
-  computed <- ComputeDivideAttributes(gpkg)
+  # The models read the vegetation types and their fractions, not only the main type.
+  vegetation <- list(enabled = nzchar(nlcd), nlcd_path = nlcd, method = "fraction")
+  if (!vegetation$enabled && "IVGTYP_nlcd" %in% names(attributes)) {
+    message("NOTE: IVGTYP_nlcd is copied from the geopackage. To compute it, give the NLCD raster.")
+  }
+  computed <- ComputeDivideAttributes(gpkg, vegetation)
 
-  attributes <- join_divide_attributes(attributes, computed)
+  # The metadata tells `sandbox terrain` which NLCD file the vegetation is from.
+  attributes <- arrow::arrow_table(join_divide_attributes(attributes, computed))
+  attributes$metadata$sandbox_nlcd <- nlcd
   arrow::write_parquet(attributes, "attributes.parquet")
 
   setwd(output_dir)
@@ -160,17 +170,17 @@ run_terrain <- function(gpkg, dem, existing_rasters, output_dir, aggregate_facto
 }
 
 main <- function(args) {
-  if (length(args) != 6) {
-    stop("Usage: Rscript terrain.R GPKG DEM RASTERS OUTPUT_DIR AGGREGATE_FACTOR SANDBOX_DIR")
+  if (length(args) != 7) {
+    stop("Usage: Rscript terrain.R GPKG DEM RASTERS OUTPUT_DIR AGGREGATE_FACTOR NLCD SANDBOX_DIR")
   }
-  subset_dir <- file.path(args[6], "src/sandbox_subset")
+  subset_dir <- file.path(args[7], "src/sandbox_subset")
 
   # Only check and load the R packages; `install_load_libs.R --install` installs them.
   Sys.setenv(SANDBOX_R_DEPS_MODE = "check")
   suppressMessages(source(file.path(subset_dir, "install_load_libs.R")))
   source(file.path(subset_dir, "custom_functions.R"))
 
-  run_terrain(args[1], args[2], args[3], args[4], as.integer(args[5]))
+  run_terrain(args[1], args[2], args[3], args[4], as.integer(args[5]), args[6])
 }
 
 if (sys.nframe() == 0) {

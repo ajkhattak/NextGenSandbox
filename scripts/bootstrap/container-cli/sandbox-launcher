@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# The native entry point takes precedence on PATH when both are installed.
+set -eu
+
+if [[ ${1:-} != --container ]]; then
+    echo "Native launcher is not installed. Use sandbox-launcher --container <command> or install ./bootstrap.sh --sandbox." >&2
+    exit 1
+fi
+
+# Set by sandbox_activate.sh; a new shell may inherit PATH without them.
+repo=$(cd "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd -P)
+if [[ -z ${SANDBOX_DIR:-} || -z ${SANDBOX_BUILD_DIR:-} || -z ${SANDBOX_DATA_DIR:-} ]]; then
+    echo "sandbox-launcher: The Sandbox environment is not loaded in this shell. Run: source '$repo/sandbox_activate.sh'" >&2
+    exit 1
+fi
+
+python="$SANDBOX_BUILD_DIR/venv/launcher/bin/python"
+if [[ ! -x $python ]]; then
+    echo "sandbox-launcher: Run ./bootstrap.sh --container and source ./sandbox_activate.sh again." >&2
+    exit 1
+fi
+
+export PYTHONPATH="$SANDBOX_DIR/src"
+exec "$python" -sP -m sandbox_workflow.launcher.cli "$@"

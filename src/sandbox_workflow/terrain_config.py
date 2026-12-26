@@ -14,7 +14,9 @@ import yaml
 
 from .config_paths import resolve_path
 
-KEYS = ("gpkgs", "dem", "rasters", "output_dir", "aggregate_factor", "combined_parquet")
+KEYS = (
+    "gpkgs", "dem", "rasters", "nlcd", "output_dir", "aggregate_factor", "combined_parquet", "base_gpkg", "output_gpkg",
+)
 
 
 class TerrainConfigError(Exception):
@@ -30,6 +32,10 @@ class TerrainConfig:
     rasters: dict = field(default_factory=dict)
     aggregate_factor: int | None = None
     combined_parquet: bool = False
+    nlcd: Path | None = None
+    # Write a copy of base_gpkg with the computed attributes to output_gpkg.
+    base_gpkg: Path | None = None
+    output_gpkg: Path | None = None
 
 
 def is_text(value) -> bool:
@@ -113,7 +119,7 @@ def load(path: Path) -> TerrainConfig:
         patterns = []
     if not is_text(terrain.get("output_dir")):
         problems.append("terrain.output_dir: give the folder for the results")
-    for key in ("dem", "rasters"):
+    for key in ("dem", "rasters", "nlcd", "base_gpkg", "output_gpkg"):
         if terrain.get(key) is not None and not is_text(terrain[key]):
             problems.append(f"terrain.{key}: must be a path, or left out")
     factor = terrain.get("aggregate_factor")
@@ -122,6 +128,19 @@ def load(path: Path) -> TerrainConfig:
     combined = terrain.get("combined_parquet", False)
     if type(combined) is not bool:
         problems.append("terrain.combined_parquet: must be true or false")
+
+    files = {
+        key: resolve_path(base, terrain[key]).resolve()
+        for key in ("nlcd", "base_gpkg", "output_gpkg")
+        if is_text(terrain.get(key))
+    }
+    for key in ("nlcd", "base_gpkg"):
+        if key in files and not files[key].is_file():
+            problems.append(f"terrain.{key}: file not found: {files[key]}")
+    if ("base_gpkg" in files) != ("output_gpkg" in files):
+        problems.append("terrain.base_gpkg, terrain.output_gpkg: give both, or neither")
+    if "output_gpkg" in files and files["output_gpkg"].suffix.lower() != ".gpkg":
+        problems.append("terrain.output_gpkg: must end in .gpkg")
 
     gpkgs = find_gpkgs(patterns, base, problems)
     rasters = {}
@@ -140,4 +159,5 @@ def load(path: Path) -> TerrainConfig:
         rasters=rasters,
         aggregate_factor=factor,
         combined_parquet=combined,
+        **files,
     )

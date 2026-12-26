@@ -54,10 +54,10 @@ one model can be swapped for another without changing the rest.
   geopackage (`gage_01308000.gpkg`) by `sandbox --subset`.
 
 **Forcing**
-: The weather that drives the models: precipitation, temperature, radiation,
-  humidity, wind, and pressure, hourly, averaged over each divide. Sandbox
-  prepares it from AORC, NOAA's hourly gridded weather, with
-  `sandbox --forc` ([Forcing Data](forcing.md)).
+: Atmospheric forcing inputs drive the models: precipitation, temperature,
+  radiation, humidity, wind, and pressure. The `sandbox --forc` command
+  averages NOAA's hourly gridded AORC data over each divide
+  ([Forcing Data](forcing.md)).
 
 **Model** (or module)
 : One hydrologic component: PET computes potential evapotranspiration, CFE
@@ -100,27 +100,32 @@ one model can be swapped for another without changing the rest.
   (`simulation.tasks: [control]`). The [first run](tutorial_offline.md) is a
   control run.
 
+**Validation**
+: Testing the calibrated parameters against observations from a separate
+  period, without adjusting the parameters again.
+
 **Spinup**
 : The first part of a run, left out of the scores, while the model's soil,
   groundwater, and snow stores fill from their starting values.
 
 **KGE and NSE**
-: Kling-Gupta and Nash-Sutcliffe efficiencies, the scores Sandbox reports. Both
-  are 1 for a perfect match with the observations and fall below 0 when the
-  simulation is worse than the observations' mean.
+: Kling-Gupta and Nash-Sutcliffe efficiencies. Both reach 1 for a perfect
+  match. An NSE below 0 means the observed mean would predict streamflow
+  better. KGE does not use the same zero benchmark.
 
 ## From a Gage to Streamflow
 
-Each Sandbox command does one step. The files are those of the
-[full workflow](tutorial_online.md); the [first run](tutorial_offline.md)
-starts at `sandbox --conf`, with the geopackage and forcing already in its
-`data/` folder.
+The [online tutorial](tutorial_online.md) follows all four steps below.
+The [offline example](tutorial_offline.md) starts at `--conf` because its
+`data/` folder already contains the inputs. These are command names, not
+complete instructions. The tutorials include the configuration paths and
+the `--container` flag for HPC container users.
 
 ```mermaid
 %%{init: {"themeVariables": {"fontSize": "18px"}, "flowchart": {"wrappingWidth": 600}}}%%
 flowchart TD
     G(["USGS gage 01308000"]) --> S["<b>sandbox #45;#45;subset</b> cuts the basin out of the hydrofabric<br/><i>gage_01308000.gpkg</i>"]
-    S --> F["<b>sandbox #45;#45;forc</b> averages AORC weather over each divide<br/><i>forcing .nc</i>"]
+    S --> F["<b>sandbox #45;#45;forc</b> averages AORC atmospheric forcing over each divide<br/><i>forcing .nc</i>"]
     F --> C["<b>sandbox #45;#45;conf</b> writes the realization and the model files<br/><i>realization .json</i>"]
     C --> N["<b>sandbox #45;#45;run</b>: ngen runs the formulation for each divide<br/><i>nex-*_output.csv</i>, the flow at each nexus"]
     N --> T["<b>t-route</b> routes the flow down the streams to the gage<br/><i>troute_output_*.nc</i>, streamflow at the gage"]
@@ -130,7 +135,7 @@ flowchart TD
 
 | Command | Reads | Writes |
 |---|---|---|
-| `sandbox --subset` | the CONUS hydrofabric | `<input_dir>/<gage>/data/gage_<gage>.gpkg` |
+| `sandbox --subset` | the CONUS hydrofabric | `<input_dir>/<gage>/hydrofabric/gage_<gage>.gpkg` |
 | `sandbox --forc` | the geopackage, AORC from AWS | `<input_dir>/<gage>/forcing/` |
 | `sandbox --conf` | the geopackage, the forcing, the configuration | `<output_dir>/<formulation>/<gage>/configs/<task>/` |
 | `sandbox --run` | the realization | `outputs/div/` and `outputs/troute/` for a control run; a `*_worker` folder for a calibration |

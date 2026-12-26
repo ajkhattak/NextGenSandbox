@@ -6,6 +6,8 @@
 
 import os
 import re
+import shlex
+import shutil
 import sys
 import subprocess
 import argparse
@@ -70,6 +72,36 @@ def check_required_env_vars():
         print("")
 
         sys.exit(1)
+
+
+def check_environment_loaded() -> None:
+    """Stop before any step when the Sandbox environment is not loaded in this shell.
+
+    A shell on another node can inherit the variables that sandbox_activate.sh
+    set, and find sandbox, without the modules of sandbox_settings.sh. The mpirun
+    that sandbox_activate.sh noted is then missing.
+    """
+    check_required_env_vars()
+
+    mpirun = os.environ.get("SANDBOX_MPIRUN")
+    if not mpirun:
+        return  # no MPI when the environment was loaded
+    activate = f"source {shlex.quote(str(Path(os.environ['SANDBOX_DIR']) / 'sandbox_activate.sh'))}"
+    found = shutil.which("mpirun")
+    if found is None:
+        sys.exit(
+            "ERROR: The Sandbox environment is only partly loaded in this shell: its modules are missing\n"
+            f"(mpirun was {mpirun} and is no longer found). This happens in a new shell, for example\n"
+            "on a compute node, that inherits variables but not modules. Load the environment here:\n\n"
+            f"  {activate}\n\n"
+            "Then run the same command again."
+        )
+    if str(Path(mpirun).parent) not in os.environ.get("PATH", "").split(os.pathsep):
+        print(
+            f"WARNING: mpirun is now {found}; it was {mpirun} when the Sandbox environment\n"
+            f"was loaded. Unless you changed it on purpose, run: {activate}",
+            file=sys.stderr,
+        )
 
 
 def configure_runtime_environment():
@@ -425,6 +457,11 @@ def write_gage_override_config(
 
 
 OTHER_COMMANDS_HELP = """other commands:
+  sandbox --container ...      run a command in the HPC image instead of on the host
+  sandbox --container plot FILE [FILE ...]
+                               plot one or more tutorial runs from their YAML files
+  sandbox results OUTPUT       export metrics.parquet and streamflow.parquet
+                               to OUTPUT/summary/
   sandbox terrain GPKG         generate terrain rasters and divide attributes for a
                                whole geopackage, or several with -i FILE
   sandbox validate [-i FILE]   check a configuration file and list every problem
@@ -570,6 +607,7 @@ def run_download(argv) -> int:
 
 def run_terrain(argv) -> int:
     def find_rscript():
+        check_environment_loaded()
         sandbox_build_dir, rscript = configure_runtime_environment()
         check_sandbox_venv(sandbox_build_dir)
         return rscript
@@ -577,7 +615,18 @@ def run_terrain(argv) -> int:
     return terrain_main(argv, sandbox_dir, find_rscript)
 
 
-SUBCOMMANDS = {"validate": run_validate, "download": run_download, "terrain": run_terrain}
+def run_results(argv) -> int:
+    from .results import main
+
+    return main(argv)
+
+
+SUBCOMMANDS = {
+    "validate": run_validate,
+    "download": run_download,
+    "terrain": run_terrain,
+    "results": run_results,
+}
 
 
 def check_config_before_run(path) -> None:
@@ -596,6 +645,13 @@ def check_config_before_run(path) -> None:
 
 
 def main():
+
+    if sys.argv[1:2] == ["--container"]:
+        # Use the same entry point as an installation without host Python.
+        wrapper = Path(os.environ.get("SANDBOX_DIR", sandbox_dir)) / "scripts/bootstrap/container-cli/sandbox"
+        if not os.access(wrapper, os.X_OK):
+            sys.exit("Container wrapper not found. Source ./sandbox_activate.sh from the repository.")
+        os.execv(wrapper, [str(wrapper), *sys.argv[1:]])
 
     if len(sys.argv) > 1 and sys.argv[1] in SUBCOMMANDS:
         sys.exit(SUBCOMMANDS[sys.argv[1]](sys.argv[2:]))
@@ -680,6 +736,8 @@ def main():
         )
         sys.exit(0)
 
+    if len(sys.argv) >= 2:
+        check_environment_loaded()
 
     if (args.sandbox_infile):
         if (os.path.exists(args.sandbox_infile)):

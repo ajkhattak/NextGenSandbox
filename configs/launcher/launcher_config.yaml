@@ -1,9 +1,7 @@
 # Sandbox Launcher configuration: calibration and validation of every
 # assigned gage and formulation.
-# See https://ajkhattak.github.io/NextGenSandbox/launcher/ for all options.
-# To calibrate on selected years as well, such as high-runoff or dry years,
-# add a calibration_scenarios block to the launcher block; see "Calibration
-# Scenarios" in the launcher guide.
+# Guide: https://ajkhattak.github.io/NextGenSandbox/launcher/
+# All settings: https://ajkhattak.github.io/NextGenSandbox/launcher_reference/
 
 general:
   input_dir: "./inputs"
@@ -98,9 +96,9 @@ launcher:
   # Jobs inherit SANDBOX_SETTINGS, so they load the same settings file.
   # environment_script: "./sandbox_activate.sh"
 
-  # Optional: run every sandbox command in the Apptainer image, so this
-  # computer needs only ./bootstrap.sh --sandbox (docs/launcher.md, "Run in a
-  # Container"). bind: rarely needed, for folders this file does not name.
+  # Optional image override for sandbox-launcher --container.
+  # Without the flag, the launcher ignores this block.
+  # bind: rarely needed, for folders this file does not name.
   # container:
   #   image: /scratch/me/nextgen-sandbox.sif
   #   bind: [/project/me/basefiles]

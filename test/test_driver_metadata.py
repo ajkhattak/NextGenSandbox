@@ -1,8 +1,8 @@
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
 
 import yaml
 
@@ -12,20 +12,31 @@ from sandbox_workflow.launcher.cli import get_num_cpus
 
 
 class TestDriverMetadata(unittest.TestCase):
+    def test_partition_sizing_counts_nexus_rows_without_loading_geometry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gpkg = root / "gage #1.gpkg"
+            db = sqlite3.connect(gpkg)
+            db.execute("CREATE TABLE nexus (id INTEGER)")
+            db.execute("INSERT INTO nexus VALUES (1), (2), (3)")
+            db.commit()
+            db.close()
+            settings = {"mode": "parallel", "max_nexus_per_proc": 2, "max_procs": 4}
+            self.assertEqual(prepare_basin_partitioning(root, gpkg, settings, create_par_file=False), 2)
+
     def test_serial_partitioning_writes_integer_launcher_cpu_count(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             output_dir = root / "01109403"
             output_dir.mkdir()
-            with patch("geopandas.read_file"):
-                num_cpus = prepare_basin_partitioning(
-                    root, root / "gage.gpkg", {"mode": "serial"},
-                    create_par_file=False,
-                )
-                self.assertEqual(
-                    prepare_basin_partitioning(root, root / "gage.gpkg", {"mode": "serial"}),
-                    (None, 1),
-                )
+            num_cpus = prepare_basin_partitioning(
+                root, root / "gage.gpkg", {"mode": "serial"},
+                create_par_file=False,
+            )
+            self.assertEqual(
+                prepare_basin_partitioning(root, root / "gage.gpkg", {"mode": "serial"}),
+                (None, 1),
+            )
             self.assertIs(type(num_cpus), int)
             ctx = SimpleNamespace(
                 metadata_file="simulation_metadata.yml",

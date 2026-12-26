@@ -2,6 +2,7 @@ from pathlib import Path
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -691,17 +692,48 @@ class TestBuildSandboxScript(unittest.TestCase):
             result = clone_pinned(first)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(git("rev-parse", "HEAD", cwd=root / "model"), first)
+            self.assertEqual(git("rev-parse", "--is-shallow-repository", cwd=root / "model"), "true")
+            self.assertEqual(git("rev-list", "--count", "HEAD", cwd=root / "model"), "1")
+            self.assertNotIn(second, git("rev-list", "--all", cwd=root / "model"))
 
             (root / "model" / "cmake_build").mkdir()
             result = clone_pinned(second)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(git("rev-parse", "HEAD", cwd=root / "model"), second)
+            self.assertEqual(git("rev-list", "--count", "HEAD", cwd=root / "model"), "1")
 
             (root / "model" / "model.txt").write_text("local edit\n")
             result = clone_pinned(first)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("contains local changes", result.stdout)
             self.assertEqual(git("rev-parse", "HEAD", cwd=root / "model"), second)
+            git("add", "model.txt", cwd=root / "model")
+            result = clone_pinned(first)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("contains local changes", result.stdout)
+            self.assertEqual(git("rev-parse", "HEAD", cwd=root / "model"), second)
+
+            # A pre-existing full clone stays full when a new pin must be fetched.
+            git("clone", "-q", f"file://{upstream}", str(root / "full"))
+            (upstream / "model.txt").write_text("third\n")
+            git("commit", "-q", "-am", "third", cwd=upstream)
+            third = git("rev-parse", "HEAD", cwd=upstream)
+            result = subprocess.run(
+                ["bash", "-c", 'source helpers.sh && clone_pinned "$1" full "$2" demo',
+                 "_", f"file://{upstream}", third],
+                cwd=root, env=git_env, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(git("rev-parse", "HEAD", cwd=root / "full"), third)
+            self.assertEqual(git("rev-parse", "--is-shallow-repository", cwd=root / "full"), "false")
+            self.assertEqual(git("rev-list", "--count", "HEAD", cwd=root / "full"), "3")
+            result = subprocess.run(
+                ["bash", "-c", 'source helpers.sh && clone_pinned "$1" full "$2" demo',
+                 "_", f"file://{upstream}", "0" * 40],
+                cwd=root, env=git_env, capture_output=True, text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(git("rev-parse", "HEAD", cwd=root / "full"), third)
 
     def test_r_github_packages_are_pinned_to_commits(self):
         r_script = (
@@ -720,6 +752,14 @@ class TestBuildSandboxScript(unittest.TestCase):
             with self.subTest(call=call.strip()):
                 self.assertIn("ref = ", call)
 
+    def test_r_packages_get_more_than_the_default_60_seconds_to_download(self):
+        r_script = (
+            self.repo_root / "src" / "sandbox_subset" / "install_load_libs.R"
+        ).read_text()
+
+        limit = r_script.index('options(timeout = max(600, getOption("timeout")))')
+        self.assertLess(limit, r_script.index("install.packages("))
+        self.assertLess(limit, r_script.index("remotes::install_github("))
 
     def test_pixi_manifest_defines_locked_environments(self):
         try:
@@ -729,7 +769,9 @@ class TestBuildSandboxScript(unittest.TestCase):
 
         manifest = tomllib.loads((self.repo_root / "pixi.toml").read_text())
         environments = manifest["environments"]
-        self.assertEqual(set(environments), {"sandbox", "forcing", "subset"})
+        self.assertEqual(
+            set(environments), {"container", "launcher", "sandbox", "forcing", "subset"}
+        )
         for name in environments:
             with self.subTest(environment=name):
                 self.assertTrue(environments[name]["no-default-feature"])
@@ -765,6 +807,98 @@ class TestBuildSandboxScript(unittest.TestCase):
         self.assertIn("--locked", helpers)
         self.assertIn("$SANDBOX_BUILD_DIR/pixi_envs", helpers)
         self.assertIn("$SANDBOX_BUILD_DIR/pixi_cache", helpers)
+
+    def _install_with_slow_pixi(self, root, install, **options):
+        """Install an environment with a stand-in pixi whose `install` runs ``install``."""
+        checkout, build = root / "checkout", root / "build"
+        (checkout / ".pixi").mkdir(parents=True)
+        (checkout / ".pixi" / "config.toml").write_text("detached-environments = true\n")
+        prefix = build / "pixi_envs" / "envs" / "sandbox"
+        prefix.mkdir(parents=True)
+        pixi = root / "pixi"
+        pixi.write_text(
+            "#!/bin/sh\n"
+            'case "$1" in\n'
+            f"    install) {install} ;;\n"
+            f'    run) echo "{prefix}" ;;\n'
+            "esac\n"
+        )
+        pixi.chmod(0o755)
+        helpers = self.repo_root / "scripts" / "bootstrap" / "pixi_envs.sh"
+        return subprocess.Popen(
+            [
+                "bash", "-c",
+                'set -e; source "$1"; install_pixi_environment "$2" sandbox "$3"; echo done',
+                "_", str(helpers), str(pixi), str(build / "venv" / "sandbox"),
+            ],
+            env={
+                "PATH": "/usr/bin:/bin",
+                "HOME": str(root),
+                "SANDBOX_DIR": str(checkout),
+                "SANDBOX_BUILD_DIR": str(build),
+                "SANDBOX_PROGRESS_SECONDS": "1",
+            },
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            **options,
+        )
+
+    def test_pixi_install_reports_progress_when_its_output_is_saved(self):
+        # pixi shows no progress bars without a terminal (./bootstrap.sh --all).
+        with tempfile.TemporaryDirectory() as tmp:
+            process = self._install_with_slow_pixi(
+                Path(tmp),
+                'sleep 1; mkdir -p "$PIXI_CACHE_DIR"; '
+                'dd if=/dev/zero of="$PIXI_CACHE_DIR/package" bs=1000000 count=5 2>/dev/null; '
+                "sleep 3",
+            )
+            output = process.communicate(timeout=30)[0]
+
+            self.assertEqual(process.returncode, 0, output)
+            self.assertRegex(
+                output,
+                r"Still installing sandbox: 0 min \d+ s, [45] MB added to the package cache",
+            )
+            self.assertEqual(output.count("A first install downloads its packages"), 1)
+            self.assertTrue(output.endswith("done\n"), output)
+            self.assertNotIn("Terminated", output)
+
+    def test_quick_pixi_install_reports_no_progress(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            process = self._install_with_slow_pixi(Path(tmp), "true")
+            output = process.communicate(timeout=30)[0]
+
+            self.assertEqual(process.returncode, 0, output)
+            self.assertNotIn("Still installing", output)
+            self.assertNotIn("Terminated", output)
+
+    def test_failed_pixi_install_still_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            process = self._install_with_slow_pixi(
+                Path(tmp), "sleep 2; echo 'no network' >&2; exit 3"
+            )
+            output = process.communicate(timeout=30)[0]
+
+            self.assertNotEqual(process.returncode, 0, output)
+            self.assertIn("no network", output)
+            self.assertNotIn("done", output)
+
+    def test_interrupted_pixi_install_stops_reporting(self):
+        # Ctrl+C reaches every process of the build. The progress lines, which run
+        # in the background, must stop too: the output closes when all have ended.
+        with tempfile.TemporaryDirectory() as tmp:
+            process = self._install_with_slow_pixi(
+                Path(tmp), "exec sleep 60", start_new_session=True,
+                # Ctrl+C is ignored when the tests themselves run in the background.
+                preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),
+            )
+            time.sleep(2.5)
+            os.killpg(process.pid, signal.SIGINT)
+            output = process.communicate(timeout=15)[0]
+
+            self.assertNotEqual(process.returncode, 0, output)
+            self.assertIn("Still installing sandbox", output)
 
     def test_concurrent_builds_keep_their_own_pixi_environments(self):
         # Two builds with separate build folders (GCC and Intel) set up their

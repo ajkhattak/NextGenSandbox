@@ -1,258 +1,515 @@
-# Run a NextGenSandbox Project
+# Run Your Project
 
-This page runs the project you set up in
-[Configure Your Project](configuration.md): the commands in order, for a set
-of gages. What each setting means is on that page; this page links to it
-instead of repeating it.
+Start with **`configs/my_project.yaml`** saved in [Configure Your Project](configuration.md).
+You'll check that file, prepare the inputs for your gage and dates, then
+run the experiment. **One run command** calibrates CFE and tests the best
+parameters on a later period.
 
-## Before Starting
+## Before You Start
 
-From the NextGenSandbox repository, load the Sandbox environment (with the
-settings file used for this installation, if not the default):
+- **On HPC**, prepare inputs on a node where downloads are allowed. If
+  the node that will run the model has no internet access, use the
+  [local streamflow settings](configuration.md#3-choose-how-to-get-observed-streamflow)
+  and download observations in Step 2. Keep the project on shared storage.
+- **USGS access:** You can try one gage without a key. For repeated requests
+  or a shared network, [set a free USGS API key](observations.md#api-key)
+  in your host terminal before starting Docker or requesting observations.
+
+**Continuing in the same terminal from Configure Your Project?** Native
+and HPC container users can go straight to [Step 1](#step-1-check-the-configuration).
+Docker users need to [open the project container](#docker-on-a-local-machine) first.
+
+In a new terminal, choose your installation below. Replace `$HOME/my_project`
+with the full path you chose for your project.
+
+| Installation | Start here |
+| --- | --- |
+| Option 1: Native | [HPC or local computer](#option-1-run-your-project-with-native-sandbox) |
+| Option 2: Container | [HPC: Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) or [Local: Docker](#docker-on-a-local-machine) |
+
+## Option 1: Run Your Project with Native Sandbox
+
+In a new terminal, start in the `NextGenSandbox` repository folder:
 
 ```bash
 source ./sandbox_activate.sh
+PROJECT_DIR="$HOME/my_project"
+cd "$PROJECT_DIR"
 ```
 
-Confirm that the installation is ready:
+Stay in `my_project/`. Skip Option 2 and go to [Step 1](#step-1-check-the-configuration).
+
+## Option 2: Run Your Project with a Container
+
+Use the **full** image for subsetting.
+
+### Apptainer or SingularityCE on HPC
+
+Start in the `NextGenSandbox` repository folder **on the host**.
 
 ```bash
-./bootstrap.sh --check
+source ./sandbox_activate.sh
+PROJECT_DIR="$HOME/my_project"
+cd "$PROJECT_DIR"
 ```
 
-The `sandbox` command, ngen executable, required model libraries, t-route, and
-the resource preparation environments should be available before continuing.
+Stay on the host in `my_project/`. Skip Docker and go to
+[Step 1](#step-1-check-the-configuration).
 
-## Workflow Overview
+### Docker on a Local Machine
 
-Every command reads the same configuration, `configs/my_project.yaml` here.
-Step 2 prepares each gage's inputs once; skip the parts your configuration
-already points to. Generating the model files and running them are separate,
-so you can inspect the files before a run.
+The Docker command on the configuration page copied the starter files
+and exited. Start the experiment **from your project folder on the host**.
+In a new terminal, first run `cd "$HOME/my_project"` using your own path.
 
-| Step | Command | When to run it |
-|---|---|---|
-| 1. Check the configuration | `sandbox validate` | Always. |
-| 2. Prepare the hydrofabric | `sandbox --subset` | Unless the configuration lists geopackages you already have. |
-| 2. Prepare forcing | `sandbox --forc` | Unless the configuration points to forcing you already have, with `rechunk: false`. |
-| 2. Prepare streamflow | `sandbox download usgs_streamflow` | When `observations.streamflow` is set: calibration without internet access, or more than a few gages. |
-| 3. Generate model files | `sandbox --conf` | Always. |
-| 4. Inspect the run | `sandbox --dryrun` | Recommended before a real run. |
-| 5. Run | `sandbox --run` | Always. |
+Set `DATA_DIR` to the full path of the **existing** `sandbox_data/` folder
+from [Download Data](download.md#docker-on-a-local-machine), next to
+`1_offline/`. If you skipped that page, choose a new folder. The
+`mkdir` command creates it only if it's missing.
+
+```bash
+DATA_DIR="$HOME/sandbox_data"
+mkdir -p "$DATA_DIR"
+docker run --rm -it --platform linux/amd64 \
+  --user "$(id -u):$(id -g)" -e HOME=/tmp -e API_USGS_PAT \
+  -v "$PWD:/work" -v "$DATA_DIR:/data" \
+  ghcr.io/ajkhattak/nextgen-sandbox:full bash
+```
+
+Stay **inside the container** in `/work`, which is `my_project/` on your
+computer. Keep this shell open through the run.
 
 ## Step 1: Check the Configuration
+
+Stay in the folder that contains `configs/` for all five steps. Check
+with `ls configs/my_project.yaml`. If the file isn't there, check your
+working directory before continuing.
+
+At each step, run **only the block for your installation**:
+
+| Where you're working | Commands to use |
+| --- | --- |
+| Native, in your project folder | **Native or Docker** |
+| Apptainer or SingularityCE, in your project folder on the HPC host | **HPC container** (`sandbox --container`) |
+| Docker, inside `/work` | **Native or Docker** |
+
+First check the YAML settings. The model validation happens in Step 5.
+
+**Native or Docker**
 
 ```bash
 sandbox validate -i configs/my_project.yaml
 ```
 
-Fix any errors it lists; see [Check the file](configuration.md#9-check-the-file).
+**HPC container**
+
+```bash
+sandbox --container validate -i configs/my_project.yaml
+```
+
+Continue when you see `no problems found` or **0 errors**. A note that
+`general.input_dir` doesn't exist yet is normal for a new project.
+If there are errors, correct the indicated lines in `configs/my_project.yaml`,
+save it and repeat the check.
 
 ## Step 2: Prepare the Inputs
 
-These three download data, so run them where there is internet access: on an
-HPC system, on a login node or in an interactive job, not in an `sbatch` job.
-`--jobs 4` prepares four gages at a time; see
-[Parallel Hydrofabric or Forcing Preparation](#parallel-hydrofabric-or-forcing-preparation).
+The starter needs **a basin hydrofabric, atmospheric forcing and observed
+streamflow**. Wait for each command to finish successfully before moving
+on. If one fails, [check the error](#when-a-step-fails).
 
-### Prepare the hydrofabric
+### Prepare the hydrofabric (basin subsetting)
 
-```bash
-sandbox --subset -i configs/my_project.yaml --jobs 4
-```
+**Already have a basin GeoPackage (`.gpkg`)?** If you configured
+`configs/my_project.yaml` to use your [existing basin GeoPackage](configuration_reference.md#gage-list)
+(`general.gages.option: gpkg`), skip subsetting and go to
+[Prepare atmospheric forcing](#prepare-atmospheric-forcing).
 
-It cuts each gage's basin out of the NextGenSandbox hydrofabric that
-[Download Data](download.md) put in `$SANDBOX_DATA_DIR/hydrofabric` (or
-downloads it there the first time), and writes one `gage_<gage_id>.gpkg` per
-gage under `input_dir` (see [directory_layout.md](directory_layout.md)). It
-ends with:
+Otherwise, you'll need the shared CONUS hydrofabric:
 
-```text
-NextGenSandbox subset step completed successfully.
-```
+- **Downloaded it for the online tutorial?** No need to download it again.
+  Go straight to the subsetting command below.
+- **Haven't downloaded it yet?** Follow [Download Data](download.md) for
+  your installation, then return to your project folder. For the CFE
+  starter, use `download hydrofabric` instead of `download all`.
 
-Optionally, check each basin against the drainage area USGS reports; see
-[Check Subset Basins](basin_area_check.md). To subset from another
-hydrofabric, or to use geopackages you already have, see
-[`subsetting`](configuration.md#subsetting).
+Run the command for your installation to extract your gage's basin from
+the CONUS hydrofabric and save it in this project's `input/` folder.
 
-### Prepare forcing
+**Native or Docker**
 
 ```bash
-sandbox --forc -i configs/my_project.yaml --jobs 4
+sandbox --subset -i configs/my_project.yaml
 ```
 
-It downloads AORC forcing for the forcing period, averages it over each
-divide, and writes one NetCDF file per gage under `input_dir`. A long period
-takes a while; Sandbox prints a line as it starts each gage. It ends with:
+**HPC container**
 
-```text
-NextGenSandbox forcing step completed successfully.
+```bash
+sandbox --container --subset -i configs/my_project.yaml
 ```
 
-To use forcing you already have, see [`forcings`](configuration.md#forcings).
+Look for `NextGenSandbox subset step completed successfully.` For the
+example gage, the basin file is `input/01308000/hydrofabric/gage_01308000.gpkg`.
+For another gage, substitute your own ID when looking for the results.
+
+### Prepare atmospheric forcing
+
+**Already have atmospheric forcing files?** Check that they cover every
+divide in your basin and the full simulation period, including both
+spinups. The starter needs hourly data from October 2016 through September
+2020. The online tutorial covers only part of that period.
+
+- **Already prepared the inputs for this project?** If the basin and
+  dates are unchanged, skip to [Prepare streamflow](#prepare-streamflow).
+- **Using [existing forcing files](configuration_reference.md#forcing-sources)
+  from elsewhere?** Set `forcings.forcing_dir` in `configs/my_project.yaml`
+  to the NetCDF file or CSV folder. For NetCDF, set `rechunk: false` to
+  use the file as is. For CSV, set `format: ".csv"`. In either case,
+  skip to [Prepare streamflow](#prepare-streamflow). If you keep
+  `rechunk: true` for an existing NetCDF file, run the command below once
+  to prepare a local copy without downloading data.
+
+**Need to download atmospheric forcing?** Use the starter's `forcings`
+settings without `forcing_dir`. Check that `forcings.time` covers your
+simulation, then run the command for your installation while connected
+to the internet. Sandbox downloads hourly AORC data from AWS and averages
+it over each divide in your basin.
+
+**Native or Docker**
+
+```bash
+sandbox --forc -i configs/my_project.yaml
+```
+
+**HPC container**
+
+```bash
+sandbox --container --forc -i configs/my_project.yaml
+```
+
+Look for `NextGenSandbox forcing step completed successfully.` The starter
+stores the NetCDF files under `input/01308000/forcing/`.
 
 ### Prepare streamflow
 
-Run this when your configuration sets `observations.streamflow` (see
-[step 5 of Configure Your Project](configuration.md#5-observations-observed-data)).
-Otherwise calibration downloads each gage's streamflow itself, and you can skip
-it.
+Follow the option you chose in [Configure Your Project](configuration.md#3-choose-how-to-get-observed-streamflow).
 
-For more than a few gages, set your USGS API key first; see
-[API key](observations.md#api-key). Then download the streamflow your
-configuration needs:
+**Option 1: Automatically download observed streamflow during the simulation**
+
+With `observations: {}`, skip to [Choose where to run](#choose-where-to-run).
+Sandbox retrieves observed streamflow from USGS during calibration and
+validation. The computer or HPC compute node running the simulation must
+have internet access.
+
+**Option 2: Use locally stored observed streamflow**
+
+If your local files already cover your gage and dates, skip to
+[Choose where to run](#choose-where-to-run). Otherwise, run the command
+for your installation while you have internet access. Sandbox saves the
+files in the folder specified by `observations.streamflow.path` in
+`configs/my_project.yaml`.
+
+**Native or Docker**
 
 ```bash
 sandbox download usgs_streamflow -i configs/my_project.yaml
 ```
 
-It takes the gages, the simulation periods (spinup included), and the folder
-of `observations.streamflow.path` from the configuration, shows them, and asks
-before it downloads. `--jobs 3` downloads three gages at a time, the most USGS's
-request limits allow.
-
-To download a longer record than the simulation periods, or to another folder,
-use the script, which takes the gages, times, and folder as options. After
-`sandbox --subset`, the gage IDs can come from the geopackages under
-`input_dir`:
+**HPC container**
 
 ```bash
-python utils/python/download_usgs_streamflow.py \
-  --gpkg-pattern "/path/to/my_project/input/*/hydrofabric/*.gpkg" \
-  --start "2016-10-01 00:00:00" \
-  --end "2020-09-30 23:00:00" \
-  --output-dir /path/to/my_project/observations/streamflow
+sandbox --container download usgs_streamflow -i configs/my_project.yaml
 ```
 
-Instead of `--gpkg-pattern`, list the IDs with `--gages 01308000 01491000`,
-or read them from the same CSV file as `general.gages.file` with
-`--gages-file gages.csv --id-column gage_id`.
+Check the gage, dates and output folder in the preview. For the starter,
+expect `01308000`, October 1, 2016 through September 30, 2020 (including
+spinup), and `observations/streamflow/` under your project. Type **`y`**
+to download. Look for `gage_01308000_hourly_streamflow.csv` there and
+check `hourly_streamflow_qc.csv` for missing hours in the scored periods.
 
-Both write one `gage_<gage_id>_hourly_streamflow.csv` per gage, and a coverage
-report, `hourly_streamflow_qc.csv`, that marks gages with too many missing
-hours. If USGS stops the download at its request limit, rerun the same
-command with `--skip-existing` to download only the gages still missing. See
-[Download Local USGS Streamflow](observations.md#download-local-usgs-streamflow)
-for the other options.
+### Choose where to run
+
+- **HPC batch job:** follow [Submit a Slurm Job](#submit-a-slurm-job)
+  **instead of** running Steps 3 to 5 yourself.
+- **HPC interactive session or local computer:** continue to Step 3.
+  If you switch nodes, activate Sandbox again on the allocated node
+  and return to your project folder. You don't need to repeat the downloads.
 
 ## Step 3: Generate Model Configuration
+
+Now turn your project YAML and prepared inputs into the configuration
+files for ngen, t-route and ngen-cal. This step doesn't run the model.
+
+**Native or Docker**
 
 ```bash
 sandbox --conf -i configs/my_project.yaml
 ```
 
-Expected result:
-
-```text
-NextGenSandbox configuration step completed successfully.
-```
-
-Generated files are written under each selected gage's output directory and
-grouped by task. Calibration uses `configs/calibration`, restart uses
-`configs/restart`, and control uses `configs/control`. Each named validation
-uses `configs/validation` when only one validation is configured. Multiple
-validations use `configs/validation/<validation_name>`. Neither layout
-overwrites calibration configuration.
-
-For calibration, the ngen-cal configuration is
-`configs/calibration/ngen-cal_calib_config.yaml`; for a validation,
-`ngen-cal_valid_config.yaml` in its folder. Every generated configuration set
-also includes `configuration_manifest.yml`. It records the task type,
-simulation window, formulation, hydrofabric, and forcing file used during
-generation.
-
-These files are generated from your configuration for inspection and
-reproducibility; change your configuration, not them. Inspect them before
-execution, especially after changing a model basefile, model instance,
-objective function, or simulation period.
-
-Configuration generation does not remove existing directories by default.
-Files generated at the same deterministic paths may be updated, while existing
-run outputs and ngen-cal worker directories are preserved. To first remove the
-active task's generated configuration directory, run:
+**HPC container**
 
 ```bash
-sandbox --conf --replace-existing -i configs/my_project.yaml
+sandbox --container --conf -i configs/my_project.yaml
 ```
+
+Look for `NextGenSandbox configuration step completed successfully.`
+The starter writes files under `output/pet_cfe/01308000_pet_cfe/configs/`.
+The suffix `_pet_cfe` comes from `simulation.label`. To change a setting,
+edit `configs/my_project.yaml` and repeat this step rather than editing the
+generated files.
 
 ## Step 4: Inspect the Run Command
 
-Dry run initializes the run context and prints the ngen or ngen-cal command
-without executing it:
+Preview the run without executing it. Use `--dryrun` on its own, not
+alongside `--conf` or `--run`.
+
+**Native or Docker**
 
 ```bash
 sandbox --dryrun -i configs/my_project.yaml
 ```
 
-`--dryrun` is a standalone mode. Do not combine it with `--run`, `--conf`,
-`--subset`, or `--forc`.
+**HPC container**
 
-Use the output to verify:
+```bash
+sandbox --container --dryrun -i configs/my_project.yaml
+```
 
-- selected gage and geopackage
-- forcing path
-- generated realization
-- partition file and process count
-- ngen or ngen-cal executable
-- working and output directories
+Check the gage and paths in the output. For the starter project, this
+message is **expected**:
 
-Before printing or executing the command, Sandbox compares the current project
-settings with the configuration manifest. If the task, time window,
-formulation, hydrofabric, or forcing file changed after `sandbox --conf`, it
-stops and asks for configuration regeneration. For NetCDF forcing, Sandbox
-also reads the file's actual time coordinate and stops when it does not cover
-the requested simulation window.
+```text
+Dry run: skipping validation because calibration state was not generated.
+```
+
+The preview doesn't fit any parameters. The real run below creates the
+calibration state and uses it for validation.
 
 ## Step 5: Run the Simulation
+
+Run **one** command. With `simulation.tasks: [calibration, validation]`,
+Sandbox first runs the starter's 10 DDS iterations, then uses the best
+calibration parameters for validation. You don't need to edit the YAML
+or start a separate validation job.
+
+**Native or Docker**
 
 ```bash
 sandbox --run -i configs/my_project.yaml
 ```
 
-Expected result:
+**HPC container**
+
+```bash
+sandbox --container --run -i configs/my_project.yaml
+```
+
+## What You Should See
+
+Wait for the **Step 5** command to finish with:
 
 ```text
 NextGenSandbox run step completed successfully.
 ```
 
-For calibration and validation tasks, `run_index.yml` maps the configured
-period names to their timestamped ngen-cal worker directories. Optional
-`simulation_metadata.yml` records the gage, formulation, task, input path,
-output path, and source configuration files.
+The preview can also print that message. To confirm the actual experiment
+finished, open **`output/pet_cfe/01308000_pet_cfe/run_index.yml`** in your
+project folder. Use your own gage ID if you changed it.
+
+Check that the latest `calibration` and `validation` entries **both** say
+`status: completed`. An earlier `status: dryrun` is just the preview. Each entry's
+`worker_dirs` points to that task's results. For Docker, a path starting
+with `/work/` starts at `my_project/` on the host.
+
+| Task | What to look for in its worker folder |
+| --- | --- |
+| `calibration` | `objective_log.txt` for iteration scores, `best_params.txt` for the best iteration and score, and `metrics.parquet` for diagnostics. |
+| `validation` | `metrics.parquet` for the later period and `output_sim_obs/sim_obs_validation.parquet` for simulated and observed streamflow. |
+
+With the starter dates, check `evaluation_time` in each entry: calibration
+scores October 2017 through September 2018 and validation scores October
+2019 through September 2020. Neither score includes the year of spinup.
+
+For the starter's KGE objective, the optimizer minimizes **1 − KGE**. A
+lower value in the objective log is better. See [Calibration](calibration.md)
+for metrics and [Directory Layout](directory_layout.md) for other files.
+
+### Export Results (Optional)
+
+To take the results into your own analysis tools, run one command from
+`my_project/` (or `/work` inside Docker). Pass the **output folder** from
+`general.output_dir`, not the YAML file.
+
+**Native or Docker**
+
+```bash
+sandbox results output
+```
+
+**HPC container**
+
+```bash
+sandbox --container results output
+```
+
+Open **`output/summary/`** on the host. The folder contains two tables
+for the whole project:
+
+| File | Contents |
+| --- | --- |
+| `metrics.parquet` | One row per experiment and evaluation period. The starter has two rows: best calibration and validation. Each includes the evaluation dates and saved metrics under their original names. |
+| `streamflow.parquet` | One row per timestamp per period, with `value_time`, observed flow (`obs_flow`) and simulated flow (`sim_flow`) in m³/s. The series exclude spinup and keep the original time resolution. |
+
+Both tables include `gage_id`, `formulation`, `scenario` (if any) and
+`best_iteration`. Validation rows carry the same best DDS iteration or PSO
+generation as their calibration. If there is no completed calibration in
+the run index, the validation's `best_iteration` is empty.
+
+To match streamflow to its scores within an export, use **`experiment`,
+`period` and `period_name`** together. The experiment is the gage folder
+relative to the output folder. The period is `calibration` or `validation`;
+`period_name` distinguishes multiple validation periods.
+
+For each experiment, Sandbox uses `run_index.yml` to select the latest
+completed calibration or restart and the latest completed run of each
+subsequent validation period. It ignores failed attempts and previews.
+Rerun the command to refresh both files without rerunning the model or
+recalculating scores.
+
+Once both tasks complete, you're ready for [Scale with Launcher](launcher.md).
+In Docker, keep the shell open to continue or type `exit` to finish.
+
+## When a Step Fails
+
+- **Configuration not found:** run `pwd` and `ls configs/my_project.yaml`.
+  Start in `my_project/` on the host or `/work` inside Docker.
+- **Native Sandbox is not installed:** on an HPC container setup, use
+  `sandbox --container` on the host, not plain `sandbox`.
+- **Subsetting failed:** look under `input/failed_gages/<gage_id>/` for
+  `subsetting_error.txt`. See [Check Subset Basins](basin_area_check.md).
+- **A download failed:** check [network access](diagnostics.md#this-computer-cannot-reach-the-data)
+  and your [USGS key](observations.md#api-key). For interrupted USGS
+  downloads, repeat the streamflow command with `--skip-existing`.
+- **Configuration is out of date or forcing dates don't match:** check that
+  the atmospheric forcing covers both periods including spinup. Prepare any
+  missing inputs, then repeat Step 3 and the preview.
+- **Only calibration completed:** check the validation error and the
+  corresponding entry in `run_index.yml`. Keep the calibration worker
+  and its checkpoint. Don't reset the output folder.
+
+For native installation problems, run `./bootstrap.sh --check` from the
+**repository**, not the project folder. For a container, repeat the
+[HPC](container_hpc.md) or [Docker](container_local.md) verification on
+the same machine. See [Diagnostics](diagnostics.md) for further help.
+
+## Submit a Slurm Job
+
+This example replaces Steps 3 to 5. It requests **one CPU** for the
+[serial DDS setup](configuration.md#4-check-the-model-and-cpu-settings)
+(`simulation.partitioning.mode: serial`). Complete Steps 1 and 2 first.
+If the compute node has no internet access,
+make sure your configuration points to [local streamflow](#prepare-streamflow)
+and the files are already downloaded.
+
+Create `run_project.slurm` in `my_project/`. The example uses an HPC
+container. Replace the activation path with your own. **For a native job,
+remove `--container` from all three commands.** Add the account, partition,
+memory, and time your site requires.
+
+```bash
+#!/bin/bash
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --time=04:00:00
+
+set -e
+source /path/to/NextGenSandbox/sandbox_activate.sh
+export TMPDIR="${TMPDIR:-/tmp}"
+sandbox --container --conf -i configs/my_project.yaml
+sandbox --container --dryrun -i configs/my_project.yaml
+sandbox --container --run -i configs/my_project.yaml
+```
+
+Submit **from the project folder** on the host:
+
+```bash
+sbatch run_project.slurm
+```
+
+Slurm returns a job ID. Use `squeue -u "$USER"` to see whether the job
+is waiting or running. After it finishes, check `slurm-<job_id>.out`
+in the project folder (unless your site redirects output) and
+[verify both tasks](#what-you-should-see).
+
+For parallel runs, request enough tasks for the model's
+partitions, multiplied by the worker pool size for PSO calibration.
+For a campaign, use [Sandbox Launcher](launcher.md).
+
+## Container Paths and Environment
+
+The HPC shortcut mounts the current folder, the YAML file's folder, and
+`SANDBOX_DATA_DIR` at their host paths. For other folders your site doesn't
+mount, set `APPTAINER_BINDPATH` or `SINGULARITY_BINDPATH` to a comma-separated
+list of paths. Docker sees the project as `/work` and shared datasets as
+`/data`. Use paths relative to the YAML file for portability.
+
+The HPC shortcut forwards these variables when set. For Docker, pass them
+explicitly:
+
+| Variable | Needed for | `sandbox --container` | Docker |
+| --- | --- | --- | --- |
+| `API_USGS_PAT` | USGS requests; see [API key](observations.md#api-key). | Export the key on the host. | Add `-e API_USGS_PAT`. |
+| `TMPDIR` | `simulation.outputs.local_routing_output: true` | Use an absolute path to a writable job-local folder. | Add `-e TMPDIR=/tmp`. |
+
+Do not put the literal API key in command arguments or Slurm scripts. Download local
+observations before submission if compute nodes have no internet access.
+
+## Rerun an Experiment
+
+For the optional examples below, use the commands as shown for native
+runs or inside Docker. On an HPC container host, add `--container` after
+`sandbox` as in Steps 1 to 5.
+
+To keep your original results, **choose a new `general.output_dir`** in
+the project YAML, then repeat Steps 3 to 5. If the gages or periods change,
+prepare the required inputs first.
+
+### Generated files and saved state
+
+Inside each gage's output folder, Sandbox groups generated files by task:
+
+| Task | Generated files |
+| --- | --- |
+| Calibration | `configs/calibration/ngen-cal_calib_config.yaml` |
+| Validation | `configs/validation/ngen-cal_valid_config.yaml`, or one file under each `configs/validation/<validation_name>/` for multiple periods |
+| Restart or control | `configs/restart/` or `configs/control/` |
+
+Before previewing or running, Sandbox checks the task, period, formulation,
+hydrofabric, and atmospheric forcing file against `configuration_manifest.yml`.
+It also checks the time coverage of NetCDF forcing. Optional
+`simulation_metadata.yml` records the source configuration and run paths.
 
 Validation uses the latest completed calibration or restart recorded in
 `run_index.yml`. When no run index exists, Sandbox accepts a calibration state
 only if exactly one state file and matching `best_params.txt` pair is present;
 it stops on ambiguous directories rather than selecting an arbitrary state.
 
-To start a fresh run while preserving every generated profile under `configs/`,
-use:
+### Replace existing files
 
-```bash
-sandbox --run --replace-existing -i configs/my_project.yaml
-```
+**These commands remove files. They are alternatives, not a sequence.**
+Back up anything you need before using them.
 
-This removes prior run outputs, ngen-cal worker directories, parameter-state
-files, and run indexes for each selected gage. Because `validation` and
-`restart` depend on existing calibration state, run replacement is not allowed
-for those task types.
+By default, `--conf` can update generated files but keeps existing run
+outputs. These options affect **every selected gage**:
 
-When a completely fresh gage output directory is needed, regenerate
-configuration with:
+| Command | What it removes |
+| --- | --- |
+| `sandbox --conf --replace-existing -i configs/my_project.yaml` | The selected tasks' generated configuration folders before regenerating them. |
+| `sandbox --run --replace-existing -i configs/my_project.yaml` | Prior run outputs, workers, checkpoints, and run indexes. Keeps generated configurations and starts a new run. |
+| `sandbox --conf --reset-output -i configs/my_project.yaml` | The entire gage output folder before regenerating configuration. Does not remove the project output root. |
 
-```bash
-sandbox --conf --reset-output -i configs/my_project.yaml
-```
-
-`--reset-output` deletes the complete gage-specific output directory before
-recreating it. It never deletes the project-level `general.output_dir`, and it
-can only be used with `--conf`. It is not allowed for `validation` or `restart`,
-which require existing calibration state.
-
-See [directory_layout.md](./directory_layout.md) for the generated directory
-structure and [calibration.md](./calibration.md) for calibration output
-retention.
+Validation-only and restart tasks require prior calibration state, so
+`--run --replace-existing` and `--conf --reset-output` are not allowed for them.
 
 ## Run One Gage
 
@@ -269,31 +526,62 @@ experiment. The supplied ID must belong to `general.gages`.
 
 ## Parallel Hydrofabric or Forcing Preparation
 
-Subsetting and forcing preparation run one independent serial command per
-gage. Add `--jobs N` to run N gages at a time:
+This option is useful for **multiple gages**. The single-gage starter needs
+only [Step 2](#step-2-prepare-the-inputs). Use `--jobs N` to prepare up to
+N gages at a time. Run subsetting first, then atmospheric forcing.
+
+**On HPC**, use a node where the site permits downloads and parallel work.
+For example, request four CPUs with Slurm, adding your account and partition
+if required:
 
 ```bash
-sandbox --forc -i configs/my_project.yaml --jobs 4
+salloc --cpus-per-task=4 --time=02:00:00
+```
+
+If your site keeps you on the login node after allocation, follow its
+instructions to open a shell on the allocated node. In that shell, activate
+Sandbox, then switch to your project. Use your checkout and project paths:
+
+```bash
+cd /path/to/NextGenSandbox
+source ./sandbox_activate.sh
+PROJECT_DIR="$HOME/my_project"
+cd "$PROJECT_DIR"
+ls configs/my_project.yaml
+```
+
+**On a local computer**, stay in `my_project/` for native runs or `/work`
+inside the project's Docker shell. If the shell is closed, repeat the
+[native](#option-1-run-your-project-with-native-sandbox) or
+[Docker](#docker-on-a-local-machine) setup above.
+
+Choose one block below. The examples assume four CPUs. Reduce `--jobs`
+if fewer are available. On Slurm, Sandbox rejects values above
+`SLURM_CPUS_PER_TASK` unless you explicitly use `--allow-oversubscribe`.
+
+**Native or Docker**
+
+```bash
 sandbox --subset -i configs/my_project.yaml --jobs 4
+sandbox --forc -i configs/my_project.yaml --jobs 4
+```
+
+**HPC container**
+
+```bash
+sandbox --container --subset -i configs/my_project.yaml --jobs 4
+sandbox --container --forc -i configs/my_project.yaml --jobs 4
 ```
 
 `--jobs` runs one step at a time, `--subset` or `--forc`, for every gage the
 step selects from the project gage set. It cannot be combined with `--gage`.
 
-Both steps need internet access: forcing preparation always downloads data,
-and subsetting does when `subsetting.hydrofabric.compute_divide_attributes` is
-`true`. On an HPC system, compute nodes usually have no internet access, so
-run these steps on an interactive or login node, not in an `sbatch` job.
+Atmospheric forcing preparation downloads data. Subsetting also needs
+internet access if the hydrofabric isn't cached or
+`subsetting.hydrofabric.compute_divide_attributes` is `true`.
 Sandbox checks that the data sources can be reached before the step starts,
 and stops with one message if they cannot (see
-[diagnostics.md](./diagnostics.md#this-computer-cannot-reach-the-data)). In an
-interactive Slurm allocation, `--jobs` must not exceed `SLURM_CPUS_PER_TASK`
-unless `--allow-oversubscribe` is given:
-
-```bash
-salloc --cpus-per-task=4 --time=02:00:00     # add --account and --partition if your site requires them
-sandbox --forc -i configs/my_project.yaml --jobs "$SLURM_CPUS_PER_TASK"
-```
+[Diagnostics](./diagnostics.md#this-computer-cannot-reach-the-data)).
 
 `--jobs` may be lower than the available CPUs to reduce memory, filesystem
 I/O, or remote-data pressure. When more gages are selected than concurrent
@@ -307,12 +595,9 @@ Each gage writes its own log under `logs/<step>_<time>/` in the current folder
 - `failed_gages.txt`
 
 Successful subset and forcing results are also recorded in
-`<general.input_dir>/sandbox_status.json`. Resume an interrupted run with the
-same command plus `--resume`:
-
-```bash
-sandbox --forc -i configs/my_project.yaml --jobs 4 --resume
-```
+`<general.input_dir>/sandbox_status.json`. To resume an interrupted step,
+repeat that step's command from the same project folder with `--resume`
+appended.
 
 Resume skips only gages recorded as successful for the selected step. Failed,
 pending, and previously unrecorded gages run again. Running without `--resume`
@@ -320,24 +605,9 @@ processes every selected gage and refreshes its status. Do not use `--resume`
 after changing the subset or forcing settings; run without it to rebuild the
 selected resources.
 
-## When a Step Fails
-
-Run the read-only installation check first:
-
-```bash
-./bootstrap.sh --check
-```
-
-Then see [diagnostics.md](./diagnostics.md) for environment, subsetting,
-forcing, model-build, dry-run, and tutorial issues. Failed subsetting work
-also records a gage-specific error file under the configured resource root.
-
 ## Next: Scale with Sandbox Launcher
 
-Once a project runs, Sandbox Launcher runs many gages and formulations from
-one configuration, locally or as Slurm jobs, resumes long calibrations, and
-can calibrate each gage on selected years, such as high-runoff and low-runoff
-years. Its configuration is this one plus a `launcher` block; see
-[Formulations and Launcher configuration](configuration.md#formulations-and-launcher-configuration).
-
-Continue to the [Sandbox Launcher guide](launcher.md).
+Continue to [Scale with Launcher](launcher.md). You'll copy
+`configs/my_project.yaml`, add a second gage, and preview both experiments
+before running locally or submitting to Slurm. The campaign uses separate
+folders so your single-project results stay intact.

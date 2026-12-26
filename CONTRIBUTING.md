@@ -4,6 +4,12 @@
 > [LICENSE](LICENSE)). By submitting a pull request, you agree that your
 > contribution is licensed under the same terms.
 
+For normal use, no source edits, component-version changes, or Git commits are
+required. First finish [installation](docs/install.md), the
+[offline example](docs/tutorial_offline.md), and the
+[full workflow](docs/tutorial_online.md). This guide is for users who then
+want to understand or change the implementation.
+
 
 There are two primary ways to help:
  - Using the issue tracker, and
@@ -66,5 +72,43 @@ Do not edit `pixi.lock` by hand. If it conflicts during a merge, take either
 version and run `pixi lock` again. `pixi update` upgrades every package within
 the limits in `pixi.toml`; use it deliberately, because it can change results.
 
-Model and ngen source commits are pinned in `scripts/bootstrap/build_models.sh`.
-See "Pinned source versions" in `docs/install.md`.
+## Pinned source versions
+
+Every model build uses fixed source commits, so two installations of the same
+NextGenSandbox commit compile the same model code. No model build follows a
+moving branch.
+
+| Component | Where the pin is recorded |
+|---|---|
+| ngen and the ngen-provided models (Noah-OWP-Modular, CFE, PET, SoilFreezeThaw, SoilMoistureProfiles) | `*_COMMIT` variables in `scripts/bootstrap/build_models.sh` |
+| CASAM (LGAR-C), Snow17, SAC-SMA | `*_REPOSITORY` and `*_COMMIT` variables in `scripts/bootstrap/build_models.sh` |
+| t-route, ngen-cal, LSTM, dHBV2, forcing tools | Git submodule commits under `extern/` |
+| hfsubsetR, zonal (R subsetting) | `github_packages` in `src/sandbox_subset/install_load_libs.R` |
+| Python and R environments | `pixi.lock`, generated from `pixi.toml` |
+
+`./bootstrap.sh --models` refuses to move a model checkout that has
+uncommitted changes to tracked files. Commit or save those changes first.
+
+To update a component, change its pin, rebuild it, and rerun the
+[offline example](docs/tutorial_offline.md) and
+[full workflow](docs/tutorial_online.md) before committing the new pin. A
+changed pin triggers a rebuild. The formulation configuration check in GitHub
+Actions reads model parameter tables at the pinned Noah-OWP-Modular and CASAM
+commits, so a new pin is picked up automatically.
+
+For Python or R dependency changes, use the steps under
+[Changing dependencies](#changing-dependencies). Commit `pixi.toml` and
+`pixi.lock` together; the build stops when they do not match.
+
+## Changing t-route
+
+The build compiles `extern/t-route` directly and installs it into the Sandbox
+environment, including local source edits. It does not pull, switch branches,
+or create a copy under `$NGEN_DIR`. Build artifacts and Linux compiler
+compatibility patches are created directly in the submodule. Do not run two
+t-route builds simultaneously from the same checkout.
+
+Test local changes with `./bootstrap.sh --troute`. To share them, commit and
+push the changes in `extern/t-route`, then commit the updated submodule
+pointer in NextGenSandbox. For ordinary build recovery, see
+[Rebuilding](docs/install_details.md#rebuilding).

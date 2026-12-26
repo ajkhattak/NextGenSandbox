@@ -1,17 +1,25 @@
-# Install in Detail
+# Native Installation in Detail
 
-This page explains each installation step in detail: site settings and the HPC
-toolchains, the pixi and conda environment builds, the subsetting
-dependencies, and the ngen, model, and t-route builds. Most users only need the
-[installation guide](install.md): `./bootstrap.sh --all`, or its Quick Path,
-runs the same steps. Come here when a step needs more care on your system, or
-when [diagnostics.md](./diagnostics.md) sends you here.
+This is the detailed presentation of
+[Option 1: Native Installation](install.md#option-1-native-installation),
+without Docker or Apptainer. It builds the same components as the
+[one-command and Quick Path routes](install_native.md), with more explanation
+of site settings, environment tools, and platform differences. Follow one
+route, not all three.
+
+First install or load the [native build prerequisites](prerequisites.md).
+Then follow steps 1 to 6 below. If you have already prepared the checkout or
+finished a step, continue from the next one; do not clone or build twice.
 
 
 ## Step 1: Clone the repository
 
+Start in a writable folder with internet access. If you already have a
+checkout, open its top-level folder in a new terminal and skip to Step 2.
+
 ```bash
-git clone --recurse-submodules https://github.com/ajkhattak/NextGenSandbox.git
+git clone --depth 10 --recurse-submodules --shallow-submodules \
+  https://github.com/ajkhattak/NextGenSandbox.git
 cd NextGenSandbox
 ```
 
@@ -43,51 +51,38 @@ parts. HPC users set the items in **HPC: set these**:
 - set compiler-specific build storage through `SANDBOX_BUILD_DIR`, on a
   project or scratch filesystem with enough quota rather than a small home
   directory;
-- set `SANDBOX_DATA_DIR`, where downloaded data such as the hydrofabric is
-  kept, on the same kind of storage. Several users and jobs can share this
-  folder: a lock makes sure each dataset is downloaded once. The lock is an
-  empty hidden file, `.<name>.lock`, kept next to each dataset; leave it in
-  place.
+- set `SANDBOX_DATA_DIR`, the cache used later by projects, on the same kind
+  of storage. You do not need to download any model data during setup.
 
 Everything under **Optional** can stay commented out unless you need it:
 `NETCDF_ROOT` (found automatically from `nf-config` once the NetCDF module is
 loaded; set it only if `./bootstrap.sh --check` reports it is not set),
-`SANDBOX_BUILD_JOBS` (default `2`), the USGS API key, `SANDBOX_ENV_TOOL=conda`
+`SANDBOX_BUILD_JOBS` (default `2`), `SANDBOX_ENV_TOOL=conda`
 with a conda module, `PIXI_HOME` for a pixi you installed yourself, and
 compilers other than the MPI wrappers.
 
 ### Choose one HPC toolchain
 
-GCC with a matching OpenMPI installation is the recommended production setup
-because it is widely available across HPC systems. A typical
-`sandbox_settings.sh` contains:
+For a first build, use GCC with matching OpenMPI and NetCDF-Fortran modules.
+In `sandbox_settings.sh`, replace each quoted example with the full module
+name and version provided by your site:
 
 ```bash
-module load gcc/<version>
-module load openmpi/<version-built-with-gcc>
-module load netcdf-fortran/<version-built-with-gcc>
+module load "gcc/<version>"
+module load "openmpi/<version-built-with-gcc>"
+module load "netcdf-fortran/<version-built-with-gcc>"
 export SANDBOX_BUILD_DIR="$SANDBOX_REPO/build/gcc"
 ```
 
-You can keep several setups side by side, for example one per compiler stack,
-per cluster when one clone is shared across machines, or per build type. Name
-each settings file `sandbox_settings_<name>.sh` in the repository folder, give
-each its own `SANDBOX_BUILD_DIR`, and select one when sourcing
-`sandbox_activate.sh`:
+**Optional: a second toolchain.** Give each compiler stack its own settings
+file and build folder. For example, for Intel, copy
+`configs/sandbox_settings.example.sh` to `sandbox_settings_intel.sh` in the
+repository folder and substitute your site's module names below:
 
 ```bash
-export SANDBOX_SETTINGS=sandbox_settings_<name>.sh
-source ./sandbox_activate.sh
-```
-
-For example, an Intel build should use a separate settings file and build
-directory. Copy `configs/sandbox_settings.example.sh` to
-`sandbox_settings_intel.sh` in the repository folder, and set:
-
-```bash
-module load intel/<version>
-module load openmpi/<version-built-with-intel>
-module load netcdf-fortran/<version-built-with-intel>
+module load "intel/<version>"
+module load "openmpi/<version-built-with-intel>"
+module load "netcdf-fortran/<version-built-with-intel>"
 export SANDBOX_BUILD_DIR="$SANDBOX_REPO/build/intel"
 ```
 
@@ -120,20 +115,6 @@ export BOOST_ROOT="/path/to/Boost/1.88.0"
 Using the header directory directly does not require switching the GCC, MPI,
 or NetCDF modules to the compiler used to package that Boost installation.
 Keep downloads out of the settings file so build jobs use the same location.
-
-Downloading USGS streamflow, or calibrating without local observation files,
-uses the USGS Water Data API, which needs a personal API key for anything beyond
-a quick test. Each user registers their own free key at
-<https://api.waterdata.usgs.gov/signup/> and adds it to `sandbox_settings.sh`:
-
-```bash
-export API_USGS_PAT="your-key"
-```
-
-Do not share a key or put it in a file that is committed; `sandbox_settings.sh`
-is ignored by Git. See
-[USGS Water Data API](./observations.md#usgs-water-data-api) for the request
-limits.
 
 After editing the settings, source `sandbox_activate.sh` again and run the initial check:
 
@@ -178,9 +159,10 @@ creates `sandbox_settings.sh`), paste only those listed lines into
 
 ### pixi
 
-pixi installs the Python and R environments exactly as recorded in
-`pixi.lock`. It brings its own Python, so the system needs neither Python nor
-conda.
+On supported platforms, pixi installs the Python environments from
+`pixi.lock`. It also installs the R environment on Linux. On macOS,
+subsetting uses [system R](#macos). No system Python or conda is needed
+when using pixi.
 
 You don't need to install it. When `./bootstrap.sh --sandbox` (or `--subset`)
 finds no pixi, it downloads pixi 0.87.0 from GitHub into
@@ -195,9 +177,9 @@ Notes:
   `sandbox_settings.sh` with `export PIXI_HOME="/path/to/pixi"`.
 - **Network access.** The build downloads pixi from `github.com`, and packages
   from `conda.anaconda.org`, `pypi.org`, `files.pythonhosted.org`, and
-  `github.com`. Run it on a login node with internet access. If your site uses
-  a web proxy, export `HTTPS_PROXY` (and `HTTP_PROXY`) first. Compute nodes do
-  not need pixi or internet access.
+  `github.com`. Use an internet-connected node where your site permits
+  builds and the selected modules work. If your site uses a web proxy,
+  export `HTTPS_PROXY` (and `HTTP_PROXY`) first.
 - **Supported platforms.** `pixi.lock` covers Linux x86-64 and Apple Silicon
   Macs running macOS 14 or later. On other computers, such as Intel Macs or
   ARM Linux, Sandbox builds with conda instead, as described below, even if
@@ -226,9 +208,6 @@ for two build folders, such as GCC and Intel, set them up at the same time. Pack
 home-directory quotas are not used. An environment already present at either
 path is moved aside, not deleted. The build prints its new name; delete it once
 the new environment works.
-
-The first command creates the environments. Sourcing `sandbox_activate.sh` again
-activates the Sandbox environment; conda is not needed.
 
 **Upgrading an existing installation.** The first pixi build replaces the
 previous environments, so packages built into them must be rebuilt. After
@@ -260,7 +239,9 @@ export SANDBOX_ENV_TOOL=conda
 ```
 
 The conda build uses `conda` from `PATH` (or `CONDA_EXE`), and `mamba` when it
-is installed. It does not need a separate system Python: conda installs
+is installed. Conda is a user-provided prerequisite: if it is missing, make
+it available before running the build. Sandbox does not install conda for you.
+It does not need a separate system Python: conda installs
 Python 3.11 into each environment. If conda comes from an environment module,
 load the module in `sandbox_settings.sh`. When `$SANDBOX_ENV` or `$FORCING_ENV`
 links to a pixi environment, the conda build replaces the link with a conda
@@ -418,89 +399,13 @@ The components may also be built separately:
 ./bootstrap.sh --troute
 ```
 
-To share an updated t-route revision, commit and push the change in
-`extern/t-route`, then commit the updated submodule pointer in NextGenSandbox.
-Local edits can be tested with `./bootstrap.sh --troute` before committing.
-Build artifacts and Linux compiler compatibility patches are created directly
-in the submodule. `./bootstrap.sh --troute` rebuilds t-route when its source
-or the compilers changed (see [Rebuilding](#rebuilding)). Do not run two
+No source edits or Git commits are needed for installation. Do not run two
 t-route builds simultaneously from the same checkout.
 
 Set a distinct `SANDBOX_BUILD_DIR` in each settings file, such as `build/gcc` or
 `build/intel`, so compiled libraries from different toolchains never mix. Do
 not reuse an existing build directory after changing the compiler or MPI
 implementation.
-
-### Rebuilding
-
-`./bootstrap.sh` skips a component that is already up to date and prints, for
-example, `ngen is up to date; skipping. Use --rebuild to build it again.` After
-each successful build it records what the component was built from, in
-`$SANDBOX_BUILD_DIR/.build_records/`, and rebuilds the component automatically
-when that changes:
-
-| Component | Rebuilt when |
-|---|---|
-| ngen | its pinned commit, the compilers (`CC`, `CXX`, `FC`), `NETCDF_ROOT`, `BOOST_ROOT`, or the Sandbox Python environment changed |
-| each model | its pinned commit or the compilers changed, and for the models in ngen's submodules (Noah-OWP-Modular, CFE, PET, SoilFreezeThaw, SoilMoistureProfiles) whenever ngen is checked out again |
-| t-route | its submodule commit, local edits to its source, the compilers, `NETCDF_ROOT`, or the Sandbox Python environment changed |
-| conda environments | their environment files, `pyproject.toml`, or the ngen-cal commit changed |
-| pixi environments | `pixi.lock` changed (pixi checks this itself) |
-
-The compilers are compared by path and version, so loading a different
-compiler module also triggers a rebuild. ngen embeds the Sandbox's Python and
-t-route installs into it, so both are rebuilt when that environment moves or
-its Python minor version or NumPy major version changes. To build anyway, add `--rebuild`:
-
-```bash
-./bootstrap.sh --ngen --rebuild
-```
-
-`--rebuild` applies to the components named on the same command line. To
-rebuild only one of several, run it on its own. `--clean` deletes the build
-folders first and always rebuilds.
-
-Building ngen moves the models in its submodules to ngen's own commits of them,
-and rebuilds some of them there. So after an ngen build, run
-`./bootstrap.sh --models` to build those models again at their pinned commits;
-`./bootstrap.sh --all` does it in its next step, and `./bootstrap.sh --ngen`
-on its own says so when it finishes. Until then, `./bootstrap.sh --check`
-reports them as not at their pinned commit.
-
-`./bootstrap.sh --check` reports each component as up to date, out of date
-(with what changed), or not built yet. Model builds made before build records
-existed are kept and recorded on their next build when they are at their
-pinned commit and were built with the current compilers. ngen and t-route
-builds from before are rebuilt once, because a build cannot show which Python
-environment it used.
-
-### Pinned source versions
-
-Every model build uses fixed source commits, so two installations of the same
-NextGenSandbox commit compile the same model code. No model build follows a
-moving branch.
-
-| Component | Where the pin is recorded |
-|---|---|
-| ngen and the ngen-provided models (Noah-OWP-Modular, CFE, PET, SoilFreezeThaw, SoilMoistureProfiles) | `*_COMMIT` variables in `scripts/bootstrap/build_models.sh` |
-| CASAM (LGAR-C), Snow17, SAC-SMA | `*_REPOSITORY` and `*_COMMIT` variables in `scripts/bootstrap/build_models.sh` |
-| t-route, ngen-cal, LSTM, dHBV2, forcing tools | Git submodule commits under `extern/` |
-| hfsubsetR, zonal (R subsetting) | `github_packages` in `src/sandbox_subset/install_load_libs.R` |
-| Python and R environments | `pixi.lock`, generated from `pixi.toml` |
-
-`./bootstrap.sh --models` refuses to move a model checkout that has
-uncommitted changes to tracked files. Commit or save those changes first.
-
-To update a component, change its commit, rebuild it (the changed commit
-triggers the rebuild), and rerun the
-[first run](tutorial_offline.md) and the
-[full workflow](tutorial_online.md) before committing
-the new pin. The formulation configuration check in
-GitHub Actions reads model parameter tables at the Noah-OWP-Modular and CASAM
-commits pinned there, so a new pin is picked up automatically. To change a Python or R dependency, edit
-`pixi.toml`, run `pixi lock`, rebuild with `./bootstrap.sh --sandbox` (or
-`--subset`), and commit both files. The build stops if `pixi.toml` changed
-without a matching `pixi.lock`.
 
 ## Step 6: Check the installation
 
@@ -520,5 +425,87 @@ Confirm that the check finds:
 If a required item is missing, follow the recommendation printed by the check
 or see [diagnostics.md](./diagnostics.md).
 
-The installation is ready when this check passes. Then run
-[the first tutorial run](tutorial_offline.md).
+**Setup complete:** the installation is ready when this check passes. In each
+new terminal, return to the repository and source `sandbox_activate.sh`.
+Continue to [First Run with Native Sandbox](tutorial_offline.md#option-1-first-run-with-native-sandbox),
+which is separate from setup.
+
+## One-Command Build Options
+
+These are optional controls for `./bootstrap.sh --all`, not additional
+installation steps.
+
+Before building, `--all` checks the loaded profile, writable installation
+folders, downloaded submodules, environment tool, internet access, compilers,
+CMake, and the required native libraries. On macOS it also checks Homebrew's
+GCC and NetCDF-Fortran, and the system R packages. Missing prerequisites stop
+the build with hints; see [Build Prerequisites](prerequisites.md).
+
+If a build fails, fix the reported problem and run `./bootstrap.sh --all`
+again. Completed components are reused when up to date, and each step's log
+is saved under `$SANDBOX_BUILD_DIR/logs/`. To rerun one step, use its option,
+such as `./bootstrap.sh --ngen`, followed by any dependent model rebuilds
+described under [Rebuilding](#rebuilding).
+
+To omit a component you do not need, name it with `--skip`:
+
+```bash
+./bootstrap.sh --all --skip subset
+```
+
+Names are `sandbox`, `subset`, `ngen`, `models`, and `troute`. Repeat `--skip`
+or use commas, such as `--skip subset,troute`. Checks for those steps are
+omitted too. `--skip sandbox` requires Python environments built previously.
+The build prints commands for installing omitted components later. A partial
+installation need not satisfy every item in the full installation check.
+
+On HPC, the default is two concurrent compiler processes
+(`SANDBOX_BUILD_JOBS=2`). Run builds in a suitable internet-enabled allocation
+if your site restricts compilation on login nodes. See
+[compiler memory diagnostics](diagnostics.md#compiler-terminated-by-a-kill-signal)
+if the compiler is killed.
+
+## Rebuilding
+
+This optional section is for recovering or maintaining an existing native
+installation. After a successful first installation, continue to
+[First Run (Offline)](tutorial_offline.md) instead.
+
+`./bootstrap.sh` skips a component that is already up to date and prints, for
+example, `ngen is up to date; skipping. Use --rebuild to build it again.` After
+each successful build it records what the component was built from, in
+`$SANDBOX_BUILD_DIR/.build_records/`, and rebuilds the component automatically
+when that changes:
+
+| Component | Rebuilt when |
+|---|---|
+| ngen | its pinned commit, the compilers (`CC`, `CXX`, `FC`), `NETCDF_ROOT`, `BOOST_ROOT`, or the Sandbox Python environment changed |
+| each model | its pinned commit or the compilers changed, and for the models in ngen's submodules (Noah-OWP-Modular, CFE, PET, SoilFreezeThaw, SoilMoistureProfiles) whenever ngen is checked out again |
+| t-route | its submodule commit, local edits to its source, the compilers, `NETCDF_ROOT`, or the Sandbox Python environment changed |
+| conda environments | their environment files, `pyproject.toml`, or the ngen-cal commit changed |
+| pixi environments | `pixi.lock` changed (pixi checks this itself) |
+
+The compilers are compared by path and version, so loading a different
+compiler module also triggers a rebuild. ngen embeds the Sandbox's Python and
+t-route installs into it, so both are rebuilt when that environment moves or
+its Python minor version or NumPy major version changes. To build anyway, add
+`--rebuild`:
+
+```bash
+./bootstrap.sh --ngen --rebuild
+```
+
+`--rebuild` applies to the components named on the same command line. To
+rebuild only one of several, run it on its own. `--clean` deletes the build
+folders first and always rebuilds.
+
+After an ngen build, run `./bootstrap.sh --models` to restore the required
+model versions. `./bootstrap.sh --all` does this in its next step, and
+`./bootstrap.sh --ngen` on its own says so when it finishes. Until then,
+`./bootstrap.sh --check` can report models as not at their pinned commit.
+
+`./bootstrap.sh --check` reports each component as up to date, out of date
+(with what changed), or not built yet. Model builds made before build records
+existed are kept and recorded on their next build when they match the required
+versions and current compilers. Older ngen and t-route builds are rebuilt
+once when their Python environment cannot be established.

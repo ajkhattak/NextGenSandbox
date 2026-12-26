@@ -1,5 +1,6 @@
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -341,11 +342,26 @@ class TestLauncherSelection(unittest.TestCase):
                 Path("/tmp"),
             )
 
+    def test_launcher_requires_config(self):
+        with (
+            patch.object(sys, "argv", ["sandbox-launcher", "submit"]),
+            patch.object(sys, "stderr", new_callable=StringIO) as stderr,
+            self.assertRaises(SystemExit) as error,
+        ):
+            launcher.parse_args()
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("required: --config", stderr.getvalue())
+
+    def test_missing_launcher_config_never_loads_repository_example(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(FileNotFoundError):
+                launcher.load_context(Path(tmp) / "launcher_config.yaml")
+
     def test_dryrun_is_a_standalone_launcher_mode(self):
         with patch.object(
             sys,
             "argv",
-            ["sandbox_launcher.py", "dryrun", "--backend", "local"],
+            ["sandbox-launcher", "dryrun", "--backend", "local", "--config", "launcher.yaml"],
         ):
             args = launcher.parse_args()
 
@@ -461,6 +477,7 @@ class TestLauncherSelection(unittest.TestCase):
         context = object()
         args = SimpleNamespace(
             mode="dryrun",
+            container=False,
             backend="local",
             config="launcher_config.yaml",
         )
@@ -782,6 +799,7 @@ class TestLauncherSelection(unittest.TestCase):
                 {
                     "sandbox_main",
                     "sandbox_restart",
+                    "pso_settings",
                     "sandbox_pso_warm_start",
                     "pso_warm_start_settings",
                     "sandbox_validation",
@@ -793,6 +811,8 @@ class TestLauncherSelection(unittest.TestCase):
                 str(root / "outputs"),
             )
             self.assertNotIn("scenario", generated["simulation"])
+            self.assertFalse(paths["pso_settings"].exists())
+            self.assertNotIn("settings_file", generated["calibration"]["optimizer"])
             restart = yaml.safe_load(paths["sandbox_restart"].read_text())
             self.assertEqual(
                 restart["simulation"]["tasks"],
@@ -808,6 +828,113 @@ class TestLauncherSelection(unittest.TestCase):
             )
             self.assertEqual(restart["simulation"]["label"], "")
             self.assertNotIn("-j", run.call_args.args[0])
+
+    def test_pso_jobs_run_with_the_settings_their_resources_are_for(self):
+        """The host's default PSO settings and the image's can differ, and the
+        file can change while a job waits; the job uses the saved copy."""
+
+        def write_default(sandbox_dir, pool):
+            settings = sandbox_dir / "configs" / "optimizers" / "pso.yaml"
+            settings.parent.mkdir(parents=True, exist_ok=True)
+            settings.write_text(
+                yaml.safe_dump({"particles": 16, "pool": pool, "options": {"w": 0.9}})
+            )
+            return settings
+
+        for settings_file in (None, "my_pso.yaml"):
+            with self.subTest(settings_file=settings_file), \
+                    tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                host, image = root / "host", root / "image"
+                host_settings = write_default(host, 6)
+                write_default(image, 4)
+                optimizer = {"algorithm": "pso", "iterations": 25}
+                if settings_file is not None:
+                    optimizer["settings_file"] = settings_file
+                    host_settings = host_settings.rename(root / settings_file)
+                config_file = root / "launcher_pso.yaml"
+                config_file.write_text(
+                    yaml.safe_dump(
+                        {
+                            "general": {
+                                "input_dir": "inputs",
+                                "output_dir": "outputs",
+                                "gages": {"option": "ids", "ids": ["01109403"]},
+                            },
+                            "forcings": {"gages": "all"},
+                            "calibration": {
+                                "optimizer": optimizer,
+                                "objective": {"function": "kge"},
+                            },
+                            "simulation": {
+                                "tasks": ["calibration", "validation"],
+                                "gages": "all",
+                                "time": {
+                                    "calibration": {
+                                        "start": "2015-10-01",
+                                        "spinup": "12 months",
+                                        "evaluation": "2 years",
+                                    }
+                                },
+                            },
+                            "formulations": {
+                                "pet_cfe": {
+                                    "models": "PET, CFE, T-route",
+                                    "selection": "all",
+                                }
+                            },
+                            "launcher": {"container": {"image": "sandbox.sif"}},
+                        }
+                    )
+                )
+                paths = launcher.generated_config_paths(root / "outputs", "01109403")
+
+                def load_and_generate():
+                    with patch.object(launcher, "REPO_ROOT", host):
+                        context = launcher.load_context(config_file, use_container=True)
+                    self.assertTrue(
+                        launcher.generated_configs_need_refresh(
+                            paths,
+                            expected_optimizer_settings=context.optimizer_settings,
+                        )
+                    )
+                    launcher.generate_config_files_for_gage(
+                        context,
+                        "pet_cfe",
+                        {"models": "PET, CFE, T-ROUTE"},
+                        "pet_cfe",
+                        "01109403",
+                        root / "outputs",
+                        root / "metadata",
+                        configure=False,
+                    )
+                    self.assertFalse(
+                        launcher.generated_configs_need_refresh(
+                            paths,
+                            expected_optimizer_settings=context.optimizer_settings,
+                        )
+                    )
+                    return context.calibration_workers
+
+                def pools_in_the_image():
+                    pools = set()
+                    for name in ("sandbox_main", "sandbox_restart", "sandbox_validation"):
+                        settings = launcher.load_calibration_settings(
+                            yaml.safe_load(paths[name].read_text()), paths[name], image
+                        )
+                        pools.add(launcher.optimizer_worker_count(settings))
+                    return pools
+
+                self.assertEqual(load_and_generate(), 6)
+                self.assertEqual(pools_in_the_image(), {6})
+
+                # An edit applies to neither until the launcher reads it again.
+                host_settings.write_text(
+                    yaml.safe_dump({"particles": 16, "pool": 8, "options": {"w": 0.9}})
+                )
+                self.assertEqual(pools_in_the_image(), {6})
+                self.assertEqual(load_and_generate(), 8)
+                self.assertEqual(pools_in_the_image(), {8})
 
     def test_stale_generated_configs_are_detected(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1238,11 +1365,7 @@ class TestLauncherSelection(unittest.TestCase):
         self.assertIn("--time=01:00:00", command)
         self.assertIn("--mem=4G", command)
 
-    def test_launcher_default_files_use_config_and_package_directories(self):
-        self.assertEqual(
-            launcher.default_config_file(),
-            launcher.LAUNCHER_CONFIG_DIR / "launcher_config.yaml",
-        )
+    def test_launcher_coordinator_uses_package_directory(self):
         self.assertTrue(
             (launcher.LAUNCHER_PACKAGE_DIR / "submit_launcher.sh").is_file()
         )
@@ -1759,15 +1882,30 @@ class TestLauncherSelection(unittest.TestCase):
                 }
             )
 
+    def test_local_status_without_squeue_does_not_require_a_username(self):
+        config = REPO_ROOT / "examples/tutorial/3_launcher/launcher_config.yaml"
+        context = launcher.load_context(config, status_only=True)
+        with (
+            patch.object(launcher.shutil, "which", return_value=None),
+            patch.object(launcher.getpass, "getuser") as getuser,
+        ):
+            statuses, error = launcher.collect_campaign_status(context)
+        getuser.assert_not_called()
+        self.assertIn("squeue", error)
+        self.assertEqual(len(statuses), 5)
+
     def test_active_slurm_jobs_use_requested_mpi_tasks(self):
-        with patch.object(
-            launcher.subprocess,
-            "check_output",
-            return_value=(
-                "101 pet_cfe_01109403 4 5 2026-08-25T01:00:00 RUNNING\n"
-                "102 pet_cfe_08070500 12 18 N/A PENDING\n"
-            ),
-        ) as check_output:
+        with (
+            patch.object(launcher.shutil, "which", return_value="/usr/bin/squeue"),
+            patch.object(
+                launcher.subprocess,
+                "check_output",
+                return_value=(
+                    "101 pet_cfe_01109403 4 5 2026-08-25T01:00:00 RUNNING\n"
+                    "102 pet_cfe_08070500 12 18 N/A PENDING\n"
+                ),
+            ) as check_output,
+        ):
             jobs = launcher.get_active_slurm_jobs()
 
         command = check_output.call_args.args[0]
@@ -4482,7 +4620,8 @@ class TestLauncherContainer(unittest.TestCase):
                 )
             )
 
-            context = launcher.load_context(config_file)
+            self.assertIsNone(launcher.load_context(config_file).container)
+            context = launcher.load_context(config_file, use_container=True)
 
             self.assertEqual(
                 context.container,
@@ -4592,6 +4731,42 @@ class TestLauncherContainer(unittest.TestCase):
                 ],
             )
 
+    def test_container_mounts_the_folder_pso_starts_from(self):
+        """ngen-cal only warns, and starts from the default parameters, when
+        it cannot read initialization.best_path."""
+        with tempfile.TemporaryDirectory() as tmp:
+            top = Path(tmp).resolve()
+            root = top / "campaign"
+            root.mkdir()
+            earlier = top / "earlier" / "pso_global_best"
+            earlier.mkdir(parents=True)
+            state = earlier / "a_parameter_df_state.parquet"
+            state.touch()
+            context = self.make_context(root)
+            campaign = [str(root / "outputs"), str(root / "inputs"), str(root)]
+            cases = [
+                (str(earlier), [str(earlier)]),
+                (str(state), [str(earlier)]),
+                ("~/earlier/pso_global_best", [str(earlier)]),
+                (str(root / "outputs" / "old"), []),
+                (str(top / "missing"), []),
+                ("earlier/pso_global_best", []),
+                (None, []),
+            ]
+            with patch.dict(os.environ, {"SANDBOX_DATA_DIR": "", "HOME": str(top)}):
+                for best_path, mounted in cases:
+                    with self.subTest(best_path=best_path):
+                        context.optimizer_settings = {
+                            "initialization": {"best_path": best_path}
+                        }
+                        self.assertEqual(
+                            launcher.container_bind_paths(context), campaign + mounted
+                        )
+                for settings in (None, {}, {"initialization": None}):
+                    with self.subTest(settings=settings):
+                        context.optimizer_settings = settings
+                        self.assertEqual(launcher.container_bind_paths(context), campaign)
+
     def test_container_never_mounts_the_root_folder(self):
         with tempfile.TemporaryDirectory() as tmp:
             context = self.make_context(Path(tmp).resolve())
@@ -4602,15 +4777,70 @@ class TestLauncherContainer(unittest.TestCase):
 
             self.assertNotIn("/", launcher.container_bind_paths(context))
 
-    def test_container_command_leaves_out_a_missing_data_folder(self):
+    def test_a_missing_data_folder_is_created_and_used(self):
+        """Without it, a first LSTM or dHBV download would go to the image's
+        read-only /data. Sandbox creates the folder itself on the host."""
+        for name, build in (
+            ("command", lambda context: launcher.sandbox_command(context, ["--conf"])),
+            ("job", launcher.write_slurm_worker_script),
+        ):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve() / "campaign"
+                root.mkdir()
+                context = self.make_context(root)
+                data = root.parent / "data" / "sandbox"
+                with patch.dict(os.environ, {"SANDBOX_DATA_DIR": str(data)}), \
+                        patch.object(launcher, "container_runtime", return_value="apptainer"):
+                    # A dry run shows the same command and creates nothing.
+                    shown = launcher.sandbox_command(context, ["--conf"], dryrun=True)
+                    self.assertFalse(data.exists())
+                    built = build(context)
+
+                self.assertTrue(data.is_dir())
+                text = shlex.join(built) if name == "command" else built.read_text()
+                for command in (shlex.join(shown), text):
+                    self.assertIn(f"--env SANDBOX_DATA_DIR={data}", command)
+                    self.assertIn(f"--bind {data}", command)
+
+    def test_check_reports_a_data_folder_that_cannot_be_created(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             context = self.make_context(root)
-            with patch.dict(os.environ, {"SANDBOX_DATA_DIR": str(root / "missing")}):
+            context.map_cfg = {"mapping": {}}
+            context.sandbox_cfg = {}
+            (root / "file").write_text("")
+            (root / "sandbox.sif").write_bytes(self.SIF_HEADER)
+            with patch.object(launcher, "container_runtime", return_value="apptainer"):
+                for value, valid in (
+                    ("", True),
+                    (str(root / "data"), True),
+                    (str(root / "new" / "folder"), True),
+                    (str(root / "file"), False),
+                    (str(root / "file" / "folder"), False),
+                ):
+                    with self.subTest(value=value), \
+                            patch.dict(os.environ, {"SANDBOX_DATA_DIR": value}):
+                        if valid:
+                            launcher.validate_launcher_resources(context)
+                            continue
+                        message = "SANDBOX_DATA_DIR cannot be created"
+                        with self.assertRaisesRegex(FileNotFoundError, message):
+                            launcher.validate_launcher_resources(context)
+                        with self.assertRaisesRegex(FileNotFoundError, message):
+                            launcher.sandbox_command(context, ["--conf"])
+            self.assertFalse((root / "new").exists())
+            # Runs on the host are not affected.
+            context.container = None
+            with patch.dict(os.environ, {"SANDBOX_DATA_DIR": str(root / "file")}):
+                launcher.validate_launcher_resources(context)
+
+    def test_without_a_data_folder_setting_nothing_is_passed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            context = self.make_context(Path(tmp).resolve())
+            with patch.dict(os.environ, {"SANDBOX_DATA_DIR": ""}):
                 command = launcher.container_command(context, "apptainer", [])
 
             self.assertNotIn("--env", command)
-            self.assertNotIn(str(root / "missing"), command)
 
     def test_singularity_is_used_without_apptainer(self):
         with patch.object(
@@ -4654,6 +4884,188 @@ class TestLauncherContainer(unittest.TestCase):
                 )
             launcher.validate_container_settings(None)
 
+    def test_preflight_rejects_a_file_that_is_not_an_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            image = root / "sandbox.sif"
+            context = self.make_context(root)
+            context.map_cfg = {"mapping": {}}
+            context.sandbox_cfg = {}
+            with patch.object(launcher, "container_runtime", return_value="apptainer"), \
+                    patch.dict(os.environ, {"SANDBOX_DATA_DIR": ""}):
+                for content, message in (
+                    (b"", "is empty"),
+                    (b"<html>Not found</html>" * 5, "is not an Apptainer image"),
+                ):
+                    image.write_bytes(content)
+                    with self.assertRaisesRegex(FileNotFoundError, message):
+                        launcher.validate_launcher_resources(context)
+                image.write_bytes(self.SIF_HEADER)
+                launcher.validate_launcher_resources(context)
+            # An image address is downloaded later.
+            address = launcher.ContainerSettings(image="docker://ghcr.io/x/y")
+            self.assertIsNone(launcher.container_image_problem(address))
+
+    SIF_HEADER = b"#!/usr/bin/env run-singularity\n".ljust(32, b"\0") + b"SIF_MAGIC\0"
+
+    def check_image(self, root, script, models="PET, CFE, T-route", record=False):
+        """check_container_image with ``script`` as the image's bash."""
+        tools = root / "bin"
+        tools.mkdir(exist_ok=True)
+        runtime = tools / "apptainer"
+        # Skip the options and the image; keep the program and its arguments.
+        runtime.write_text(
+            "#!/usr/bin/env bash\n"
+            'printf "%s\\n" "$@" > "$CALLS"\n'
+            'while [ "$1" != bash ]; do shift; done\n' + script
+        )
+        runtime.chmod(0o755)
+        context = self.make_context(root, image=str(root / "sandbox.sif"))
+        context.output_dir = root / "not_there_yet"
+        window = {"start": "2015-10-01", "spinup": "12 months", "evaluation": "2 years"}
+        context.sandbox_cfg = {
+            "general": {"input_dir": str(root / "inputs")},
+            "forcings": {
+                "gages": "all",
+                "time": {"start": "2014-10-01", "end": "2017-09-30"},
+            },
+            "calibration": {
+                "optimizer": {"algorithm": "dds", "iterations": 25},
+                "objective": {"function": "kge"},
+            },
+            "simulation": {"time": {"calibration": window}},
+        }
+        context.map_cfg = {
+            "formulations": {"one": {"models": models}, "two": {"models": models}},
+            "mapping": {"01109403": ["one", "two"], "01109404": ["one"]},
+        }
+        scenarios = (launcher.CalibrationScenario(name=None, calibration=window),)
+        context.calibration_scenarios = dict.fromkeys(context.map_cfg["mapping"], scenarios)
+        environment = {
+            "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+            "CALLS": str(root / "calls.txt"),
+            "SANDBOX_DATA_DIR": "",
+        }
+        output = StringIO()
+        with patch.dict(os.environ, environment), redirect_stdout(output):
+            launcher.check_container_image(context, record=record)
+        return output.getvalue(), (root / "calls.txt").read_text().splitlines()
+
+    # What the image's bash runs, with this checkout's sandbox.
+    REAL_SANDBOX = (
+        f'sandbox() {{ "{sys.executable}" -m sandbox_workflow.cli "$@"; }}\n'
+        'export -f sandbox\nexec "$@"\n'
+    )
+
+    def test_image_check_runs_the_images_sandbox_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            output, call = self.check_image(root, self.REAL_SANDBOX)
+
+            self.assertIn("accepts the campaign's configuration", output)
+            # One start, and one configuration for each formulation.
+            self.assertEqual(sum("formulation_" in item for item in call), 2)
+            self.assertIn(str(root / "inputs"), call)
+            # The output folder does not exist before the first run.
+            self.assertNotIn(str(root / "not_there_yet"), call)
+            self.assertFalse((root / "not_there_yet").exists())
+
+    def test_campaign_start_records_the_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            image = root / "sandbox.sif"
+            path = root / "not_there_yet" / "launcher" / "campaign_container_image.jsonl"
+
+            def start(commit, file_id, **options):
+                image.write_bytes(self.SIF_HEADER.ljust(48, b"\0") + bytes([file_id]) * 16)
+                # The labels Apptainer keeps in the image.
+                labels = root / "labels.json"
+                prefix = "org.opencontainers.image."
+                labels.write_text(
+                    json.dumps({prefix + "revision": commit, prefix + "version": "latest"}, indent=1)
+                )
+                with patch.object(launcher, "IMAGE_LABELS", str(labels)):
+                    return self.check_image(root, self.REAL_SANDBOX, **options)[0]
+
+            # sandbox-launcher check shows the image, and writes nothing.
+            self.assertIn("Image commit   : aaa", start("aaa", 1))
+            self.assertFalse(path.exists())
+
+            self.assertNotIn("WARNING", start("aaa", 1, record=True))
+            # The same build, pulled again, is not another image.
+            self.assertNotIn("WARNING", start("aaa", 2, record=True))
+            self.assertIn("not the one this campaign last", start("bbb", 3, record=True))
+            records = [json.loads(line) for line in path.read_text().splitlines()]
+            self.assertEqual([item["image_commit"] for item in records], ["aaa", "aaa", "bbb"])
+            self.assertEqual(records[0]["image"], str(image))
+            self.assertEqual(records[0]["image_version"], "latest")
+            self.assertEqual(records[0]["image_file_id"], "01010101-0101-0101-0101-010101010101")
+            self.assertEqual(records[0]["launcher_commit"], launcher.launcher_commit())
+
+    def test_an_image_without_labels_is_recorded_by_its_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "sandbox.sif").write_bytes(self.SIF_HEADER.ljust(48, b"\0") + b"\1" * 16)
+            output, _ = self.check_image(root, self.REAL_SANDBOX, record=True)
+            self.assertIn("unknown (the image has no commit label)", output)
+            path = root / "not_there_yet" / "launcher" / "campaign_container_image.jsonl"
+            record = json.loads(path.read_text())
+            self.assertIsNone(record["image_commit"])
+            self.assertTrue(record["image_file_id"])
+
+    def test_image_check_explains_what_is_wrong(self):
+        rejects = (
+            "echo 'Checked x: 1 error, 0 warnings'\n"
+            "echo '  ERROR   simulation.new_setting: unknown key'\nexit 1\n"
+        )
+        cases = [
+            # The image's Sandbox does not know a setting that this one does.
+            (rejects, "PET, CFE, T-route", RuntimeError, "(?s)new_setting.*another version"),
+            # An error of the configuration itself is not the image's fault.
+            (self.REAL_SANDBOX, "PET, NOPE", ValueError, "configuration has an error"),
+            ("echo 'squashfuse not found'\nexit 255\n", "PET, CFE, T-route",
+             RuntimeError, "(?s)does not run Sandbox.*exit code 255.*squashfuse"),
+            ("echo 'sandbox: command not found'\nexit 1\n", "PET, CFE, T-route",
+             RuntimeError, "does not run Sandbox"),
+            # Another image, whose entry point ignores the command.
+            ("echo hello\n", "PET, CFE, T-route", RuntimeError, "does not run Sandbox"),
+        ]
+        for script, models, error, message in cases:
+            with self.subTest(message=message), tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaisesRegex(error, message):
+                    self.check_image(Path(tmp).resolve(), script, models)
+
+    def test_image_check_runs_at_campaign_start_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            context = self.make_context(Path(tmp).resolve())
+            cycles = [launcher.LauncherCycleResult(True), launcher.LauncherCycleResult(False)]
+
+            def coordinate(**check):
+                with patch.dict(os.environ, {"SLURM_JOB_ID": "123"}), \
+                        patch.object(launcher, "runner", side_effect=cycles) as runner, \
+                        patch.object(launcher.time, "sleep"), \
+                        patch.object(launcher, "check_container_image", **check) as image, \
+                        redirect_stdout(StringIO()):
+                    try:
+                        launcher.run_persistent_coordinator(context)
+                    finally:
+                        coordinate.calls = image.call_count, runner.call_count
+                return coordinate.calls
+
+            # Once, not in each polling cycle.
+            self.assertEqual(coordinate(), (1, 2))
+            # A bad image stops the campaign, and its state file says why.
+            with self.assertRaisesRegex(RuntimeError, "bad image"):
+                coordinate(side_effect=RuntimeError("bad image"))
+            self.assertEqual(coordinate.calls, (1, 0))
+            state = launcher.read_coordinator_state(context)
+            self.assertEqual((state["state"], state["message"]), ("FAILED", "bad image"))
+            # The coordinator that takes over from this campaign's earlier one.
+            launcher.write_coordinator_state(
+                context, state="RENEWING", cycle=5, started_at="", successor_job_id="123"
+            )
+            self.assertEqual(coordinate(), (0, 2))
+
     def test_worker_script_runs_sandbox_in_the_container(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -4686,7 +5098,7 @@ class TestLauncherContainer(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             context = self.make_context(root, slurm={"environment": {"FOO": "a b"}})
-            with patch.dict(os.environ, {"SANDBOX_DATA_DIR": str(root / "missing")}):
+            with patch.dict(os.environ, {"SANDBOX_DATA_DIR": ""}):
                 path = launcher.write_slurm_worker_script(context)
             tools = root / "bin"
             tools.mkdir()
@@ -4727,6 +5139,63 @@ class TestLauncherContainer(unittest.TestCase):
                 ],
             )
 
+
+    KEY = "secret-key"
+
+    def fake_runtime(self, root, name="apptainer"):
+        """A container runtime that records its arguments and the key it gets."""
+        tools = root / "bin"
+        tools.mkdir()
+        fake = tools / name
+        fake.write_text(
+            "#!/usr/bin/env bash\n"
+            'printf "%s\\n" "$@" > "$CALLS"\n'
+            f'echo "KEY=${{{name.upper()}ENV_API_USGS_PAT-unset}}" > "$CALLS.key"\n'
+        )
+        fake.chmod(0o755)
+        return {"PATH": f"{tools}:/usr/bin:/bin", "CALLS": str(root / "calls")}
+
+    def test_worker_script_passes_the_usgs_key_without_showing_it(self):
+        for name in ("apptainer", "singularity"):
+            for key in (self.KEY, None):
+                with self.subTest(name=name, key=key), tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp).resolve()
+                    environment = self.fake_runtime(root, name)
+                    given = {"API_USGS_PAT": key} if key else {}
+                    with patch.dict(os.environ, given):
+                        path = launcher.write_slurm_worker_script(self.make_context(root))
+                    result = subprocess.run(
+                        ["bash", str(path)], check=True, capture_output=True, text=True,
+                        env={**environment, **given, "SANDBOX_FILE": "/x.yaml", "SANDBOX_STAGE": "calibration"},
+                    )
+                    self.assertEqual((root / "calls.key").read_text(), f"KEY={key or 'unset'}\n")
+                    for text in (path.read_text(), result.stdout, result.stderr, (root / "calls").read_text()):
+                        self.assertNotIn(self.KEY, text)
+
+    def test_direct_runs_pass_the_usgs_key_without_showing_it(self):
+        for where in ("environment", "profile", None):
+            with self.subTest(where=where), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                environment = self.fake_runtime(root)
+                context = self.make_context(root)
+                if where == "environment":
+                    environment["API_USGS_PAT"] = self.KEY
+                elif where == "profile":
+                    context.environment_script = root / "profile.sh"
+                    context.environment_script.write_text(f'export API_USGS_PAT="{self.KEY}"\n')
+                with patch.dict(os.environ, environment):
+                    command = launcher.command_with_launcher_environment(
+                        context, launcher.sandbox_command(context, ["--conf", "-i", "a b.yaml"])
+                    )
+                self.assertNotIn(self.KEY, " ".join(command))
+                subprocess.run(command, check=True, env=environment)
+                self.assertEqual((root / "calls.key").read_text(), f"KEY={self.KEY if where else 'unset'}\n")
+                self.assertEqual((root / "calls").read_text().splitlines()[-4:], ["sandbox", "--conf", "-i", "a b.yaml"])
+
+    def test_runs_on_the_host_are_not_wrapped_for_the_key(self):
+        with patch.dict(os.environ, {"API_USGS_PAT": self.KEY}):
+            command = launcher.command_with_launcher_environment(SimpleNamespace(), ["sandbox", "--conf"])
+        self.assertEqual(command, ["sandbox", "--conf"])
 
     def test_worker_script_passes_the_jobs_temporary_folder(self):
         """outputs.local_routing_output needs TMPDIR, which --cleanenv drops."""

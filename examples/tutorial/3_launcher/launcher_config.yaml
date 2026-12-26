@@ -1,21 +1,14 @@
 # NextGenSandbox tutorial, stage 3: five gages with Sandbox Launcher.
 #
 # Calibrates CFE on water year 2016 and validates it on water year 2017 for the
-# gages in gages.csv. Relative paths are taken from this file's folder.
+# gages in gages.csv, each after a 3-month spinup.
+# Relative paths are taken from this file's folder.
 #
-#   sandbox --subset -i examples/tutorial/3_launcher/launcher_config.yaml --jobs 5
-#   sandbox --forc   -i examples/tutorial/3_launcher/launcher_config.yaml --jobs 5
-#   sandbox download usgs_streamflow -i examples/tutorial/3_launcher/launcher_config.yaml --jobs 3
-#   sandbox-launcher check  --config examples/tutorial/3_launcher/launcher_config.yaml
-#   sandbox-launcher submit --config examples/tutorial/3_launcher/launcher_config.yaml
-#
-# launcher_config_container.yaml runs the same campaign in the container image.
-#
-# Guide: docs/tutorial_launcher.md
+# Step-by-step instructions: docs/tutorial_launcher.md
 
 general:
   input_dir: "input"
-  output_dir: "output/host"
+  output_dir: "output"
   resource_layout: gage
   domain: conus
   gages:
@@ -37,7 +30,7 @@ forcings:
   use_corrected: true
   rechunk: true
   time:
-    start: "2015-10-01"
+    start: "2015-07-01"
     end: "2017-09-30 23:00:00"
   gages: all
 
@@ -68,15 +61,15 @@ simulation:
   tasks: [calibration, validation]
   gages: all
   time:
-    calibration:
-      start: "2015-10-01"
+    calibration:         # scored on water year 2016
+      start: "2015-07-01"
       spinup: "3 months"
-      evaluation: "9 months"
-    validations:
+      evaluation: "1 year"
+    validations:         # scored on water year 2017
       - name: validation
-        start: "2016-10-01"
+        start: "2016-07-01"
         spinup: "3 months"
-        evaluation: "9 months"
+        evaluation: "1 year"
   outputs:
     divide_variables: {}
   partitioning:
@@ -86,6 +79,10 @@ simulation:
 
 launcher:
   campaign_name: tutorial
+
+  # Optional: override the image path for sandbox-launcher --container.
+  # container:
+  #   image: "../../../nextgen-sandbox.sif"
 
   # sandbox-launcher run --backend local
   local:

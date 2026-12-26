@@ -178,19 +178,35 @@ Both choose one series for gages with several discharge series; see
 
 ### API key
 
-Each user needs their own free API key. Register at
-<https://api.waterdata.usgs.gov/signup/>, then add the key to
-`sandbox_settings.sh` in the NextGenSandbox folder and load it:
+You don't need a key for installation, the offline example, or downloading
+the shared datasets. Sandbox can request USGS observations without a key,
+but the [request limit](#request-limits) is low. We recommend a personal
+[free USGS API key](https://api.waterdata.usgs.gov/signup/) for campaigns
+and shared networks, especially on HPC.
+
+**Native or HPC container:** Add this line to `sandbox_settings.sh` (or the
+settings file selected by `SANDBOX_SETTINGS`), replacing `your-key`:
 
 ```bash
-export API_USGS_PAT="your-key"     # in sandbox_settings.sh
-source ./sandbox_activate.sh
+export API_USGS_PAT="your-key"
 ```
 
-`sandbox_settings.sh` is ignored by Git. Do not share a key or put it in a
-committed file: the limit applies per key, so users sharing one key share one
-allowance. Launcher jobs inherit the key from the shell that submits them. The
-R subset scripts read the same variable.
+From the repository folder, run `source ./sandbox_activate.sh` to load it.
+The HPC container commands forward the key from the host.
+
+**Docker:** In the host terminal, run the following command, paste the key
+when the terminal waits, and press Enter. The key won't appear on screen.
+
+```bash
+read -s API_USGS_PAT && export API_USGS_PAT
+```
+
+Start the container from that terminal using the tutorial's `docker run`
+command with `-e API_USGS_PAT`. If the container was already open, exit and
+reopen it to pass in the key.
+
+Keep your key out of project YAML files and version control. The R subset
+scripts and Launcher jobs use the same variable.
 
 ### Request limits
 
@@ -199,8 +215,7 @@ R subset scripts read the same variable.
 | With an API key | 1,000 per key |
 | Without a key | A few per IP address |
 
-Without a key, the Sandbox works for a quick test with one or two gages and
-little more. On an HPC cluster, the login and compute nodes often reach the
+On an HPC cluster, the login and compute nodes often reach the
 internet through one shared address, so every user without a key draws on the
 same small allowance.
 
@@ -214,7 +229,7 @@ the `observations` block, instead of having every calibration job request them.
 The download utility, the calibration plugin, and the basin-area and subset
 scripts explain USGS key and limit failures:
 
-- **Limit reached without a key:** the message gives the three steps above.
+- **Limit reached without a key:** [set a key](#api-key) and repeat the request.
 - **Limit reached with a key:** wait for the limit to reset, at most an hour.
 - **Key refused:** the key in `API_USGS_PAT` is mistyped, expired, or revoked;
   check it in `sandbox_settings.sh` or register a new one.

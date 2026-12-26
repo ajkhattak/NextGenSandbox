@@ -46,7 +46,7 @@ class TestDerivedDivideAttributes(unittest.TestCase):
             stop_if_attributes_missing(params, "conus.gpkg")
         message = str(stop.exception)
         self.assertIn("conus.gpkg has no width_dist, giuh, N_nash_surface, K_nash_surface", message)
-        self.assertIn("https://zenodo.org/records/25265509", message)
+        self.assertIn("https://zenodo.org/records/25584824", message)
         self.assertIn("compute_divide_attributes: true", message)
 
 

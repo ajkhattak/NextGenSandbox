@@ -235,10 +235,16 @@ checkout_commit() {
     local repo_dir="$1"
     local commit="$2"
     local label="$3"
+    local -a fetch_options=(--no-tags)
 
     if ! git -C "$repo_dir" cat-file -e "${commit}^{commit}" 2>/dev/null; then
+        # Keep new and shallow checkouts small without truncating existing full clones.
+        if [ "$(git -C "$repo_dir" rev-parse --is-shallow-repository)" = true ] \
+            || ! git -C "$repo_dir" rev-parse --verify HEAD >/dev/null 2>&1; then
+            fetch_options+=(--depth 1)
+        fi
         echo "Fetching pinned $label commit: $commit"
-        git -C "$repo_dir" fetch origin "$commit" || return 1
+        git -C "$repo_dir" fetch "${fetch_options[@]}" origin "$commit" || return 1
     fi
 
     echo "Checking out pinned $label commit: $commit"
@@ -254,7 +260,7 @@ checkout_pinned_submodule() {
     if [ -e "$submodule_path/.git" ]; then
         require_clean_checkout "$submodule_path" "$label" || return 1
     else
-        git submodule update --init "$submodule_path" || return 1
+        git submodule update --init --depth 1 "$submodule_path" || return 1
     fi
 
     checkout_commit "$submodule_path" "$commit" "$label"
@@ -274,7 +280,8 @@ clone_pinned() {
         return 1
     else
         echo "Cloning $label source: $repo_url"
-        git clone --no-checkout "$repo_url" "$dest_dir" || return 1
+        git init --quiet "$dest_dir" || return 1
+        git -C "$dest_dir" remote add origin "$repo_url" || return 1
     fi
 
     checkout_commit "$dest_dir" "$commit" "$label"
@@ -283,6 +290,7 @@ clone_pinned() {
 # Clone ngen or restore an existing clone to the revision tested with Sandbox.
 checkout_pinned_ngen() {
     local dest_dir="$1"
+    local -a submodule_options=()
 
     if [ -d "$dest_dir/.git" ]; then
         if ! git -C "$dest_dir" diff --quiet --ignore-submodules=all \
@@ -296,18 +304,16 @@ checkout_pinned_ngen() {
         return 1
     else
         echo "Cloning pinned ngen source: $NGEN_REPOSITORY"
-        git clone --no-checkout "$NGEN_REPOSITORY" "$dest_dir" || return 1
+        git init --quiet "$dest_dir" || return 1
+        git -C "$dest_dir" remote add origin "$NGEN_REPOSITORY" || return 1
     fi
 
-    if ! git -C "$dest_dir" cat-file -e "${NGEN_COMMIT}^{commit}" 2>/dev/null; then
-        echo "Fetching pinned ngen commit: $NGEN_COMMIT"
-        git -C "$dest_dir" fetch origin "$NGEN_COMMIT" || return 1
+    checkout_commit "$dest_dir" "$NGEN_COMMIT" ngen || return 1
+    if [ "$(git -C "$dest_dir" rev-parse --is-shallow-repository)" = true ]; then
+        submodule_options+=(--depth 1)
     fi
-
-    echo "Checking out pinned ngen commit: $NGEN_COMMIT"
-    git -C "$dest_dir" checkout --detach "$NGEN_COMMIT" || return 1
     git -C "$dest_dir" submodule sync --recursive || return 1
-    git -C "$dest_dir" submodule update --init --recursive || return 1
+    git -C "$dest_dir" submodule update --init --recursive "${submodule_options[@]}" || return 1
 }
 
 build_ngen()

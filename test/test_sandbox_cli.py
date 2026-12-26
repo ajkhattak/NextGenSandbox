@@ -11,6 +11,19 @@ from sandbox_workflow import cli as sandbox
 
 
 class TestSandboxCommandLine(unittest.TestCase):
+    def test_container_prefix_delegates_before_native_processing(self):
+        root = Path(__file__).resolve().parents[1]
+        args = ["--container", "--conf", "-i", "my config.yaml"]
+        with (
+            patch.dict(os.environ, SANDBOX_DIR=str(root)),
+            patch.object(sys, "argv", ["sandbox", *args]),
+            patch.object(os, "execv", side_effect=SystemExit) as run,
+            self.assertRaises(SystemExit),
+        ):
+            sandbox.main()
+        wrapper = root / "scripts/bootstrap/container-cli/sandbox"
+        run.assert_called_once_with(wrapper, [str(wrapper), *args])
+
     def test_missing_config_file_exits_with_command_line_error(self):
         missing_config = "/tmp/nextgensandbox-missing-config.yaml"
         stderr = io.StringIO()
@@ -19,7 +32,7 @@ class TestSandboxCommandLine(unittest.TestCase):
             sys,
             "argv",
             ["sandbox", "--conf", "-i", missing_config],
-        ), redirect_stderr(stderr), self.assertRaises(SystemExit) as raised:
+        ), patch.object(sandbox, "check_environment_loaded"), redirect_stderr(stderr), self.assertRaises(SystemExit) as raised:
             sandbox.main()
 
         self.assertEqual(raised.exception.code, 2)
@@ -57,6 +70,7 @@ class TestSandboxCommandLine(unittest.TestCase):
             seen = {}
             with (
                 patch.object(sys, "argv", ["sandbox", "--subset", "-i", str(config), "--jobs", "3", "--resume"]),
+                patch.object(sandbox, "check_environment_loaded"),
                 patch.object(sandbox, "check_config_before_run") as checked,
                 patch.object(sandbox.network_check, "check_data_sources", return_value=None),
                 patch.object(sandbox.datasets, "resolve_hydrofabric", return_value=Path("/data/hf.gpkg")) as resolved,
@@ -84,6 +98,7 @@ class TestSandboxCommandLine(unittest.TestCase):
             stderr = io.StringIO()
             with (
                 patch.object(sys, "argv", ["sandbox", "--forc", "-i", str(config), "--jobs", "2"]),
+                patch.object(sandbox, "check_environment_loaded"),
                 patch.object(sandbox, "check_config_before_run"),
                 patch.object(sandbox.network_check, "check_data_sources", return_value="ERROR: cannot reach"),
                 patch.object(sandbox.batch, "run_batch") as run_batch,
@@ -96,8 +111,61 @@ class TestSandboxCommandLine(unittest.TestCase):
         run_batch.assert_not_called()
 
 
-if __name__ == "__main__":
-    unittest.main()
+class TestEnvironmentLoaded(unittest.TestCase):
+    """A shell that inherits the variables of sandbox_activate.sh but not the modules."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.mpirun = self.tool("openmpi")
+        names = ("SANDBOX_DIR", "SANDBOX_BUILD_DIR", "SANDBOX_DATA_DIR", "NGEN_DIR", "SANDBOX_ENV", "FORCING_ENV")
+        self.environ = {name: str(self.root) for name in names}
+
+    def tool(self, folder):
+        path = self.root / folder / "mpirun"
+        path.parent.mkdir()
+        path.write_text("#!/bin/sh\n")
+        path.chmod(0o755)
+        return path
+
+    def check(self, path, **environ):
+        err = io.StringIO()
+        with patch.dict(os.environ, {**self.environ, "PATH": str(path), **environ}, clear=True), redirect_stderr(err):
+            sandbox.check_environment_loaded()
+        return err.getvalue()
+
+    def test_loaded_environment_passes(self):
+        self.assertEqual(self.check(self.mpirun.parent, SANDBOX_MPIRUN=str(self.mpirun)), "")
+
+    def test_computer_without_mpi_passes(self):
+        self.assertEqual(self.check("/nowhere"), "")
+
+    def test_missing_modules_stop_with_the_command_to_run(self):
+        with self.assertRaises(SystemExit) as raised:
+            self.check("/nowhere", SANDBOX_MPIRUN=str(self.mpirun))
+        self.assertIn("only partly loaded", raised.exception.code)
+        self.assertIn(f"source {self.root}/sandbox_activate.sh", raised.exception.code)
+
+    def test_another_mpirun_only_warns(self):
+        other = self.tool("system")
+        self.assertIn(f"mpirun is now {other}", self.check(other.parent, SANDBOX_MPIRUN=str(self.mpirun)))
+        # A module loaded on top of the environment's own was chosen on purpose.
+        both = f"{other.parent}:{self.mpirun.parent}"
+        self.assertEqual(self.check(both, SANDBOX_MPIRUN=str(self.mpirun)), "")
+
+    def test_every_step_stops_before_reading_the_configuration(self):
+        for step in ("--subset", "--forc", "--conf", "--run", "--dryrun"):
+            with (
+                self.subTest(step=step),
+                patch.dict(os.environ, {**self.environ, "PATH": "/nowhere", "SANDBOX_MPIRUN": str(self.mpirun)}, clear=True),
+                patch.object(sys, "argv", ["sandbox", step, "-i", __file__]),
+                patch.object(sandbox, "check_config_before_run") as checked,
+                self.assertRaises(SystemExit) as raised,
+            ):
+                sandbox.main()
+            self.assertIn("only partly loaded", raised.exception.code)
+            checked.assert_not_called()
 
 
 class TestOtherSandboxEnvironment(unittest.TestCase):
@@ -130,3 +198,7 @@ class TestOtherSandboxEnvironment(unittest.TestCase):
             self.assertEqual(raised.exception.code, 1)
             self.assertIn(f"LD_LIBRARY_PATH: {other}", out.getvalue())
             self.assertIn("source ./sandbox_activate.sh", out.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

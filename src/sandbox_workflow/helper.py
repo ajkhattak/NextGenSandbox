@@ -244,10 +244,9 @@ def prepare_basin_partitioning(
     create_par_file=True,
     config_dir=None,
 ):
-    import numpy as np
-    import geopandas as gpd
-
-    nexus     = gpd.read_file(gpkg_file, layer='nexus')
+    import math
+    import sqlite3
+    from contextlib import closing
 
     par_mode     = partitioning.get("mode", "serial").lower()
     max_nexus_per_proc = int(partitioning.get("max_nexus_per_proc", 20))
@@ -264,7 +263,11 @@ def prepare_basin_partitioning(
             f"Parallel mode requires max_procs > 1, got {max_procs}"
         )
 
-    num_cpus = min(max_procs, int(np.ceil(len(nexus) / max_nexus_per_proc)) )
+    # Partition sizing only needs the row count, not the nexus geometries.
+    uri = Path(gpkg_file).resolve().as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        nexus_count = db.execute("SELECT COUNT(*) FROM nexus").fetchone()[0]
+    num_cpus = min(max_procs, math.ceil(nexus_count / max_nexus_per_proc))
 
     if not create_par_file:
         return num_cpus

@@ -82,46 +82,43 @@ class TestValidation(unittest.TestCase):
 
 
 class TestLauncherTutorial(unittest.TestCase):
-    """examples/tutorial/3_launcher: one campaign, on the host and in the container."""
+    """examples/tutorial/3_launcher: one campaign, with or without the container."""
 
     FOLDER = REPO / "examples" / "tutorial" / "3_launcher"
-    FILES = ("launcher_config.yaml", "launcher_config_container.yaml")
+    CONFIG = FOLDER / "launcher_config.yaml"
     GAGES = ["02082950", "08023080", "08050840", "08070500", "08166200"]
+    CONTAINER_LINES = '  # container:\n  #   image: "../../../nextgen-sandbox.sif"\n'
 
-    def test_both_configurations_validate_and_read_the_gage_file(self):
-        for name in self.FILES:
-            with self.subTest(name=name):
-                with mock.patch.dict(os.environ, {"NGEN_DIR": str(REPO / "extern" / "ngen")}):
-                    report = config_schema.check_config(self.FOLDER / name, REPO)
-                self.assertEqual(report.errors, [], report.format())
-                ctx = launcher_cli.load_context(self.FOLDER / name)
-                self.assertEqual(list(ctx.map_cfg["mapping"]), self.GAGES)
+    def check(self, path, *, use_container=False):
+        with mock.patch.dict(os.environ, {"NGEN_DIR": str(REPO / "extern" / "ngen")}):
+            report = config_schema.check_config(path, REPO)
+        self.assertEqual(report.errors, [], report.format())
+        ctx = launcher_cli.load_context(path, use_container=use_container)
+        self.assertEqual(list(ctx.map_cfg["mapping"]), self.GAGES)
+        return ctx
 
-    def test_only_the_container_settings_and_output_differ(self):
-        host, container = (yaml.safe_load((self.FOLDER / name).read_text()) for name in self.FILES)
-        self.assertEqual(
-            container["launcher"].pop("container"), {"image": "../../../nextgen-sandbox.sif"}
-        )
-        for config, output, campaign in (
-            (host, "output/host", "tutorial"),
-            (container, "output/container", "tutorial_container"),
-        ):
-            self.assertEqual(config["general"].pop("output_dir"), output)
-            self.assertEqual(config["launcher"].pop("campaign_name"), campaign)
-        self.assertEqual(host, container)
+    def test_the_configuration_validates_and_reads_the_gage_file(self):
+        self.assertIsNone(self.check(self.CONFIG).container)
 
-    def test_the_image_is_in_the_repository_folder(self):
-        ctx = launcher_cli.load_context(self.FOLDER / "launcher_config_container.yaml")
-        self.assertEqual(Path(ctx.container.image), REPO / "nextgen-sandbox.sif")
+    def test_uncommenting_the_container_lines_uses_the_image_in_the_repository_folder(self):
+        text = self.CONFIG.read_text()
+        self.assertEqual(text.count(self.CONTAINER_LINES), 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp).resolve() / "examples" / "tutorial" / "3_launcher"
+            folder.mkdir(parents=True)
+            (folder / "gages.csv").write_text((self.FOLDER / "gages.csv").read_text())
+            path = folder / "launcher_config.yaml"
+            path.write_text(text.replace(self.CONTAINER_LINES, self.CONTAINER_LINES.replace("# ", "")))
+            self.assertIsNone(self.check(path).container)
+            ctx = self.check(path, use_container=True)
+            self.assertEqual(Path(ctx.container.image), Path(tmp).resolve() / "nextgen-sandbox.sif")
 
     def test_the_inputs_cover_both_periods(self):
-        config = yaml.safe_load((self.FOLDER / "launcher_config.yaml").read_text())
-        guide = (REPO / "docs" / "tutorial_launcher.md").read_text()
+        config = yaml.safe_load(self.CONFIG.read_text())
         self.assertEqual(
-            config["forcings"]["time"], {"start": "2015-10-01", "end": "2017-09-30 23:00:00"}
+            config["forcings"]["time"], {"start": "2015-07-01", "end": "2017-09-30 23:00:00"}
         )
-        self.assertIn('--start "2015-10-01 00:00:00" --end "2017-09-30 23:00:00"', guide)
-        self.assertEqual(config["simulation"]["time"]["calibration"]["start"], "2015-10-01")
+        self.assertEqual(config["simulation"]["time"]["calibration"]["start"], "2015-07-01")
 
 
 class TestSameReadingAsTheLauncher(unittest.TestCase):
@@ -180,7 +177,10 @@ class TestDerivedFile(unittest.TestCase):
     def test_a_sandbox_configuration_with_full_paths_is_used_as_it_is(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "my_project.yaml"
-            path.write_text((REPO / "configs" / "sandbox_config.yaml").read_text())
+            config = yaml.safe_load((REPO / "configs" / "sandbox_config.yaml").read_text())
+            config["general"]["input_dir"] = str(Path(tmp) / "input")
+            config["general"]["output_dir"] = str(Path(tmp) / "output")
+            path.write_text(yaml.safe_dump(config, sort_keys=False))
             self.assertEqual(launcher_files.sandbox_config_file(path), path)
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["my_project.yaml"])
 

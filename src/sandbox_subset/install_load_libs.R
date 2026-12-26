@@ -50,6 +50,11 @@ message("Platform: ", os_type)
 
 options(repos = c(CRAN = "https://cloud.r-project.org"))
 
+# R stops a download after 60 seconds by default, too short for zonal and
+# WhiteboxTools (about 25 MB each) on a slow connection. A longer limit set with
+# R_DEFAULT_INTERNET_TIMEOUT is kept.
+options(timeout = max(600, getOption("timeout")))
+
 build_jobs <- suppressWarnings(as.integer(
   Sys.getenv("SANDBOX_BUILD_JOBS", unset = "2")
 ))
@@ -263,6 +268,13 @@ if (any(missing_github)) {
     "Missing required GitHub package(s): ",
     paste(names(missing_github)[missing_github], collapse = ", "),
     "\n",
+    if (mode == "install") {
+      paste0(
+        "If a download failed above, run the same command again. R stops a download after ",
+        getOption("timeout"), " seconds;\non a slow connection, allow more time first: ",
+        "export R_DEFAULT_INTERNET_TIMEOUT=1800\n"
+      )
+    },
     install_hint
   )
 }

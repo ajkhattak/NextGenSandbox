@@ -12,9 +12,12 @@ import os
 import re
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
+import tempfile
 import time
+import uuid
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import datetime
@@ -25,7 +28,6 @@ import yaml
 
 LAUNCHER_PACKAGE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = Path(__file__).resolve().parents[3]
-LAUNCHER_CONFIG_DIR = REPO_ROOT / "configs" / "launcher"
 CAMPAIGN_STATUS_ORDER = (
     "COMPLETED",
     "RUNNING",
@@ -87,6 +89,7 @@ HARD_FAILURE_STATES = {
 from sandbox_workflow import helper
 from sandbox_workflow.config_schema import check_launcher_sandbox_config
 from sandbox_workflow.config_paths import (  # how sandbox reads paths too
+    existing_folder,
     named_folders,
     resolve_config_paths,
     resolve_path,
@@ -123,10 +126,19 @@ from sandbox_workflow.time_windows import (
 # Container runtimes, in the order tried: Apptainer, then SingularityCE.
 CONTAINER_RUNTIMES = ("apptainer", "singularity")
 
+# The user's USGS API key, for runs that download observations. It is passed into
+# the container as APPTAINERENV_<name>: --env would show it in the process list.
+CONTAINER_KEY = "API_USGS_PAT"
+MAKE_IMAGE = (
+    "Make it from the image of the version you run the launcher from: "
+    "apptainer pull --force nextgen-sandbox.sif "
+    "docker://ghcr.io/ajkhattak/nextgen-sandbox"
+)
+
 
 @dataclass(frozen=True)
 class ContainerSettings:
-    """launcher.container: run every sandbox command in an Apptainer image."""
+    """Image and mounts for sandbox-launcher --container."""
 
     # A .sif file (absolute) or an image URI such as docker://ghcr.io/...
     image: str
@@ -170,6 +182,9 @@ class LauncherContext:
     slurm: dict[str, Any]
     skipped_scenarios: tuple["SkippedScenario", ...] = ()
     container: ContainerSettings | None = None
+    # The PSO settings behind calibration_workers; None for DDS. Each gage's
+    # configuration names a saved copy, so its job runs with the same values.
+    optimizer_settings: dict[str, Any] | None = None
 
     @property
     def log_dir(self) -> Path:
@@ -293,14 +308,23 @@ def command_with_launcher_environment(
     ctx: LauncherContext,
     command: list[str],
 ) -> list[str]:
-    """Run a child command after sourcing the configured runtime profile."""
+    """Run a child command after sourcing the configured runtime profile. A
+    container also gets the USGS API key, which may be set in that profile."""
     environment_script = getattr(ctx, "environment_script", None)
+    pass_key = ""
+    if command[0] in CONTAINER_RUNTIMES:
+        pass_key = (
+            f'if [ -n "${{{CONTAINER_KEY}:-}}" ]; then '
+            f'export "{command[0].upper()}ENV_{CONTAINER_KEY}=${CONTAINER_KEY}"; fi; '
+        )
     if environment_script is None:
-        return command
+        if not pass_key:
+            return command
+        return ["bash", "-c", pass_key + 'exec "$@"', "sandbox-container", *command]
     return [
         "bash",
         "-c",
-        'source "$1" || exit $?; shift; exec "$@"',
+        'source "$1" || exit $?; shift; ' + pass_key + 'exec "$@"',
         "sandbox-profile",
         str(environment_script),
         *command,
@@ -314,30 +338,77 @@ def container_runtime() -> str:
             return name
     raise FileNotFoundError(
         "launcher.container needs Apptainer (or SingularityCE), but neither "
-        "apptainer nor singularity was found in PATH. On HPC, load its module "
-        "in sandbox_settings.sh (or in launcher.environment_script)."
+        "apptainer nor singularity was found in PATH. Run `source "
+        "./sandbox_activate.sh` from the NextGenSandbox folder in this shell. If "
+        "it is still missing, load its module in sandbox_settings.sh (or in "
+        "launcher.environment_script)."
     )
 
 
 def container_data_dir(ctx: LauncherContext) -> Path | None:
-    """The host's data folder, used in the container instead of /data."""
+    """The host's data folder, used in the container instead of /data, which
+    is read-only there. It may not exist yet: see create_container_data_dir."""
     value = os.environ.get("SANDBOX_DATA_DIR")
-    if not value:
+    return Path(value).expanduser().resolve() if value else None
+
+
+def container_data_dir_problem(ctx: LauncherContext) -> str | None:
+    """Why the data folder is missing and cannot be created, or None."""
+    data_dir = container_data_dir(ctx)
+    if data_dir is None or os.path.isdir(data_dir):
         return None
-    path = Path(value).expanduser().resolve()
-    return path if path.is_dir() else None
+    parent = data_dir
+    # os.path: a folder that may not be read counts as missing, not an error.
+    while not os.path.exists(parent):
+        parent = parent.parent
+    if os.path.isdir(parent) and os.access(parent, os.W_OK | os.X_OK):
+        return None
+    return (
+        f"SANDBOX_DATA_DIR cannot be created: {data_dir} ({parent} is not a "
+        "folder you can write to). Set it in sandbox_settings.sh to a folder "
+        "that exists or that you can create."
+    )
+
+
+def create_container_data_dir(ctx: LauncherContext) -> None:
+    """Create a missing data folder, as Sandbox does on the host when it first
+    downloads data: a container can only mount a folder that exists."""
+    data_dir = container_data_dir(ctx)
+    if data_dir is None or os.path.isdir(data_dir):
+        return
+    problem = container_data_dir_problem(ctx)
+    if problem is not None:
+        raise FileNotFoundError(problem)
+    data_dir.mkdir(parents=True, exist_ok=True)
+    print(f"[INFO] Created the data folder (SANDBOX_DATA_DIR): {data_dir}")
+
+
+def pso_start_folder(ctx: LauncherContext) -> Path | None:
+    """The folder of initialization.best_path in the PSO settings, if it is a
+    full path that exists: the earlier run the swarm starts from."""
+    settings = getattr(ctx, "optimizer_settings", None) or {}
+    initialization = settings.get("initialization")
+    if not isinstance(initialization, dict) or not initialization.get("best_path"):
+        return None
+    path = Path(str(initialization["best_path"])).expanduser()
+    return existing_folder(str(path)) if path.is_absolute() else None
 
 
 def container_bind_paths(ctx: LauncherContext) -> list[str]:
     """Host folders mounted at the same path, so configuration paths work:
     the campaign's, the data folder, those of the files the configuration
-    names (forcing, observations, geopackages, ...), and container.bind."""
+    names (forcing, observations, geopackages, ...) and the PSO settings'
+    best_path, and container.bind."""
     folders = [ctx.output_dir, ctx.input_dir, ctx.launcher_dir]
     data_dir = container_data_dir(ctx)
     if data_dir is not None:
         folders.append(data_dir)
     paths = [str(Path(folder).expanduser().resolve()) for folder in folders]
-    for folder in named_folders(getattr(ctx, "sandbox_cfg", None)):
+    named = named_folders(getattr(ctx, "sandbox_cfg", None))
+    pso_start = pso_start_folder(ctx)
+    if pso_start is not None:
+        named.append(pso_start)
+    for folder in named:
         # Second, the real folder: a link inside a mounted folder leads there.
         for path in (folder, folder.resolve()):
             if not any(path.is_relative_to(mounted) for mounted in paths):
@@ -367,6 +438,9 @@ def container_command(
     runtime: str,
     args: list[str],
     temporary_dir: str | None = None,
+    *,
+    program: str = "sandbox",
+    bind_paths: list[str] | None = None,
 ) -> list[str]:
     """``<runtime> run`` of the image's entry point, which loads the Sandbox
     environment, with a clean environment (no host Sandbox, LD_PRELOAD or
@@ -375,11 +449,11 @@ def container_command(
     data_dir = container_data_dir(ctx)
     if data_dir is not None:
         command.extend(["--env", f"SANDBOX_DATA_DIR={data_dir}"])
-    for path in container_bind_paths(ctx):
+    for path in container_bind_paths(ctx) if bind_paths is None else bind_paths:
         command.extend(["--bind", path])
     if temporary_dir is not None:
         command.extend(["--env", f"TMPDIR={temporary_dir}", "--bind", temporary_dir])
-    command.extend([ctx.container.image, "sandbox", *args])
+    command.extend([ctx.container.image, program, *args])
     return command
 
 
@@ -400,11 +474,207 @@ def sandbox_command(
         )
     else:
         runtime = container_runtime()
+        create_container_data_dir(ctx)
     return container_command(ctx, runtime, args, container_temporary_dir())
 
 
-def default_config_file() -> Path:
-    return LAUNCHER_CONFIG_DIR / "launcher_config.yaml"
+def container_image_problem(container: ContainerSettings) -> str | None:
+    """Why the image file cannot be an Apptainer image, from its first bytes."""
+    if not container.image_is_file:
+        return None
+    try:
+        with open(container.image, "rb") as file:
+            header = file.read(42)
+    except OSError as error:
+        return f"launcher.container.image cannot be read: {error}"
+    if header[32:41] == b"SIF_MAGIC":
+        return None
+    what = "is empty" if not header else "is not an Apptainer image file (.sif)"
+    return f"launcher.container.image {what}: {container.image}. {MAKE_IMAGE}"
+
+
+# Where Apptainer keeps the labels of the Docker image it converted. The marks
+# separate them from the other output of the image check.
+IMAGE_LABELS = "/.singularity.d/labels.json"
+LABEL_MARKS = ("<<<image-labels", "image-labels>>>")
+
+
+def container_image_record_path(ctx: LauncherContext) -> Path:
+    return ctx.output_dir / "launcher" / f"{ctx.campaign_name}_container_image.jsonl"
+
+
+def container_image_id(container: ContainerSettings) -> str | None:
+    """The ID that Apptainer gave the image file when it made it."""
+    if not container.image_is_file:
+        return None
+    try:
+        with open(container.image, "rb") as file:
+            header = file.read(64)
+    except OSError:
+        return None
+    if header[32:41] != b"SIF_MAGIC" or len(header) < 64:
+        return None
+    return str(uuid.UUID(bytes=header[48:64]))
+
+
+def split_image_labels(output: str) -> tuple[dict[str, str], str]:
+    """The image's labels, and the output of the image check without them."""
+    begin, end = LABEL_MARKS
+    match = re.search(rf"^{begin}\n(.*?)\n?{end}\n", output, re.DOTALL | re.MULTILINE)
+    if match is None:
+        return {}, output
+    try:
+        labels = json.loads(match.group(1))
+    except json.JSONDecodeError:
+        labels = {}
+    return (
+        labels if isinstance(labels, dict) else {},
+        output[: match.start()] + output[match.end():],
+    )
+
+
+def launcher_commit() -> str | None:
+    """The commit of the repository this launcher runs from."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+        )
+    except OSError:
+        return None
+    return result.stdout.strip() or None if result.returncode == 0 else None
+
+
+def report_container_image(
+    ctx: LauncherContext, labels: dict[str, str], *, record: bool
+) -> None:
+    """Show which build the image is and, when a campaign starts, add it to the
+    campaign's record, so that its results can be reproduced later."""
+    prefix = "org.opencontainers.image."
+    image = {
+        "started_at": datetime.now().astimezone().isoformat(),
+        "image": ctx.container.image,
+        "image_commit": labels.get(prefix + "revision"),
+        "image_version": labels.get(prefix + "version"),
+        "image_created": labels.get(prefix + "created"),
+        "image_file_id": container_image_id(ctx.container),
+        "launcher_commit": launcher_commit(),
+    }
+    print(f"[INFO] Image commit   : {image['image_commit'] or 'unknown (the image has no commit label)'}")
+    print(f"[INFO] Launcher commit: {image['launcher_commit'] or 'unknown'}")
+    if not record:
+        return
+    path = container_image_record_path(ctx)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_file():
+        lines = path.read_text().splitlines()
+        try:
+            previous = json.loads(lines[-1]) if lines else {}
+        except json.JSONDecodeError:
+            previous = {}
+        # The commit tells more: another file of the same commit is the same
+        # build, pulled again.
+        both_have_commit = previous.get("image_commit") and image["image_commit"]
+        key = "image_commit" if both_have_commit else "image_file_id"
+        if previous.get(key) and previous[key] != image[key]:
+            print(
+                "[WARNING] The container image is not the one this campaign last "
+                "started with. Its results come from both; see "
+                f"{path}",
+                flush=True,
+            )
+    with path.open("a") as file:
+        file.write(json.dumps(image) + "\n")
+
+
+def check_container_image(ctx: LauncherContext, *, record: bool = False) -> None:
+    """Start the image once and let its own Sandbox check a configuration of
+    each formulation, the files the launcher hands to it. This finds an image
+    that cannot run here, is not NextGenSandbox's, or is of a version that does
+    not know the campaign's settings, before any gage is prepared. ``record``
+    adds the image to the campaign's record."""
+    if getattr(ctx, "container", None) is None:
+        return
+    units = {}
+    for unit in launcher_run_units(ctx):
+        units.setdefault(unit.formulation_name, unit)
+    if not units:
+        return
+    image = ctx.container.image
+    print(
+        f"[INFO] Checking the container image: {image} "
+        "(the first start on a computer can take a minute or more)",
+        flush=True,
+    )
+    with tempfile.TemporaryDirectory(prefix="sandbox_image_check_") as folder:
+        files = []
+        for number, unit in enumerate(units.values(), start=1):
+            path = Path(folder).resolve() / f"formulation_{number}.yaml"
+            config = gage_sandbox_config(
+                ctx,
+                unit.formulation_name,
+                unit.formulation_spec,
+                unit.gage_id,
+                unit.scenario,
+            )
+            path.write_text(yaml.safe_dump(config, sort_keys=False))
+            files.append(path)
+        # Before the first run, the output and data folders may not exist yet.
+        bind_paths = [path for path in container_bind_paths(ctx) if os.path.isdir(path)]
+        command = container_command(
+            ctx,
+            container_runtime(),
+            [
+                "-c",
+                f"echo '{LABEL_MARKS[0]}'; cat {IMAGE_LABELS} 2>/dev/null; "
+                f"echo; echo '{LABEL_MARKS[1]}'; "
+                'for file in "$@"; do sandbox validate -i "$file" || exit 1; done',
+                "image-check",
+                *(str(path) for path in files),
+            ],
+            container_temporary_dir(),
+            program="bash",
+            bind_paths=[*bind_paths, str(Path(folder).resolve())],
+        )
+        started = time.monotonic()
+        result = subprocess.run(
+            command_with_launcher_environment(ctx, command),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+        )
+        # sandbox validate reports each file: "Checked <file>: ...", then "  ERROR ...".
+        labels, text = split_image_labels(result.stdout)
+        reports = len(re.findall(r"^Checked ", text, re.MULTILINE))
+        rejected = reports and re.search(r"^  ERROR ", text, re.MULTILINE)
+        if result.returncode == 0 and reports >= len(files):
+            print(
+                "[INFO] The container image runs, and accepts the campaign's "
+                f"configuration ({time.monotonic() - started:.0f} s)."
+            )
+            report_container_image(ctx, labels, record=record)
+            return
+        output = "\n".join(f"    {line}" for line in text.splitlines()[-20:])
+        if result.returncode != 0 and rejected:
+            from sandbox_workflow.config_schema import check_config
+
+            if not check_config(files[reports - 1], REPO_ROOT).ok:
+                raise ValueError(
+                    f"The campaign's configuration has an error:\n{output}"
+                )
+            raise RuntimeError(
+                "The Sandbox in the container image does not accept this "
+                f"campaign's configuration, but this launcher does: {image}\n"
+                f"{output}\nThe image is probably of another version. {MAKE_IMAGE}"
+            )
+        raise RuntimeError(
+            f"The container image does not run Sandbox on {socket.gethostname()}: "
+            f"{image}\nIt ended with exit code {result.returncode}:\n{output}\n"
+            'See "Before You Start" in docs/container_hpc.md for what Apptainer needs.'
+        )
 
 
 def worker_script_path(ctx: LauncherContext) -> Path:
@@ -736,7 +1006,7 @@ RETIRED_REGIME_CALIBRATION = (
     "source.label_column; selection.max_years -> max_years; selection.order: "
     "earliest -> year_selection: first; remove selection.exclude_labels "
     "(labels that are not listed are ignored); the ref scenario -> "
-    'full_period: true. See "Calibration Scenarios" in docs/launcher.md.'
+    'full_period: true. See docs/calibration_scenarios.md.'
 )
 
 
@@ -912,8 +1182,7 @@ def _load_year_labels(settings: ScenarioSettings) -> tuple[dict[str, dict[int, s
             f"{SCENARIOS_KEY}.source.file not found: {source_file}\n"
             "It is one CSV for all gages, with one row per gage and year and "
             f"the columns {', '.join(columns)}. Create it, or remove labels to "
-            'run only the full period (see "Calibration Scenarios" in '
-            "docs/launcher.md)."
+            "run only the full period (see docs/calibration_scenarios.md)."
         )
 
     years_by_gage: dict[str, dict[int, str]] = {}
@@ -1199,16 +1468,14 @@ def load_container_settings(
     return ContainerSettings(image=image, bind=tuple(bind))
 
 
-def load_context(config_file: Path, *, status_only: bool = False) -> LauncherContext:
+def load_context(
+    config_file: Path, *, status_only: bool = False, use_container: bool = False
+) -> LauncherContext:
     config_file = config_file.expanduser()
     if not config_file.is_absolute():
         config_file = Path.cwd() / config_file
-    if not config_file.exists():
-        fallback = default_config_file()
-        if config_file.name == "launcher_config.yaml" and fallback.exists():
-            config_file = fallback
-        else:
-            raise FileNotFoundError(f"Launcher config file not found: {config_file}")
+    if not config_file.is_file():
+        raise FileNotFoundError(f"Launcher config file not found: {config_file}")
 
     config_file = config_file.resolve()
     launcher_dir = config_file.parent
@@ -1401,6 +1668,14 @@ def load_context(config_file: Path, *, status_only: bool = False) -> LauncherCon
             "contain a usable name"
         )
 
+    container = None
+    if use_container:
+        container = load_container_settings(launcher_settings.get("container"), launcher_dir)
+        if container is None:
+            repo = Path(os.environ.get("SANDBOX_DIR", REPO_ROOT))
+            image = os.environ.get("SANDBOX_CONTAINER_IMAGE") or repo / "nextgen-sandbox.sif"
+            container = ContainerSettings(image=str(Path(image).expanduser().resolve()))
+
     return LauncherContext(
         launcher_dir=launcher_dir,
         launcher_config_file=config_file,
@@ -1420,9 +1695,11 @@ def load_context(config_file: Path, *, status_only: bool = False) -> LauncherCon
         calibration_workers=calibration_workers,
         slurm=slurm,
         skipped_scenarios=skipped_scenarios,
-        container=load_container_settings(
-            launcher_settings.get("container"),
-            launcher_dir,
+        container=container,
+        optimizer_settings=(
+            calibration_settings.optimizer_settings
+            if calibration_settings.algorithm == "pso"
+            else None
         ),
     )
 
@@ -1715,6 +1992,12 @@ def validate_launcher_resources(
             container_runtime()
         except FileNotFoundError as error:
             errors.append(f"container: {error}")
+        for problem in (
+            container_image_problem(ctx.container),
+            container_data_dir_problem(ctx),
+        ):
+            if problem is not None:
+                errors.append(f"container: {problem}")
     resolved = []
     for gage_id in ctx.map_cfg["mapping"]:
         try:
@@ -2144,6 +2427,7 @@ def generated_config_paths(exp_config_dir: Path, gage_id: str) -> dict[str, Path
     return {
         "sandbox_main": gage_dir / f"sandbox_config_{gage_id}.yaml",
         "sandbox_restart": gage_dir / f"sandbox_config_{gage_id}_restart.yaml",
+        "pso_settings": gage_dir / f"pso_settings_{gage_id}.yaml",
         "sandbox_pso_warm_start": (
             gage_dir / f"sandbox_config_{gage_id}_pso_warm_start.yaml"
         ),
@@ -2171,8 +2455,15 @@ def generated_configs_need_refresh(
     expected_output_dir: Path | None = None,
     expected_scenario: str | None = None,
     expected_partitioning: dict[str, Any] | None = None,
+    expected_optimizer_settings: dict[str, Any] | None = None,
 ) -> bool:
     """Return whether launcher-owned YAML files use an obsolete schema."""
+    if expected_optimizer_settings is not None:
+        try:
+            if load_yaml(paths["pso_settings"]) != expected_optimizer_settings:
+                return True
+        except (OSError, yaml.YAMLError, ValueError):
+            return True
     expected_tasks = {
         "sandbox_main": ["calibration"],
         "sandbox_restart": ["restart"],
@@ -2206,11 +2497,47 @@ def generated_configs_need_refresh(
             and (simulation.get("partitioning") or {}) != expected_partitioning
         ):
             return True
+        if expected_optimizer_settings is not None:
+            optimizer = (config.get("calibration") or {}).get("optimizer") or {}
+            if optimizer.get("settings_file") != str(paths["pso_settings"].resolve()):
+                return True
         if expected_label is not None:
             current_label = simulation.get("label") or ""
             if current_label != expected_label:
                 return True
     return False
+
+
+def gage_sandbox_config(
+    ctx: LauncherContext,
+    formulation_name: str,
+    formulation_spec: dict[str, Any],
+    gage_id: str,
+    scenario: CalibrationScenario | None = None,
+) -> dict[str, Any]:
+    """The Sandbox configuration of one gage's calibration."""
+    sandbox_cfg = copy.deepcopy(ctx.sandbox_cfg)
+    general = sandbox_cfg.setdefault("general", {})
+    general["output_dir"] = str(ctx.output_dir)
+    general["gages"] = {
+        "option": "ids",
+        "ids": [gage_id],
+    }
+    sandbox_cfg.pop("formulation", None)
+    sandbox_cfg["formulations"] = {
+        formulation_name: copy.deepcopy(formulation_spec)
+    }
+    simulation = sandbox_cfg.setdefault("simulation", {})
+    simulation["gages"] = [gage_id]
+    simulation["tasks"] = ["calibration"]
+    simulation["label"] = launcher_simulation_label(sandbox_cfg)
+    simulation.pop("scenario", None)
+    if scenario is not None:
+        simulation["scenario"] = scenario.name
+        simulation.setdefault("time", {})["calibration"] = (
+            copy.deepcopy(scenario.calibration)
+        )
+    return sandbox_cfg
 
 
 def generate_config_files_for_gage(
@@ -2226,31 +2553,12 @@ def generate_config_files_for_gage(
     dryrun: bool = False,
     configure: bool = True,
 ) -> None:
-    sandbox_cfg = copy.deepcopy(ctx.sandbox_cfg)
+    sandbox_cfg = gage_sandbox_config(
+        ctx, formulation_name, formulation_spec, gage_id, scenario
+    )
+    simulation_label = sandbox_cfg["simulation"]["label"]
     scenario_name = scenario.name if scenario else None
     output_dir = experiment_output_dir(ctx, model_dir, scenario_name)
-
-    general = sandbox_cfg.setdefault("general", {})
-    general["output_dir"] = str(ctx.output_dir)
-    general["gages"] = {
-        "option": "ids",
-        "ids": [gage_id],
-    }
-    sandbox_cfg.pop("formulation", None)
-    sandbox_cfg["formulations"] = {
-        formulation_name: copy.deepcopy(formulation_spec)
-    }
-    simulation = sandbox_cfg.setdefault("simulation", {})
-    simulation["gages"] = [gage_id]
-    simulation["tasks"] = ["calibration"]
-    simulation_label = launcher_simulation_label(sandbox_cfg)
-    simulation["label"] = simulation_label
-    simulation.pop("scenario", None)
-    if scenario is not None:
-        simulation["scenario"] = scenario.name
-        simulation.setdefault("time", {})["calibration"] = (
-            copy.deepcopy(scenario.calibration)
-        )
     paths = generated_config_paths(exp_config_dir, gage_id)
 
     if dryrun:
@@ -2263,6 +2571,18 @@ def generate_config_files_for_gage(
 
     paths["sandbox_main"].parent.mkdir(parents=True, exist_ok=True)
     metadata_index_dir.mkdir(parents=True, exist_ok=True)
+
+    optimizer_settings = getattr(ctx, "optimizer_settings", None)
+    if optimizer_settings is not None:
+        # The job reads the settings when it starts, in a container from the
+        # image's files. This copy keeps it on the values its resources are for.
+        with paths["pso_settings"].open("w") as file:
+            yaml.safe_dump(
+                optimizer_settings, file, default_flow_style=False, sort_keys=False
+            )
+        sandbox_cfg["calibration"]["optimizer"]["settings_file"] = str(
+            paths["pso_settings"].resolve()
+        )
 
     with paths["sandbox_main"].open("w") as file:
         yaml.safe_dump(sandbox_cfg, file, default_flow_style=False, sort_keys=False)
@@ -2996,6 +3316,10 @@ def render_container_worker_lines(
         )
     lines.extend(
         [
+            "# The USGS API key, for runs that download observations",
+            f'if [ -n "${{{CONTAINER_KEY}:-}}" ]; then',
+            f'    export "${{CONTAINER_ENV_PREFIX}}{CONTAINER_KEY}=${{{CONTAINER_KEY}}}"',
+            "fi",
             f'SANDBOX_COMMAND=("$CONTAINER_RUNTIME" {options})',
             "# The job's temporary folder, used by outputs.local_routing_output",
             'case "${TMPDIR:-}" in',
@@ -3040,6 +3364,7 @@ def write_slurm_worker_script(ctx: LauncherContext) -> Path:
     path = worker_script_path(ctx)
     container_run = None
     if getattr(ctx, "container", None) is not None:
+        create_container_data_dir(ctx)
         # The runtime is found in the job itself ("$CONTAINER_RUNTIME").
         container_run = container_command(ctx, "RUNTIME", [])[1:]
     content = render_slurm_worker_script(
@@ -3096,6 +3421,9 @@ def build_launcher_submit_command(
             str(LAUNCHER_PACKAGE_DIR / "submit_launcher.sh"),
         ]
     )
+    if getattr(ctx, "container", None) is not None:
+        # A script argument, not an sbatch option. Renewals use this path too.
+        command.append("--container")
     return command
 
 
@@ -3329,12 +3657,16 @@ def slurm_coordinator_remaining_seconds() -> int | None:
     return max(0, int(value) - int(time.time()))
 
 
+def launcher_invocation(ctx: LauncherContext) -> str:
+    return "sandbox-launcher --container" if getattr(ctx, "container", None) else "sandbox-launcher"
+
+
 def run_persistent_coordinator(ctx: LauncherContext) -> None:
     job_id = os.environ.get("SLURM_JOB_ID", "").strip()
     if not job_id.isdigit():
         raise RuntimeError(
             "The persistent coordinator must run inside a Slurm allocation. "
-            "Start it with 'sandbox-launcher submit --config <file>'."
+            f"Start it with '{launcher_invocation(ctx)} submit --config <file>'."
         )
 
     coordinator = ctx.slurm.get("coordinator") or {}
@@ -3369,6 +3701,20 @@ def run_persistent_coordinator(ctx: LauncherContext) -> None:
             f"job={job_id}, poll={poll_seconds}s, "
             f"renew-before={renew_seconds}s"
         )
+        # Once per campaign start: not again in a successor coordinator.
+        previous = read_coordinator_state(ctx) or {}
+        if str(previous.get("successor_job_id") or "") != job_id:
+            try:
+                check_container_image(ctx, record=True)
+            except Exception as error:
+                write_coordinator_state(
+                    ctx,
+                    state="FAILED",
+                    cycle=0,
+                    started_at=started_at,
+                    message=str(error),
+                )
+                raise
         cycle = 0
         while True:
             cycle += 1
@@ -3406,7 +3752,7 @@ def run_persistent_coordinator(ctx: LauncherContext) -> None:
             if cycle_result.blocked_jobs:
                 attention.append(
                     "Blocked until their saved state is fixed (see "
-                    "sandbox-launcher status --blocked --config "
+                    f"{launcher_invocation(ctx)} status --blocked --config "
                     f"{getattr(ctx, 'launcher_config_file', '<file>')}): "
                     + ", ".join(cycle_result.blocked_jobs)
                 )
@@ -4648,7 +4994,7 @@ def check_status(
         print(
             f"{counts['BLOCKED']} experiment(s) need attention before they "
             "can continue. To see why and how to fix each one: "
-            "sandbox-launcher status --blocked --config "
+            f"{launcher_invocation(ctx)} status --blocked --config "
             f"{getattr(ctx, 'launcher_config_file', '<file>')}"
         )
     if scheduler_error is not None:
@@ -4783,9 +5129,15 @@ def is_experiment_complete(
 
 
 def get_active_slurm_jobs() -> list[ActiveSlurmJob]:
+    if shutil.which("squeue") is None:
+        raise RuntimeError("Slurm command squeue not found.")
+    try:
+        user = getpass.getuser()
+    except (KeyError, OSError) as error:
+        raise RuntimeError("Cannot determine the current user for squeue.") from error
+
     # NumTasks represents MPI ranks. NumCPUs represents the scheduler's CPU
     # request, which can be larger when a job requests substantial memory.
-    user = getpass.getuser()
     cmd = [
         "squeue",
         "-u",
@@ -5065,6 +5417,7 @@ def runner(
             expected_partitioning=(
                 ctx.sandbox_cfg.get("simulation", {}).get("partitioning") or {}
             ),
+            expected_optimizer_settings=getattr(ctx, "optimizer_settings", None),
         )
         if not progress.configured or refresh_generated_configs:
             if not progress.configured and "calibration" not in ctx.stages:
@@ -5280,7 +5633,7 @@ def runner(
 
     if blocked_jobs:
         config_file = getattr(ctx, "launcher_config_file", None)
-        status_command = "sandbox-launcher status --blocked --config " + (
+        status_command = f"{launcher_invocation(ctx)} status --blocked --config " + (
             str(config_file) if config_file else "<file>"
         )
         print(
@@ -5358,7 +5711,7 @@ def print_skipped_scenarios(ctx: LauncherContext, *, full: bool = False) -> None
         names += ", ..."
     print(
         f"[INFO] {len(skipped)} calibration scenario(s) skipped: {names}. "
-        "To see why: sandbox-launcher check --config "
+        f"To see why: {launcher_invocation(ctx)} check --config "
         f"{getattr(ctx, 'launcher_config_file', '<file>')}"
     )
 
@@ -5381,11 +5734,20 @@ def print_check_report(ctx: LauncherContext) -> None:
     else:
         runtime = next(
             (name for name in CONTAINER_RUNTIMES if shutil.which(name)),
-            "NOT FOUND (load the apptainer module)",
+            "NOT FOUND (source ./sandbox_activate.sh, or load the apptainer module)",
         )
         print(f"Container       : {container.image}")
         print(f"Container tool  : {runtime}")
         print("Container binds : " + ", ".join(container_bind_paths(ctx)))
+        data_dir = container_data_dir(ctx)
+        if data_dir is None:
+            print("Container data  : none (SANDBOX_DATA_DIR is not set)")
+        elif os.path.isdir(data_dir):
+            print(f"Container data  : {data_dir}")
+        elif container_data_dir_problem(ctx) is None:
+            print(f"Container data  : {data_dir} (missing; the first run creates it)")
+        else:
+            print(f"Container data  : {data_dir} (MISSING, and cannot be created)")
     print(f"Worker script   : {worker_script_path(ctx)} (generated for Slurm runs)")
     print(f"Input dir       : {ctx.input_dir}")
     print(f"Output dir      : {ctx.output_dir}")
@@ -5494,11 +5856,22 @@ def print_check_report(ctx: LauncherContext) -> None:
             )
     print_skipped_scenarios(ctx, full=True)
     validate_launcher_resources(ctx, verbose=True)
+    if container is not None and not container.image_is_file:
+        print(
+            "\n[INFO] The container image is not checked here: it is downloaded "
+            "when the campaign starts, and checked then."
+        )
+    else:
+        check_container_image(ctx)
     print("Launcher configuration and required resources look valid.")
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Run or inspect Sandbox Launcher jobs.")
+    parser = argparse.ArgumentParser(prog="sandbox-launcher", description="Run or inspect Sandbox Launcher jobs.")
+    parser.add_argument(
+        "--container", action="store_true",
+        help="Run Sandbox in the HPC image; keep the launcher on the host.",
+    )
     parser.add_argument(
         "mode",
         choices=["run", "submit", "dryrun", "status", "check"],
@@ -5515,11 +5888,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--config",
-        default="launcher_config.yaml",
-        help=(
-            "Path to any launcher YAML configuration file. Defaults to the "
-            "repository example."
-        ),
+        required=True,
+        help="Path to the campaign's launcher YAML configuration file.",
     )
     parser.add_argument(
         "--coordinator",
@@ -5569,7 +5939,7 @@ def main() -> None:
     reset_requested = getattr(args, "reset", False)
     if reset_requested and args.mode != "submit":
         raise ValueError("--reset may only be used with 'submit'")
-    ctx = load_context(Path(args.config), status_only=args.mode == "status")
+    ctx = load_context(Path(args.config), status_only=args.mode == "status", use_container=args.container)
     print(f"\n=== Sandbox Launcher Started @ {datetime.now()} ===")
 
     if args.mode == "check":
@@ -5602,6 +5972,8 @@ def main() -> None:
         run_persistent_coordinator(ctx)
         return
 
+    if args.mode == "run":
+        check_container_image(ctx, record=True)
     runner(
         ctx,
         use_slurm=args.backend == "slurm",

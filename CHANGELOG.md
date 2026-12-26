@@ -12,12 +12,24 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   some geopackages `IVGTYP_nlcd`); see "Fixed". Values could be saved to the wrong divides, and with the default
   DEM, elevations were 100 times too small. Run `sandbox --subset` again for
   these gages, then `--conf` and any calibration.
-- **The NextGenSandbox CONUS hydrofabric has attributes on the wrong divides.**
+- **Use the corrected NextGenSandbox CONUS hydrofabric.** The earlier file,
   `conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg`
-  (https://zenodo.org/records/25265509) was made with the first of these errors:
-  the same attributes are misplaced in every VPU, and `IVGTYP_nlcd` in 10 of the
-  21. A corrected file will be published on Zenodo. Once it is, subset the gages
-  again from it and repeat `--conf` and any calibration.
+  (https://zenodo.org/records/25265509), was made with the first of these errors:
+  the same attributes are on the wrong divides in every VPU, and `IVGTYP_nlcd`
+  in 10 of the 21. Sandbox now uses
+  `conus_nextgen_hf_v2.2_static_attrs_dem_90m_20261223.gpkg`
+  (https://zenodo.org/records/25584824); nothing else in it changed. Run
+  `sandbox download hydrofabric`, on a login node on HPC, then repeat `--subset`,
+  `--conf`, and any calibration. If your configuration sets `gpkg_path` to the
+  earlier file, remove the setting or point it to the new file. You can then
+  delete the earlier file from `$SANDBOX_DATA_DIR/hydrofabric` (5.8 GB).
+- **Repeat LSTM runs with the corrected attributes file.** The earlier
+  `conus_div_attributes_hfv2.2_for_lstm.parquet` had the slopes on the wrong
+  divides, and in degrees; the LSTM was trained with slopes in m/km. Sandbox now
+  uses `conus_div_attributes_hfv2.2_for_lstm_20261223.parquet`, from the same
+  Zenodo record. Run `sandbox download lstm`, then `--conf` and `--run`. If you
+  have your own copy of `config_lstm.yaml`, set `attributes_file` in it to the
+  new file.
 - **Linux: rebuild the Sandbox environment for the CPU-only PyTorch.** On
   Linux, PyTorch now comes from PyTorch's CPU-only index
   (`torch 2.12.1+cpu`) instead of PyPI, whose Linux build also installs the
@@ -56,8 +68,8 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   configuration. A configuration with relative paths is read through a copy
   with full paths, `.<name>.sandbox.yaml`, written next to it on each run, as
   launcher files already were. `$HOME` and other environment variables are
-  still not expanded. See "Paths in the configuration" in
-  `docs/configuration.md`.
+  still not expanded. See "Paths" in
+  `docs/configuration_reference.md`.
 - **`launcher.regime_calibration` is replaced by
   `launcher.calibration_scenarios`.** The new block calibrates each gage on
   selected years for any labels, not only wet and dry, from one CSV for all
@@ -69,7 +81,7 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   `min_years`, below which a gage skips a scenario and `sandbox-launcher check`
   says why, and `year_selection: first | last | middle`. `execution` is
   optional. A launcher file with `regime_calibration` stops with the renames;
-  see "Calibration Scenarios" in `docs/launcher.md`.
+  see `docs/calibration_scenarios.md`.
 - **`./bootstrap.sh` skips components that are already up to date.** ngen,
   each model, t-route, and conda environments are rebuilt only when what they
   are built from changed (a pinned commit, the compilers, the Sandbox Python
@@ -81,7 +93,7 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 - **`sandbox --subset` downloads the hydrofabric when `gpkg_path` is not
   set.** `subsetting.hydrofabric.gpkg_path` is now optional. Without it,
   `--subset` uses the NextGenSandbox CONUS hydrofabric
-  (https://zenodo.org/records/25265509), downloading it once (2.4 GB) into
+  (https://zenodo.org/records/25584824), downloading it once (2.4 GB) into
   `$SANDBOX_DATA_DIR/hydrofabric` before any parallel runs start.
   `sandbox download hydrofabric` downloads it ahead of time. A configured
   `gpkg_path` is used as before, and a missing one now stops `--subset` at
@@ -91,7 +103,7 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   it, so jobs and users that share the folder download it only once.
 - **`subsetting.hydrofabric.compute_divide_attributes` now defaults to
   `false`.** The documented hydrofabric is now the NextGenSandbox CONUS
-  hydrofabric on Zenodo (https://zenodo.org/records/25265509), which already
+  hydrofabric on Zenodo (https://zenodo.org/records/25584824), which already
   contains the model attributes. If you subset from Lynker Spatial's original
   geopackage, set `compute_divide_attributes: true` in your configuration;
   otherwise `sandbox --conf` stops and names the missing attributes.
@@ -104,11 +116,17 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   out or start its name with `_` (for example `_calibration_wet`). Sandbox
   Launcher runs the same check before it submits jobs. Older flat time keys
   (`calibration_time` and similar) still work, with a warning.
-  `general.input_dir` and `general.output_dir` must be full paths: a relative
-  path, `~`, or `$HOME` there is now an error, because the workflow uses them
-  as written and changes folders while it runs. Sandbox Launcher
-  configurations may still use paths relative to their own folder.
-
+  `$HOME` and other environment variables in `general.input_dir` and
+  `general.output_dir` are now an error; write a full path, a path relative to
+  the configuration's folder, or `~`.
+- **`sandbox-launcher` runs in the container only with `--container`.** Before,
+  a `launcher.container` block in the launcher configuration was enough. Now
+  the block only sets the image and extra mounts, and without the flag the
+  campaign runs natively, with no warning. Add `--container` to each command,
+  for example `sandbox-launcher --container submit --config <file>`.
+- **`sandbox-launcher` needs `--config <file>`.** Without it, or when a
+  `launcher_config.yaml` was not found, the launcher used the example in
+  `configs/launcher/`. Both now stop with an error.
 - **New activation script: `source ./sandbox_activate.sh`.** It replaces the
   `sandbox_profile.sh` copy that earlier versions asked you to make from
   `configs/sandbox_profile.sh`. Your old copy keeps working after `git pull`,
@@ -194,11 +212,16 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Added
 
+- `./bootstrap.sh` shows progress while pixi installs an environment: after 10
+  seconds, and then every 30, a line with the time and how much the package
+  cache has grown. pixi hides its own progress bars when its output is also
+  saved to a log, so `./bootstrap.sh --all` looked stuck during the first
+  install. In a terminal, `--sandbox` and `--subset` keep pixi's progress bars.
 - `general.divide_attributes` names a parquet file from which `sandbox --conf`
   reads the divide attributes, instead of the `divide-attributes` layer of each
   geopackage. One file can cover a whole region; rows are matched by `divide_id`.
   Without it, nothing changes. See "Divide attributes from a parquet file" in
-  `docs/configuration.md`.
+  `docs/configuration_reference.md`.
 - `sandbox terrain GPKG --dem FILE --output DIR` generates the terrain rasters
   (TWI, GIUH travel time, flowpath length, slope, aspect) for the whole area of
   a geopackage, and writes the attributes of each divide to
@@ -208,7 +231,9 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   which can also combine their attributes in one parquet file. Hawaii,
   Alaska, and Puerto Rico use their own projections. Rasters from an earlier
   run, or in the folder given with `--rasters`, are reused; `--rebuild` generates
-  them again. See `docs/terrain.md`.
+  them again. With an NLCD raster (`--nlcd`), it also computes the vegetation type
+  (`IVGTYP_nlcd`). With `base_gpkg` and `output_gpkg` in the configuration file,
+  it writes the attributes to a copy of a geopackage. See `docs/terrain.md`.
 - Container images (preview), `ghcr.io/ajkhattak/nextgen-sandbox`: ngen, the
   models, t-route, and the Sandbox and forcing environments, built from
   `docker/Dockerfile` by `./bootstrap.sh --all --skip subset` on Ubuntu 24.04
@@ -218,23 +243,45 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   for your project and the downloaded data. A GitHub Actions workflow
   (`.github/workflows/container.yml`) builds both, checks the R subsetting
   packages in the full one, and checks the first tutorial run's scores in
-  each; on `main` it then publishes them as `latest` and `full`, and a version
-  tag `v1.2.3` as `1.2.3`, `1.2`, `1.2.3-full` and `1.2-full`. See "Use the
-  Container" in `docs/install.md`, and `docs/container.md`.
-- `launcher.container` runs every `sandbox` command of a Sandbox Launcher
+  each. It also runs the default image with Apptainer, on 3 MPI processes and
+  with a calibration that is stopped and restarted
+  (`test/smoke_test_mpi_restart.py`; see "MPI and Restart Check" in
+  `docs/testing.md`). Pull requests that change the build or container files run
+  the same checks. On `main` it then publishes them as `latest` and `full`, and
+  as `sha-<commit>` and `sha-<commit>-full`, which are never replaced; a version
+  tag `v1.2.3` as `1.2.3`, `1.2`, `1.2.3-full` and `1.2-full`. `docs/container.md`
+  is the guide for Docker, and `docs/container_hpc.md` for the setup on HPC.
+  Campaigns then follow the same steps as without the container, in
+  `docs/launcher.md`.
+- `sandbox-launcher --container` runs every `sandbox` command of a Sandbox Launcher
   campaign in the container image with Apptainer (or SingularityCE):
   `--conf` while preparing, and `--conf` and `--run` in local runs and Slurm
-  worker jobs. The computer running the launcher then needs only
-  `./bootstrap.sh --sandbox` and Apptainer. The campaign's output and input
-  folders, the launcher YAML's folder, `SANDBOX_DATA_DIR`, the folders of the
-  files the configuration names (forcing, observations, geopackages), and those
-  in `launcher.container.bind` are mounted at their own paths; runs start with a
-  clean environment, plus the job's temporary folder (`TMPDIR`), which
-  `outputs.local_routing_output` needs. Without the setting, nothing changes.
-  The Container
+  worker jobs. `./bootstrap.sh --container` installs the host helpers and
+  lightweight launcher. Use `--container` after `sandbox` or `sandbox-launcher`
+  to select the image. The optional `launcher.container` block only overrides
+  the image and mounts; it no longer selects the runtime. The campaign's output and input
+  folders, the launcher YAML's folder, `SANDBOX_DATA_DIR` (created if it does
+  not exist yet), the folders of the files the configuration names (forcing,
+  observations, geopackages), the folder a PSO run starts from
+  (`initialization.best_path`), and those in `launcher.container.bind` are
+  mounted at their own paths; runs start with a clean environment, plus the
+  job's temporary folder (`TMPDIR`), which `outputs.local_routing_output`
+  needs, and your USGS API key (`API_USGS_PAT`), if set. The launcher checks the
+  image once when a campaign starts, and in `sandbox-launcher --container check`: that it
+  runs, and that its Sandbox accepts the campaign's configuration. It shows the
+  commits of the image and the launcher, and at each start saves them in
+  `<output_dir>/launcher/<campaign_name>_container_image.jsonl`, so a campaign
+  can be reproduced; it warns when a campaign continues with an image of another
+  commit. Without the flag, execution is native. The Container
   workflow also runs the first tutorial run read-only and as a user, as
-  Apptainer does. See "Run in a Container" in `docs/launcher.md`, and
-  "Apptainer (HPC)" in `docs/container.md`.
+  Apptainer does. See `docs/container_hpc.md`, and
+  "Container" in `docs/launcher_reference.md`.
+- `sandbox results <output folder>` exports the completed calibrations and
+  validations of a project or campaign to two files in its `summary/` folder:
+  `metrics.parquet`, with the scores of the best calibration iteration and of
+  each validation, and `streamflow.parquet`, with their observed and simulated
+  flows. With the container, use `sandbox --container results`. See "Export
+  Results" in `docs/workflow.md`.
 - `sandbox download usgs_streamflow -i <config>` downloads the streamflow a
   Sandbox or Sandbox Launcher configuration needs: its gages, from the start
   of its first simulation period (spinup included) to the end of its last, into
@@ -245,11 +292,11 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   `utils/python/download_usgs_streamflow.py` as before.
 - A Sandbox Launcher example, `examples/tutorial/3_launcher`: five gages read
   from a CSV file, calibrated on water year 2016 (5 DDS iterations) and
-  validated on water year 2017 with PET, CFE, and t-route.
-  `launcher_config.yaml` runs it with the models built on your computer, and
-  `launcher_config_container.yaml` in the container image. The new
-  `docs/tutorial_launcher.md`, optional step 8 of Getting Started, has every
-  step: subsetting, forcing, streamflow, and the campaign.
+  validated on water year 2017, each after a 3-month spinup, with PET, CFE, and
+  t-route.
+  It uses the models built on your computer or, with `--container`, the
+  container image. The new
+  `docs/tutorial_launcher.md`, optional step 8 of Getting Started, describes it.
 - `./bootstrap.sh --all --skip STEP` leaves out a step of `--all`
   (`sandbox`, `subset`, `ngen`, `models`, or `troute`), and that step's
   prerequisite checks: on macOS, R for `subset` and Homebrew for `troute`.
@@ -300,8 +347,9 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 - `sandbox --conf` downloads dHBV's trained model (MHPI's dHBV 2.1 MTS,
   `dhbv_2.1_mts.zip`) and divide attributes (`dhbv_attrs.parquet`, 164 MB) into
   `$SANDBOX_DATA_DIR/dhbv2` the first time a dHBV formulation needs them, and
-  the LSTM divide attributes (`conus_div_attributes_hfv2.2_for_lstm.parquet`,
-  37 MB, from Zenodo) into `$SANDBOX_DATA_DIR/lstm`. `sandbox download dhbv`
+  the LSTM divide attributes
+  (`conus_div_attributes_hfv2.2_for_lstm_20261223.parquet`, 39 MB, from Zenodo)
+  into `$SANDBOX_DATA_DIR/lstm`. `sandbox download dhbv`
   and `sandbox download lstm` download them ahead of time, for example on a
   login node. Before it generates any file, `--conf` also checks the LSTM and
   dHBV files and stops with a message that names a missing file, where it
@@ -345,6 +393,15 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Changed
 
+- The tutorial's basin file, `examples/tutorial/1_offline/data/gage_01308000.gpkg`,
+  is subset from the corrected hydrofabric, so the expected scores in
+  `docs/tutorial_offline.md` and `docs/tutorial_online.md` changed.
+- `docs/configuration.md` has only the steps to write a configuration. Every
+  setting is in the new `docs/configuration_reference.md`. `docs/diagnostics.md`
+  starts with a table that leads from an error message to its fix.
+- The Sandbox Launcher guide, `docs/launcher.md`, has only the steps to run a
+  campaign, in order. Every setting is in the new `docs/launcher_reference.md`,
+  and calibration scenarios have their own page, `docs/calibration_scenarios.md`.
 - `sandbox --conf` takes `lengthkm` from `flowpaths` when `divides` has no such
   column, as in Hydrofabric v4.0, and skips v4.0's `landscape` divides (inland
   sinks without a flowpath) with a warning. Hydrofabric v2.2 is not affected.
@@ -448,6 +505,29 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
+- `sandbox` now stops at the start, before any download or generated file, when
+  the environment is only partly loaded, and prints the command that loads it.
+  This happens in an interactive Slurm job, whose shell can inherit the
+  variables and `PATH` but not the modules; before, `--run` failed later with
+  `mpirun was not found`. `sandbox --container` and `sandbox-launcher
+  --container` do the same when Apptainer or the environment is missing. Source
+  `sandbox_activate.sh` again after updating, so that it notes the environment's
+  `mpirun`.
+- `./bootstrap.sh --subset` no longer fails on slow connections with
+  `download from 'https://api.github.com/repos/mikejohnson51/zonal/...' failed`.
+  R stopped every download after 60 seconds; the R package installation now
+  allows 10 minutes, or longer with `R_DEFAULT_INTERNET_TIMEOUT`.
+- PSO launcher jobs now always run with the settings (`particles`, `pool`, and
+  the rest) that their MPI tasks and memory were requested for. The launcher
+  saves them with each gage's configuration, as `pso_settings_<gage_id>.yaml`.
+  Before, the job read the settings file when it started: in a container without
+  `calibration.optimizer.settings_file`, that was the image's own default, and an
+  edit made while a job waited in the queue changed its pool but not its
+  resources. Unfinished campaigns get the copy the next time the launcher starts.
+- Running a `control` simulation again in the same output folder no longer stops
+  ngen when `simulation.outputs.per_formulation_nexus_files` is `true`. ngen does
+  not replace an existing `formulation_default_nexuses.nc`; `sandbox --run` now
+  removes the old one first. Calibration and validation were not affected.
 - The documentation now selects a second settings file with
   `export SANDBOX_SETTINGS=sandbox_settings_<name>.sh`, then
   `source ./sandbox_activate.sh`. Written on one line without `export`, as
@@ -503,7 +583,7 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   swarm in `pso_progress.json`. `sandbox-launcher status --blocked`
   lists blocked experiments with the fix for each. Validation requested before
   calibration finished is reported the same way. See "Blocked Experiments" in
-  `docs/launcher.md`.
+  `docs/launcher_reference.md`.
 - `sandbox` runs a Sandbox Launcher configuration with one formulation, as the
   documentation describes, so the campaign file can prepare resources or debug
   one basin. It rejected the `launcher` block and each formulation's

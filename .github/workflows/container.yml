@@ -1,11 +1,15 @@
 name: Container
 
 # Builds the image and the full image (with R subsetting) from
-# docker/Dockerfile, in parallel, and runs the first tutorial run in each.
+# docker/Dockerfile, in parallel, and runs the first tutorial run in each. The
+# default image is also converted for Apptainer, and runs with MPI and an
+# interrupted calibration there.
 # Pushes to main and version tags (v1.2.3) then publish the tested image to
-# ghcr.io/<owner>/nextgen-sandbox; other runs publish nothing.
+# ghcr.io/<owner>/nextgen-sandbox; other runs publish nothing. Pull requests
+# that change the build or container files run it too, to test the image.
 #
-# Tags:   main          -> latest, full
+# Tags:   main          -> latest, full, and sha-<commit>, sha-<commit>-full,
+#                          which are never replaced
 #         tag v1.2.3    -> 1.2.3, 1.2, and 1.2.3-full, 1.2-full
 on:
   push:
@@ -21,6 +25,24 @@ on:
       - "CHANGELOG.md"
       - ".github/workflows/documentation.yml"
       - ".github/workflows/tests.yml"
+  # The files that decide how the image is built and tested. Other pull requests
+  # skip the build (about 20 minutes).
+  pull_request:
+    paths:
+      - ".dockerignore"
+      - ".github/workflows/container.yml"
+      - ".gitmodules"
+      - "bootstrap.sh"
+      - "docker/**"
+      - "extern/**"
+      - "pixi-conda-pypi-map.json"
+      - "pixi.lock"
+      - "pixi.toml"
+      - "pyproject.toml"
+      - "sandbox_activate.sh"
+      - "scripts/bootstrap/**"
+      - "src/sandbox_subset/install_load_libs.R"
+      - "test/smoke_test_mpi_restart.py"
   workflow_dispatch:
 
 permissions:
@@ -82,6 +104,7 @@ jobs:
           flavor: latest=false
           tags: |
             type=raw,value=${{ matrix.main_tag }},enable={{is_default_branch}}
+            type=sha,format=long,suffix=${{ matrix.suffix }},enable={{is_default_branch}}
             type=semver,pattern={{version}},suffix=${{ matrix.suffix }}
             type=semver,pattern={{major}}.{{minor}},suffix=${{ matrix.suffix }}
 
@@ -113,7 +136,7 @@ jobs:
           docker run --rm ${{ matrix.tag }} bash -c \
             "sandbox --conf --run -i $config && python /opt/sandbox/examples/tutorial/plot_hydrograph.py $config" \
             | tee tutorial.txt
-          grep -E "CFE +KGE +-16\.08 +NSE +-304\.87" tutorial.txt
+          grep -E "CFE +KGE +-15\.44 +NSE +-282\.55" tutorial.txt
 
       # Apptainer (HPC, launcher.container) runs the image read-only and as
       # the user, not root: the same run that way, as in docs/container.md.
@@ -127,7 +150,7 @@ jobs:
              sandbox --conf --run -i 1_offline/sandbox_config.yaml &&
              python /opt/sandbox/examples/tutorial/plot_hydrograph.py 1_offline/sandbox_config.yaml" \
             | tee tutorial_user.txt
-          grep -E "CFE +KGE +-16\.08 +NSE +-304\.87" tutorial_user.txt
+          grep -E "CFE +KGE +-15\.44 +NSE +-282\.55" tutorial_user.txt
 
       # The check sandbox --subset runs first (R packages, WhiteboxTools).
       - name: Check the R subsetting environment read-only, as a user
@@ -139,6 +162,51 @@ jobs:
              PATH="$subset_env/bin:$PATH" R_LIBS_USER="$subset_env/lib/R/library" \
              PROJ_LIB="$subset_env/share/proj" \
              Rscript "$SANDBOX_DIR/src/sandbox_subset/install_load_libs.R" --check'
+
+      # As on HPC systems: the image file, Apptainer without root, MPI, and a
+      # calibration that is stopped and restarted. One image is enough: the
+      # full one adds only the R subsetting environment. Without root, Apptainer
+      # needs squashfuse to mount the image file, and user namespaces, which
+      # Ubuntu blocks by default.
+      - name: Install Apptainer
+        if: matrix.image == 'default'
+        run: |
+          sudo add-apt-repository -y ppa:apptainer/ppa
+          sudo apt-get update
+          sudo apt-get install -y apptainer squashfuse
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          apptainer --version
+
+      - name: Make the Apptainer image file
+        if: matrix.image == 'default'
+        env:
+          APPTAINER_TMPDIR: ${{ runner.temp }}
+        run: |
+          docker save -o "$RUNNER_TEMP/image.tar" ${{ matrix.tag }}
+          apptainer build nextgen-sandbox.sif "docker-archive:$RUNNER_TEMP/image.tar"
+          rm "$RUNNER_TEMP/image.tar"
+          ls -lh nextgen-sandbox.sif
+          # Sandbox Launcher records this label with each campaign.
+          apptainer exec nextgen-sandbox.sif cat /.singularity.d/labels.json |
+            grep "org.opencontainers.image.revision.*$GITHUB_SHA"
+
+      # OpenMPI allows one process per physical core, and the runner may have
+      # fewer than the test's 3 processes: let it start more.
+      - name: Run with MPI and restart a stopped calibration in Apptainer
+        if: matrix.image == 'default'
+        env:
+          APPTAINERENV_OMPI_MCA_rmaps_base_oversubscribe: "1"
+        run: |
+          python3 test/smoke_test_mpi_restart.py --work "$PWD/smoke_test" -- \
+            apptainer run --cleanenv nextgen-sandbox.sif
+
+      - name: Keep the logs of a failed smoke test
+        if: failure() && matrix.image == 'default'
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-test-logs
+          path: smoke_test/*.log
+          if-no-files-found: ignore
 
       # Publishes the image tested above, not a new build of it.
       - name: Log in to the GitHub Container Registry
@@ -159,6 +227,15 @@ jobs:
             exit 1
           fi
           for tag in $TAGS; do
+            # A commit's tag keeps its first image, also when a run is repeated.
+            case "$tag" in
+              *:sha-*)
+                if docker manifest inspect "$tag" >/dev/null 2>&1; then
+                  echo "$tag is already published"
+                  continue
+                fi
+                ;;
+            esac
             docker tag ${{ matrix.tag }} "$tag"
             docker push "$tag"
           done

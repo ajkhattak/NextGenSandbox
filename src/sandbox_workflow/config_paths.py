@@ -70,7 +70,7 @@ def _parents(node: Any, keys: tuple[str, ...], where: str = "") -> Iterator[tupl
         yield from _parents(child, rest, name)
 
 
-def _existing_folder(text: str) -> Path | None:
+def existing_folder(text: str) -> Path | None:
     """The folder of a path, which may name files by pattern (<gage_id>, *)."""
     path = Path(text)
     for index, part in enumerate(path.parts):
@@ -95,7 +95,7 @@ def named_folders(config: Any) -> list[Path]:
             text = str(value).strip()
             if _left_as_written(text) or not Path(text).is_absolute():
                 continue
-            folder = _existing_folder(text)
+            folder = existing_folder(text)
             if folder is not None and folder not in found:
                 found.append(folder)
     return found

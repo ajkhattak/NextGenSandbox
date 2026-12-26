@@ -23,7 +23,16 @@ nav:
   - Home: index.md
   - Getting Started:
       - "0. NextGen in 5 Minutes": nextgen_primer.md
-      - "1. Install": install.md
+      - "1. Install":
+          - Choose an Installation: install.md
+          - Native Installation:
+              - One Command or Quick Path: install_native.md
+              - Detailed Instructions: install_details.md
+              - Build Prerequisites: prerequisites.md
+          - Container Installation:
+              - Image Choices: container.md
+              - HPC with Apptainer: container_hpc.md
+              - Local Machine with Docker: container_local.md
       - "2. First Run (Offline)": tutorial_offline.md
       - "3. Download Data": download.md
       - "4. Full Workflow (Online)": tutorial_online.md
@@ -32,6 +41,7 @@ nav:
       - "7. Scale with Launcher": launcher.md
       - "8. Launcher Example (5 Gages)": tutorial_launcher.md
   - Resources:
+      - Configuration Reference: configuration_reference.md
       - Directory Layout: directory_layout.md
       - Check Subset Basins: basin_area_check.md
       - Terrain Rasters: terrain.md
@@ -43,12 +53,11 @@ nav:
       - Model Configuration: model_configuration.md
   - Calibration:
       - Calibration Configuration: calibration.md
+      - Calibration Scenarios: calibration_scenarios.md
       - Observations and Objectives: observations.md
   - Help:
       - Diagnostics: diagnostics.md
-      - Install in Detail: install_details.md
-      - Container (Preview): container.md
-      - Build Prerequisites: prerequisites.md
+      - Launcher Reference: launcher_reference.md
       - Testing: testing.md
 
 markdown_extensions:

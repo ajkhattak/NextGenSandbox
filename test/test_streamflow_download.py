@@ -72,14 +72,14 @@ class TestPlan(StreamflowDownloadTest):
     def test_tutorial_campaign(self):
         plan = streamflow_download.load_plan(TUTORIAL)
         self.assertEqual(plan.gage_ids, GAGES)
-        self.assertEqual((plan.start, plan.end), ("2015-10-01 00:00:00", "2017-09-30 23:00:00"))
+        self.assertEqual((plan.start, plan.end), ("2015-07-01 00:00:00", "2017-09-30 23:00:00"))
         self.assertEqual(plan.output_dir, TUTORIAL.parent / "observations" / "streamflow")
         self.assertEqual([name for name, _, _ in plan.periods], ["calibration", "validation"])
 
     def test_the_period_follows_the_tasks(self):
         self.config["simulation"]["tasks"] = ["validation"]
         plan = streamflow_download.load_plan(self.write())
-        self.assertEqual((plan.start, plan.end), ("2016-10-01 00:00:00", "2017-09-30 23:00:00"))
+        self.assertEqual((plan.start, plan.end), ("2016-07-01 00:00:00", "2017-09-30 23:00:00"))
 
         self.config["simulation"]["tasks"] = ["control"]
         self.config["simulation"]["time"] = {
@@ -136,7 +136,7 @@ class TestCommand(StreamflowDownloadTest):
         self.assertTrue(self.asked)
         for text in (
             "5 (02082950, 08023080, 08050840, 08070500, 08166200)",
-            "Start         : 2015-10-01 00:00:00 UTC",
+            "Start         : 2015-07-01 00:00:00 UTC",
             "End           : 2017-09-30 23:00:00 UTC",
             f"Output folder : {self.folder}/observations/streamflow",
         ):
@@ -144,7 +144,7 @@ class TestCommand(StreamflowDownloadTest):
         self.assertEqual(command[1], str(REPO / "utils" / "python" / "download_usgs_streamflow.py"))
         args = script_arguments(command)
         self.assertEqual(tuple(args.gages), GAGES)
-        self.assertEqual((args.start, args.end), ("2015-10-01 00:00:00", "2017-09-30 23:00:00"))
+        self.assertEqual((args.start, args.end), ("2015-07-01 00:00:00", "2017-09-30 23:00:00"))
         self.assertEqual(args.output_dir, self.folder / "observations" / "streamflow")
         self.assertEqual((args.workers, args.skip_existing, args.time_series_ids), (3, False, []))
 

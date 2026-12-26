@@ -196,7 +196,7 @@ class TestDatasets(unittest.TestCase):
 
     def test_hydrofabric_entry_names_the_zenodo_file(self):
         hf = datasets.HYDROFABRIC
-        self.assertTrue(hf.url.startswith("https://zenodo.org/records/25265509/files/"))
+        self.assertTrue(hf.url.startswith("https://zenodo.org/records/25584824/files/"))
         self.assertIn(hf.archive, hf.url)
         self.assertEqual(hf.archive, hf.member + ".zip")
         self.assertRegex(hf.md5, r"^[0-9a-f]{32}$")

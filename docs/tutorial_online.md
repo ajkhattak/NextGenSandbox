@@ -1,91 +1,218 @@
 # Full Workflow (Online)
 
-Run the whole Sandbox workflow for the basin of the [first run](tutorial_offline.md):
-prepare every input yourself, calibrate CFE, and run two trained models, LSTM
-and dHBV. It checks every step a project of your own uses, for one gage and a
-short calibration.
-
-The basin and period are the first run's: gage 01308000, Champlin Creek on Long
-Island, New York, scored on January to September 2017. This time nothing
-ships with the repository:
-
-- `sandbox --subset` cuts the basin out of the CONUS hydrofabric;
-- `sandbox --forc` downloads its hourly AORC forcing from AWS;
-- calibration downloads the gage's streamflow from USGS.
+Return to Champlin Creek, New York (USGS gage `01308000`), the basin from
+your [first offline run](tutorial_offline.md). This time you'll prepare the
+basin and atmospheric forcing inputs, calibrate CFE, and run two trained models, LSTM
+and dHBV. You'll compare all three with observed streamflow on one plot.
+The three configuration files are ready to use. No edits are needed.
 
 ## Before You Start
 
-Finish the [first run](tutorial_offline.md) and [download the data](download.md),
-then load the environment in this terminal and check that the data is there:
+- **Data:** Complete [Download Data](download.md). Keep the same data folder
+  for this tutorial. You don't need to copy anything from `1_offline/`.
+- **Internet:** You need access to AWS for hourly atmospheric forcing data
+  and USGS for streamflow. On HPC, use a node where your site permits both downloads
+  and short serial simulations.
+- **USGS access:** You can try this single gage without a key. We recommend
+  a [free USGS API key](observations.md#api-key) on shared networks, especially
+  HPC. If you use a key, set it on the host before starting the tutorial.
+- **Containers:** Use the [full image](container.md#choose-an-image) for subsetting.
+
+| Installation | Start here |
+| --- | --- |
+| Option 1: Native | [HPC or local computer](#option-1-full-workflow-with-native-sandbox) |
+| Option 2: Container | [HPC: Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) or [Local: Docker](#docker-on-a-local-machine) |
+
+## Option 1: Full Workflow with Native Sandbox
+
+Start in the `NextGenSandbox` repository folder:
 
 ```bash
 source ./sandbox_activate.sh
-sandbox download --list
+cd examples/tutorial/2_online
 ```
 
-All three datasets should say `downloaded`. Run the commands on this page from
-the repository folder, on a computer with internet access (on HPC, a login
-node, or a compute node that can reach AWS and USGS).
+Stay in this terminal. Skip Option 2 and go to [Run It](#run-it).
+Use the **Native or Docker** commands for Steps 1 to 4.
+
+## Option 2: Full Workflow with a Container
+
+### Apptainer or SingularityCE on HPC
+
+**On the host**, start in the `NextGenSandbox` repository folder:
+
+```bash
+source ./sandbox_activate.sh
+cd examples/tutorial/2_online
+```
+
+Stay on the host for all five steps, including plotting. Use the **HPC
+container** commands. Skip Docker and go to [Run It](#run-it).
+
+### Docker on a Local Machine
+
+**On the host**, keep Docker running and open a terminal in the folder
+containing `sandbox_data/` from [Docker downloads](download.md#docker-on-a-local-machine).
+Do not enter `sandbox_data/`. No Git clone or host activation is needed.
+
+[Set your USGS key](observations.md#api-key) in that terminal if needed,
+then open the container:
+
+```bash
+docker run --rm -it --platform linux/amd64 \
+  --user "$(id -u):$(id -g)" -e HOME=/tmp -e API_USGS_PAT \
+  -v "$PWD:/work" -v "$PWD/sandbox_data:/data" \
+  ghcr.io/ajkhattak/nextgen-sandbox:full bash
+```
+
+**Inside the container**, run this block. It copies the example on your
+first visit and reuses it on later visits:
+
+```bash
+if [ ! -d 2_online ]; then
+  cp -r /opt/sandbox/examples/tutorial/2_online .
+fi
+cd 2_online
+```
+
+The example and results stay in `2_online/` next to `sandbox_data/` on your
+computer. Stay inside Docker and use the **Native or Docker** commands
+for Steps 1 to 4, without `--container`.
 
 ## Run It
 
-CFE, calibrated:
+Stay in `2_online/`. Run **one block per step** for your installation.
+Wait for each command to finish. If a command fails, [stop and check the error](#if-it-fails).
+
+### 1. Check the Data
+
+**Native or Docker**
 
 ```bash
-sandbox --subset -i examples/tutorial/2_online/sandbox_config.yaml
-sandbox --forc   -i examples/tutorial/2_online/sandbox_config.yaml
-sandbox --conf   -i examples/tutorial/2_online/sandbox_config.yaml
-sandbox --run    -i examples/tutorial/2_online/sandbox_config.yaml
+sandbox download --list
 ```
 
-LSTM and dHBV, on the inputs that the commands above prepared:
+**HPC container**
 
 ```bash
-sandbox --conf --run -i examples/tutorial/2_online/sandbox_config_lstm.yaml
-sandbox --conf --run -i examples/tutorial/2_online/sandbox_config_dhbv.yaml
+sandbox --container download --list
 ```
 
-Then plot all three against the observations:
+Look for `downloaded` beside **hydrofabric**, **dhbv**, and **lstm**.
+Native and HPC container runs show your host data folder. Docker shows
+`/data`. If a dataset is missing, check the folder and repeat
+[Download Data](download.md) for your installation before continuing.
+
+### 2. Prepare the Basin and Atmospheric Forcing Inputs
+
+Extract the basin from the national hydrofabric, then download hourly AORC
+atmospheric forcing data from AWS. Do this **once**. All three models share
+the inputs.
+
+**Native or Docker**
 
 ```bash
-python examples/tutorial/plot_hydrograph.py \
-    examples/tutorial/2_online/sandbox_config.yaml \
-    examples/tutorial/2_online/sandbox_config_lstm.yaml \
-    examples/tutorial/2_online/sandbox_config_dhbv.yaml
+sandbox --subset -i sandbox_config.yaml
+sandbox --forc   -i sandbox_config.yaml
 ```
 
-Each configuration runs one formulation, so there are three. Their `general`
-and `forcings` sections are the same: they share the basin and forcing in
-`examples/tutorial/2_online/input/`. To run many gages and formulations from
-one file, use [Sandbox Launcher](launcher.md).
+**HPC container**
+
+```bash
+sandbox --container --subset -i sandbox_config.yaml
+sandbox --container --forc   -i sandbox_config.yaml
+```
+
+Check for `input/01308000/hydrofabric/gage_01308000.gpkg` and atmospheric
+forcing files under `input/01308000/forcing/2016_to_2018/`. The folder name uses 2018 as
+the end boundary; the downloads cover 2016 and 2017.
+
+### 3. Calibrate CFE
+
+Generate the model configuration, then run the calibration. Sandbox retrieves
+observed streamflow from USGS and runs CFE once with the starting parameters
+and twice more with adjusted parameters.
+
+**Native or Docker**
+
+```bash
+sandbox --conf   -i sandbox_config.yaml
+sandbox --run    -i sandbox_config.yaml
+```
+
+**HPC container**
+
+```bash
+sandbox --container --conf -i sandbox_config.yaml
+sandbox --container --run  -i sandbox_config.yaml
+```
+
+### 4. Run LSTM and dHBV
+
+These models are already trained. Each command generates its configuration
+and runs the model once, without calibration.
+
+**Native or Docker**
+
+```bash
+sandbox --conf --run -i sandbox_config_lstm.yaml
+sandbox --conf --run -i sandbox_config_dhbv.yaml
+```
+
+**HPC container**
+
+```bash
+sandbox --container --conf --run -i sandbox_config_lstm.yaml
+sandbox --container --conf --run -i sandbox_config_dhbv.yaml
+```
+
+### 5. Compare the Hydrographs
+
+**Native**
+
+```bash
+python ../plot_hydrograph.py \
+    sandbox_config.yaml sandbox_config_lstm.yaml sandbox_config_dhbv.yaml
+```
+
+**HPC container**
+
+```bash
+sandbox --container plot \
+    sandbox_config.yaml sandbox_config_lstm.yaml sandbox_config_dhbv.yaml
+```
+
+**Docker**
+
+```bash
+python /opt/sandbox/examples/tutorial/plot_hydrograph.py \
+    sandbox_config.yaml sandbox_config_lstm.yaml sandbox_config_dhbv.yaml
+```
 
 ## What You Should See
 
-| Step | Time | What it does |
-|---|---|---|
-| `--subset` | minutes | writes `input/01308000/data/gage_01308000.gpkg` |
-| `--forc` | minutes, depending on the connection | downloads 2016 and 2017 for the three divides, and writes the forcing in `input/01308000/forcing/` |
-| `--conf --run` (CFE) | about 20 seconds | downloads the streamflow, then runs ngen three times: once with the starting parameters, then 2 calibration iterations |
-| LSTM, dHBV | 10 to 20 seconds each | one run each |
+The script prints three sets of scores and saves one plot showing observed
+streamflow and all three simulations. It doesn't open a plot window.
+**Docker only:** type `exit` after plotting to return to the host.
 
-The plot script prints a score for each run, and saves a plot of the three
-against the observations.
+Open `output/pet_cfe/01308000/hydrograph_01308000.png` in your example folder:
 
-### Check Your Installation
+- **Native or HPC container:** `examples/tutorial/2_online/` in your repository.
+- **Docker:** `2_online/` next to `sandbox_data/` on your computer.
 
-Compare the scores your runs printed with these:
+### Check Your Results
+
+Compare the scores with these reference values. For both KGE and NSE, 1 is
+a perfect match.
 
 | Run | KGE | NSE |
 |---|---|---|
-| CFE calibrated (best of 2 iterations) | −0.26 | −2.94 |
-| LSTM | −5.69 | −90.89 |
+| CFE calibrated (best of 2 iterations) | −0.24 | −2.86 |
+| LSTM | −4.55 | −65.41 |
 | dHBV | −1.32 | −9.08 |
 
-Scores close to these mean subsetting, forcing, calibration, LSTM,
-and dHBV all work on your installation. They can differ slightly, because the
-forcing and streamflow are downloaded fresh and USGS revises recent records.
-A score far from the table, or a missing run, points to the step to check; see
-[If It Fails](#if-it-fails).
+Check for **6,552 scored hours** for each model. Scores can vary with the
+downloaded inputs. If they differ substantially, see [If It Fails](#if-it-fails).
 
 The scores are not a judgment of the models: two calibration iterations and a
 single basin are only a check. dHBV needs a year of forcing before it returns
@@ -95,17 +222,17 @@ all three are scored on January to September 2017.
 ## What the Run Made
 
 ```text
-examples/tutorial/2_online/
+2_online/
 ├── sandbox_config.yaml, sandbox_config_lstm.yaml, sandbox_config_dhbv.yaml
 ├── input/01308000/                 shared by the three
-│   ├── data/gage_01308000.gpkg     the subset basin
+│   ├── hydrofabric/gage_01308000.gpkg  the subset basin
 │   └── forcing/2016_to_2018/       the forcing, raw and corrected
 └── output/
     ├── pet_cfe/01308000/
     │   ├── configs/calibration/    ngen-cal_calib_config.yaml and the model files
     │   ├── <time>_worker/          the calibration's working folder
     │   │   ├── objective_log.txt   the objective of each iteration (lower is better)
-    │   │   ├── best_params.txt     the best iteration and its parameters
+    │   │   ├── best_params.txt     last iteration, best iteration, and best score
     │   │   ├── metrics.parquet     KGE, NSE, and other scores of each iteration
     │   │   ├── output_best/        the best run's nexus and t-route output
     │   │   └── output_sim_obs/     simulated and observed streamflow, side by side
@@ -116,32 +243,51 @@ examples/tutorial/2_online/
 ```
 
 [Calibration](calibration.md) explains the worker folder and its files, and
-[Directory Layout](directory_layout.md) every folder a run can make. Git
-ignores `input/` and `output/`; delete them to start again.
+[Directory Layout](directory_layout.md) describes the rest of the files.
 
-## Try a Change
+## Optional: Try a Longer Calibration
 
-- Set `calibration.optimizer.iterations` to `20` in `sandbox_config.yaml`, and
-  run `sandbox --conf` and `sandbox --run` again (subsetting and forcing are
-  done). It takes a few minutes; see how `objective_log.txt` changes.
-- Change `calibration.objective.function` to `nse`; see
-  [Observations and Objectives](observations.md).
+In your host's `2_online/` folder, edit only `sandbox_config.yaml`:
+
+- Change `calibration.optimizer.iterations` from `2` to `20`.
+- Change `general.output_dir` from `"output"` to `"output_20"` to keep
+  the first calibration and plot intact.
+
+If you closed your shell, repeat the setup for your route. Then repeat
+[Step 3](#3-calibrate-cfe) and [Step 5](#5-compare-the-hydrographs) only.
+The new plot goes in `output_20/pet_cfe/01308000/`. It uses the original
+LSTM and dHBV runs so you can compare the change in CFE scores.
 
 ## If It Fails
 
+- **Scores differ from the table**: check the evaluation dates first. Older
+  builds and [container images](container.md#choose-a-version) used different
+  hydrofabric and LSTM attributes. The reference run uses the
+  [corrected datasets](download.md#what-each-dataset-is) dated `20261223`.
+  Updating the host checkout alone doesn't update a container image.
+- **`sandbox` or `python` is missing**: repeat the setup for your route.
+  On an HPC container installation, use `sandbox --container` on the host
+  for every step, including plotting. Only Docker uses a container shell.
+- **`sandbox_config.yaml` not found**: run `pwd`. The path should end in
+  `/2_online`. Return to the example folder for your route.
+- **The data folder appears empty**: compare the folder in Step 1 with
+  [Download Data](download.md). For Docker, start from the host folder
+  containing your original `sandbox_data/`.
 - **`--subset` starts a 2.4 GB download**: the hydrofabric is not
   downloaded yet. Let it finish, or stop it and run
   [Download Data](download.md) first.
 - **`--forc` cannot reach AWS, or calibration cannot reach USGS**: the
   computer has no internet access, or a proxy blocks it. See
   [Diagnostics](diagnostics.md).
+- **USGS rejects a request or reports a limit**: check your
+  [API key and request limits](observations.md#api-key). If you change the
+  key, repeat the setup for your route so the new key takes effect.
 - **LSTM or dHBV fails at `--run`**: see
   [Running LSTM](model_configuration.md#running-lstm) and
   [Running dHBV](model_configuration.md#running-dhbv).
 
 ## Next: Configure Your Project
 
-Continue to [Configure Your Project](configuration.md) to write the
-configuration for your own basins. These three configurations are complete
-examples to start from: copy one, and change the gages, the period, and the
-formulation.
+Continue to [Configure Your Project](configuration.md). You'll start with a
+separate project template, choose your own gage, and test the calibrated CFE
+parameters on a later period. Leave the tutorial files and results in place.

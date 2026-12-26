@@ -73,6 +73,7 @@ Use these guides when the main sequence directs you to a specific topic:
 | Directory organization | [Directory layout](docs/directory_layout.md) |
 | Forcing files and rechunking | [Forcing data](docs/forcing.md) |
 | Supported model combinations | [Formulations](docs/formulations.md) |
+| Every configuration setting | [Configuration reference](docs/configuration_reference.md) |
 | Model instances and basefiles | [Model configuration](docs/model_configuration.md) |
 | Calibration, DDS, and PSO | [Calibration](docs/calibration.md) |
 | Local observations and objectives | [Observations](docs/observations.md) |

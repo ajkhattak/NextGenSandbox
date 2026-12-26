@@ -7,7 +7,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import terrain_config
+from . import terrain_config, terrain_gpkg
 
 # Rasters needed to compute the divide attributes without the DEM. Keep in step
 # with SUMMARIZED_RASTERS in src/sandbox_subset/terrain.R.
@@ -31,6 +31,7 @@ class Job:
     rasters: Path | None  # existing rasters to reuse
     factor: int
     record: dict | None  # what new rasters are made from
+    nlcd: Path | None = None  # compute the vegetation type from this raster
 
     def command(self, rscript, sandbox_dir) -> list:
         return [
@@ -41,6 +42,7 @@ class Job:
             str(self.rasters or ""),
             str(self.output),
             str(self.factor),
+            str(self.nlcd or ""),
             str(sandbox_dir),
         ]
 
@@ -49,11 +51,23 @@ def parquet_file(output: Path, gpkg: Path) -> Path:
     return output / f"{gpkg.stem}_divide_attributes.parquet"
 
 
+def is_done(file: Path, nlcd) -> bool:
+    """Whether the parquet file exists, with the vegetation type from nlcd if that is given."""
+    if not file.is_file():
+        return False
+    if nlcd is None:
+        return True
+    import pyarrow.parquet as pq
+
+    return (pq.read_schema(file).metadata or {}).get(b"sandbox_nlcd") == str(nlcd).encode()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="sandbox terrain",
         usage=(
-            "sandbox terrain GPKG --output DIR [--dem FILE] [--rasters DIR | --rebuild] [--aggregate-factor N]\n"
+            "sandbox terrain GPKG --output DIR [--dem FILE] [--rasters DIR | --rebuild] [--nlcd FILE] "
+            "[--aggregate-factor N]\n"
             "       sandbox terrain -i FILE [--rebuild | --resume]"
         ),
         description=(
@@ -89,6 +103,10 @@ def build_parser() -> argparse.ArgumentParser:
             "reuse the rasters in this folder, instead of dem/<geopackage name>/ in the "
             "output folder; they are not changed"
         ),
+    )
+    parser.add_argument(
+        "--nlcd", type=Path, metavar="FILE",
+        help="NLCD land cover raster: also compute the vegetation type, IVGTYP_nlcd",
     )
     parser.add_argument(
         "--aggregate-factor", type=int, metavar="N",
@@ -155,7 +173,7 @@ def check_reuse(folder: Path, gpkg: Path, dem, aggregate_factor) -> None:
         )
 
 
-def prepare(gpkg: Path, output: Path, dem, rasters, factor, rebuild: bool) -> Job:
+def prepare(gpkg: Path, output: Path, dem, rasters, factor, rebuild: bool, nlcd=None) -> Job:
     """Check one geopackage's settings, and decide whether its rasters are reused."""
     own_rasters = output / "dem" / gpkg.stem
     reuse = rasters or (own_rasters if own_rasters.exists() and not rebuild else None)
@@ -170,7 +188,7 @@ def prepare(gpkg: Path, output: Path, dem, rasters, factor, rebuild: bool) -> Jo
     factor = factor or 1
     # Before the run, so that a file changed meanwhile is noticed the next time.
     record = None if reuse else {"dem": file_state(dem), "aggregate_factor": factor, "gpkg": file_state(gpkg)}
-    return Job(gpkg, output, dem, reuse, factor, record)
+    return Job(gpkg, output, dem, reuse, factor, record, nlcd)
 
 
 def run_job(job: Job, rscript, sandbox_dir) -> bool:
@@ -221,7 +239,7 @@ def combine_parquet(files: list, combined: Path) -> int:
 
 def run_config(parser, args, sandbox_dir, find_rscript) -> int:
     """Run every geopackage of a configuration file."""
-    if args.gpkg or args.output or args.dem or args.rasters or args.aggregate_factor is not None:
+    if args.gpkg or args.output or args.dem or args.rasters or args.nlcd or args.aggregate_factor is not None:
         parser.error("with -i, set the geopackages and their settings in the configuration file")
     if args.rebuild and args.resume:
         parser.error("use either --rebuild or --resume")
@@ -240,15 +258,21 @@ def run_config(parser, args, sandbox_dir, find_rscript) -> int:
     # Check every geopackage before the first long run.
     jobs, problems = [], []
     for gpkg in config.gpkgs:
-        if args.resume and parquet_file(config.output, gpkg).is_file():
+        if args.resume and is_done(parquet_file(config.output, gpkg), config.nlcd):
             print(f"{gpkg.name}: already done, skipped")
             continue
         try:
             jobs.append(prepare(
-                gpkg, config.output, config.dem, config.rasters.get(gpkg), config.aggregate_factor, args.rebuild
+                gpkg, config.output, config.dem, config.rasters.get(gpkg), config.aggregate_factor, args.rebuild,
+                config.nlcd,
             ))
         except TerrainError as error:
             problems.append(f"{gpkg.name}: {error}")
+    if config.output_gpkg:
+        try:
+            terrain_gpkg.check_before_run(config.gpkgs, config.base_gpkg, config.output_gpkg)
+        except terrain_gpkg.TerrainGpkgError as error:
+            problems.append(str(error))
     if problems:
         print("ERROR: nothing was run.\n" + "\n".join(problems), file=sys.stderr)
         return 1
@@ -268,16 +292,27 @@ def run_config(parser, args, sandbox_dir, find_rscript) -> int:
         )
         if config.combined_parquet:
             print(f"{COMBINED} was not written, since it would be incomplete.", file=sys.stderr)
+        if config.output_gpkg:
+            print(f"{config.output_gpkg.name} was not written, since it would be incomplete.", file=sys.stderr)
         return 1
 
     print(f"\nAll {len(config.gpkgs)} geopackages are done: {config.output}")
+    files = [parquet_file(config.output, gpkg) for gpkg in config.gpkgs]
     if config.combined_parquet:
         try:
-            rows = combine_parquet([parquet_file(config.output, gpkg) for gpkg in config.gpkgs], combined)
+            rows = combine_parquet(files, combined)
         except TerrainError as error:
             print(f"ERROR: {error}", file=sys.stderr)
             return 1
         print(f"Combined attributes of {rows} divides: {combined}")
+    if config.output_gpkg:
+        print(f"Writing {config.output_gpkg} ...", flush=True)
+        try:
+            rows = terrain_gpkg.write_gpkg(files, config.base_gpkg, config.output_gpkg, config.nlcd is not None)
+        except terrain_gpkg.TerrainGpkgError as error:
+            print(f"ERROR: {error}", file=sys.stderr)
+            return 1
+        print(f"Geopackage with the attributes of {rows} divides: {config.output_gpkg}")
     return 0
 
 
@@ -294,6 +329,8 @@ def run_one(parser, args, sandbox_dir, find_rscript) -> int:
         parser.error(f"not a geopackage file: {args.gpkg}")
     if args.aggregate_factor is not None and args.aggregate_factor < 1:
         parser.error("--aggregate-factor must be 1 or more")
+    if args.nlcd and not args.nlcd.expanduser().is_file():
+        parser.error(f"NLCD file not found: {args.nlcd}")
     if args.rasters and args.rebuild:
         parser.error("use either --rasters, to reuse rasters, or --rebuild, to generate them again")
 
@@ -305,6 +342,7 @@ def run_one(parser, args, sandbox_dir, find_rscript) -> int:
             args.rasters.expanduser().resolve() if args.rasters else None,
             args.aggregate_factor,
             args.rebuild,
+            args.nlcd.expanduser().resolve() if args.nlcd else None,
         )
     except TerrainError as error:
         parser.error(str(error))

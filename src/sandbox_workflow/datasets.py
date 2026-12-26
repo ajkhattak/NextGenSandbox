@@ -59,8 +59,8 @@ class Dataset:
         return path.is_file()
 
 
-_HYDROFABRIC_RECORD = "https://zenodo.org/records/25265509"
-_HYDROFABRIC_ARCHIVE = "conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg.zip"
+_HYDROFABRIC_RECORD = "https://zenodo.org/records/25584824"
+_HYDROFABRIC_ARCHIVE = "conus_nextgen_hf_v2.2_static_attrs_dem_90m_20261223.gpkg.zip"
 
 HYDROFABRIC = Dataset(
     name="hydrofabric",
@@ -68,10 +68,10 @@ HYDROFABRIC = Dataset(
     folder="hydrofabric",
     archive=_HYDROFABRIC_ARCHIVE,
     url=f"{_HYDROFABRIC_RECORD}/files/{_HYDROFABRIC_ARCHIVE}?download=1",
-    md5="5f424a0d8a2e0d2a629589a0b4e7d071",
-    size=2_355_822_506,
-    member="conus_nextgen_hf_v2.2_static_attrs_dem_100m_20260626.gpkg",
-    member_size=5_818_359_808,
+    md5="8d44c88130f6d4b2df8d74a679ae6491",
+    size=2_359_011_794,
+    member="conus_nextgen_hf_v2.2_static_attrs_dem_90m_20261223.gpkg",
+    member_size=5_818_437_632,
 )
 
 # dHBV 2.1 MTS, the hourly dHBV that NextGenSandbox runs (configs/basefiles/config_dhbv.yaml):
@@ -103,18 +103,18 @@ DHBV_ATTRIBUTES = Dataset(
 
 # The divide attributes the LSTM that comes with NextGenSandbox reads (mean elevation,
 # terrain slope, and area of every hydrofabric v2.2 divide), in $SANDBOX_DATA_DIR/lstm:
-# configs/basefiles/config_lstm.yaml names it.
-_LSTM_ATTRIBUTES_RECORD = "https://zenodo.org/records/25313803"
-_LSTM_ATTRIBUTES_FILE = "conus_div_attributes_hfv2.2_for_lstm.parquet"
+# configs/basefiles/config_lstm.yaml names it. Its terrain_slope is in m/km, as the LSTM
+# was trained; the hydrofabric's is in degrees.
+_LSTM_ATTRIBUTES_FILE = "conus_div_attributes_hfv2.2_for_lstm_20261223.parquet"
 
 LSTM_ATTRIBUTES = Dataset(
     name="LSTM attributes",
     description="LSTM divide attributes for hydrofabric v2.2",
     folder="lstm",
     archive=_LSTM_ATTRIBUTES_FILE,
-    url=f"{_LSTM_ATTRIBUTES_RECORD}/files/{_LSTM_ATTRIBUTES_FILE}?download=1",
-    md5="13048a8da9cbf263ca8db51e6598a0d5",
-    size=37_095_550,
+    url=f"{_HYDROFABRIC_RECORD}/files/{_LSTM_ATTRIBUTES_FILE}?download=1",
+    md5="f41ab6f4398aafed825a92bb8b06e18e",
+    size=39_005_754,
 )
 
 # sandbox download <name> downloads these ahead of time; sandbox download all
