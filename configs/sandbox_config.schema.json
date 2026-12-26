@@ -192,6 +192,11 @@
           "description": "Parquet file with the divide attributes that --conf reads, for one basin or a whole region. Leave it out to read the divide-attributes layer of each geopackage.",
           "type": "string"
         },
+        "divide_attributes_mapping": {
+          "title": "Divide Attributes Mapping",
+          "description": "YAML file with the column name, unit, and default of each divide attribute, when they differ from those of the v2.2 hydrofabric.",
+          "type": "string"
+        },
         "gages": {
           "$ref": "#/definitions/GeneralGages"
         }
@@ -657,10 +662,6 @@
         },
         "ensemble": {
           "$ref": "#/definitions/Ensemble"
-        },
-        "schema_type": {
-          "title": "Schema Type",
-          "type": "string"
         }
       },
       "required": [

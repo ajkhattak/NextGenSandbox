@@ -12,6 +12,10 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   is CFE's soil drainage factor, from 0 to 1, not a slope in degrees. This
   affects geopackages subset before Sandbox computed the two columns. Run
   `sandbox --subset` again for these gages, then `--conf` and any calibration.
+- **`formulations.<name>.schema_type` is removed.** A configuration that sets it
+  stops with "unknown key"; delete the line. With `dangermond` it divided the
+  elevation by 100 once more. For files with other column names, use the new
+  `general.divide_attributes_mapping`.
 - **Recompute geopackages subset with `compute_divide_attributes: true`.** Two
   errors affected the computed attributes (`giuh`, `twi`, `width_dist`,
   `N_nash_surface`, `K_nash_surface`, `terrain_slope`, `terrain_aspect`, and in
@@ -228,6 +232,13 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   geopackage. One file can cover a whole region; rows are matched by `divide_id`.
   Without it, nothing changes. See "Divide attributes from a parquet file" in
   `docs/configuration_reference.md`.
+- `general.divide_attributes_mapping` names a YAML file with the column, unit,
+  and default of each divide attribute, so `sandbox --conf` can read attribute
+  files with any column names, without code changes. A unit that is not the one
+  Sandbox needs is an error; units are not converted yet. `sandbox validate`
+  lists every problem in the mapping, and columns that the parquet file lacks.
+  Without the setting, the names of the v2.2 hydrofabric are used. See
+  `docs/attribute_mapping.md`.
 - `sandbox terrain GPKG --dem FILE --output DIR` generates the terrain rasters
   (TWI, GIUH travel time, flowpath length, slope, aspect) for the whole area of
   a geopackage, and writes the attributes of each divide to

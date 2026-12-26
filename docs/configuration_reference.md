@@ -48,6 +48,7 @@ If your file has relative paths, `sandbox` writes a copy with full paths,
 | `resource_layout` | How `input_dir` is organized: `gage` or `resource`. See [Directory Layout](directory_layout.md). |
 | `domain` | `conus`, `hi`, `ak`, or `prvi` (also `pr`, `vi`). One domain per project. Without it, Sandbox asks USGS for each gage's domain. |
 | `divide_attributes` | Parquet file with the divide attributes. See [below](#divide-attributes-from-a-parquet-file). |
+| `divide_attributes_mapping` | YAML file with the names and units of its columns, when they differ from the v2.2 hydrofabric. See [Use Your Own Attribute File](attribute_mapping.md). |
 | `gages` | The project's gages. See [below](#gage-list). |
 
 ### Gage list
@@ -112,7 +113,8 @@ general:
 
 - It needs a `divide_id` column, one row for every divide of your gages, and the
   [columns that your models use](#divide-attributes-the-models-use). `--conf`
-  stops and lists what is missing.
+  stops and lists what is missing. If your file has other column names, see
+  [Use Your Own Attribute File](attribute_mapping.md).
 - One file can cover many gages.
 - [`sandbox terrain`](terrain.md) writes such a file. It has only the terrain
   attributes when its geopackage has no `divide-attributes` layer.

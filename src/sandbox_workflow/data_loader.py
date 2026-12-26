@@ -30,76 +30,52 @@ os_name = platform.system()
 
 
 
-# Divide attributes computed during --subset (compute_divide_attributes: true),
-# or already present in the NextGenSandbox hydrofabric.
-DERIVED_DIVIDE_ATTRIBUTES = (
-    "twi", "width_dist", "giuh", "N_nash_surface", "K_nash_surface", "terrain_slope", "terrain_aspect",
-)
-NEXTGENSANDBOX_HYDROFABRIC = "https://zenodo.org/records/25584824"
-
-
-def describe(name, mapping):
-    column = mapping[name].column
-    return name if column == name else f"{name} (column {column})"
-
-
 def fill_empty_values(table, names, mapping, source):
     """Return {name: values} with empty values replaced by the mapping's defaults; stop where it has none."""
     filled, errors = {}, []
     for name in names:
-        empty = table[schema.find_column(table, mapping[name].column)].isna()
+        empty = table[schema.find_column(table.columns, mapping.columns[name].column)].isna()
         filled[name] = schema.fill_empty(name, table, mapping)
         still_empty = filled[name].isna()
         if still_empty.any():
             errors.append(
-                f"    {describe(name, mapping)}: {still_empty.sum()} of {len(table)} divides, "
+                f"    {schema.describe(name, mapping)}: {still_empty.sum()} of {len(table)} divides, "
                 f"for example {still_empty.idxmax()}"
             )
         elif empty.any():
             print(
-                f"NOTE: {describe(name, mapping)} is empty for {empty.sum()} of {len(table)} divides; "
-                f"using the default, {mapping[name].default}."
+                f"NOTE: {schema.describe(name, mapping)} is empty for {empty.sum()} of {len(table)} divides; "
+                f"using the default, {mapping.columns[name].default}."
             )
     if errors:
+        advice = "fill these values in the file"
+        if mapping.own:
+            advice += f", or add a default in {mapping.path}"
+        else:
+            advice = "run sandbox --subset again, or " + advice
         sys.exit("\n".join([
             f"ERROR: {source} has empty values for divide attributes without a default:", *errors,
-            "  Run sandbox --subset again, or fill these values in the file.",
+            f"  {advice[0].upper()}{advice[1:]}.",
         ]))
     return filled
 
 
-def stop_if_attributes_missing(missing, mapping, models, source, from_parquet=False):
-    """Stop with an explanation when the source of the divide attributes lacks some that the models need."""
-    if not missing:
-        return
-    lines = [f"ERROR: {source} has no columns for these divide attributes:"]
-    for name in missing:
-        needed_by = ", ".join(model for model in models if model in schema.DIVIDE_ATTRIBUTES[name].models)
-        lines.append(f"    {describe(name, mapping)}, needed by {needed_by}")
-    if from_parquet:
-        lines.append(
-            "  sandbox --conf needs the soil, groundwater, and land cover attributes of the hydrofabric\n"
-            "  as well as the terrain attributes. sandbox terrain writes both only when the geopackage\n"
-            "  it is given has a 'divide-attributes' layer; otherwise add those columns to the file."
-        )
-    elif set(missing) <= set(DERIVED_DIVIDE_ATTRIBUTES):
-        lines.append(
-            "  Subset from the NextGenSandbox hydrofabric, which includes them:\n"
-            f"    {NEXTGENSANDBOX_HYDROFABRIC}\n"
-            "  or set subsetting.hydrofabric.compute_divide_attributes: true to compute them,\n"
-            "  then run sandbox --subset again."
-        )
-    sys.exit("\n".join(lines))
+def parquet_columns(path):
+    import pyarrow.parquet
+
+    return pyarrow.parquet.read_schema(path).names
 
 
-def read_divide_attributes(gpkg_file, divide_ids, parquet_file=None):
-    """Return the attributes of divide_ids, in that order, indexed by divide_id.
+def read_divide_attributes(gpkg_file, divide_ids, parquet_file=None, id_column="divide_id"):
+    """Return the attributes of divide_ids, in that order, indexed by id_column.
 
     They come from parquet_file (general.divide_attributes), which may cover a
     whole region, or else from the geopackage's own layer.
     """
+    source = parquet_file or gpkg_file
     if parquet_file:
-        attributes = pd.read_parquet(parquet_file, filters=[("divide_id", "in", list(divide_ids))])
+        schema.check_id_column(parquet_columns(parquet_file), id_column, source)
+        attributes = pd.read_parquet(parquet_file, filters=[(id_column, "in", list(divide_ids))])
     else:
         try:
             attributes = gpd.read_file(gpkg_file, layer='divide-attributes')
@@ -112,8 +88,9 @@ def read_divide_attributes(gpkg_file, divide_ids, parquet_file=None):
                     "  Set general.divide_attributes to a parquet file with the attributes of its divides."
                 )
 
-    source = parquet_file or gpkg_file
-    attributes = attributes.set_index("divide_id")
+    if attributes.index.name != id_column:
+        schema.check_id_column(attributes.columns, id_column, source)
+        attributes = attributes.set_index(id_column)
     repeated = attributes.index[attributes.index.duplicated()].unique()
     if len(repeated):
         sys.exit(f"ERROR: {source} has more than one row for {len(repeated)} divides, for example {repeated[0]}.")
@@ -215,13 +192,17 @@ class SandboxData:
         if names:
             # The same divides in the same order as gdf_div
             parquet_file = ctx.divide_attributes
-            table = read_divide_attributes(self.gpkg_file, gdf_div.index, parquet_file)
-            mapping = schema.read_mapping(Path(ctx.sandbox_dir) / schema.HYDROFABRIC_MAPPING)
-            found, missing = schema.find_columns(table, names, mapping)
-            stop_if_attributes_missing(
-                missing, mapping, ctx.formulation_models, parquet_file or self.gpkg_file,
-                from_parquet=bool(parquet_file),
-            )
+            try:
+                mapping = schema.load_mapping(
+                    ctx.sandbox_dir, ctx.divide_attributes_mapping, ctx.formulation_models, ctx.ensemble_enabled
+                )
+                table = read_divide_attributes(self.gpkg_file, gdf_div.index, parquet_file, mapping.divide_id)
+                found = schema.check_columns(
+                    table.columns, names, mapping, ctx.formulation_models,
+                    parquet_file or self.gpkg_file, from_parquet=bool(parquet_file),
+                )
+            except schema.MappingError as error:
+                sys.exit(f"ERROR: {error}")
             for name, values in fill_empty_values(table, found, mapping, parquet_file or self.gpkg_file).items():
                 gdf[name] = schema.convert(name, values)
 
@@ -232,8 +213,6 @@ class SandboxData:
             gdf.loc[~mask, 'soil_b'] = gdf['soil_b'][mask].min()
 
         if 'elevation' in gdf:
-            if ctx.schema_type == 'dangermond':
-                gdf['elevation'] = gdf['elevation'] / 100.0
             gdf.loc[gdf['elevation'].le(0.0), 'elevation'] = 1.0
 
         catids = [int(re.findall('[0-9]+', s)[0]) for s in gdf_div.index]

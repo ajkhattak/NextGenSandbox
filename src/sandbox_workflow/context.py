@@ -14,7 +14,7 @@ import yaml
 import pandas as pd
 import glob
 
-from sandbox_workflow import helper, launcher_files
+from sandbox_workflow import helper, launcher_files, schema
 from sandbox_workflow.calibration_config import load_calibration_settings
 from sandbox_workflow.forcing_files import (
     netcdf_forcing_time_bounds,
@@ -83,6 +83,7 @@ class SandboxContext:
     def initialize(self):
         self.load_config()
         self.validate_formulation()
+        self.check_divide_attributes()
         self.load_gpkg_dirs()
         self.validate_observations()
         self.build_instances()
@@ -107,6 +108,8 @@ class SandboxContext:
         """The parquet file that --conf reads divide attributes from, if one is set."""
         path = self.sandbox_config["general"].get("divide_attributes")
         self.divide_attributes = Path(path) if path else None
+        mapping = self.sandbox_config["general"].get("divide_attributes_mapping")
+        self.divide_attributes_mapping = Path(mapping) if mapping else None
         # --run uses the generated configuration files, so it does not need it.
         if self.divide_attributes is None or self.mode == "run":
             return
@@ -114,6 +117,20 @@ class SandboxContext:
             raise ValueError(f"general.divide_attributes must be a .parquet file: {path}")
         if not self.divide_attributes.is_file():
             raise FileNotFoundError(f"general.divide_attributes does not exist: {path}")
+
+    def check_divide_attributes(self):
+        """Check the mapping, and the columns of the parquet file, before --conf reads any basin."""
+        if self.mode == "run":
+            return
+        models, ensemble = self.formulation_models, self.ensemble_enabled
+        mapping = schema.load_mapping(self.sandbox_dir, self.divide_attributes_mapping, models, ensemble)
+        names = schema.attributes_for(models, ensemble)
+        if names and self.divide_attributes is not None:
+            from sandbox_workflow.data_loader import parquet_columns
+
+            columns = parquet_columns(self.divide_attributes)
+            schema.check_id_column(columns, mapping.divide_id, self.divide_attributes)
+            schema.check_columns(columns, names, mapping, models, self.divide_attributes, from_parquet=True)
 
     def load_config(self):
 
@@ -195,8 +212,6 @@ class SandboxContext:
         self.model_instances = dformul.get("model_instances", {})
 
         self.verbosity = dformul.get("verbosity", 0)
-
-        self.schema_type = dformul.get("schema_type", "noaa-owp")
 
     def apply_output_layout(self):
         formulation_dir = helper.formulation_dir_name(self.formulation_name)

@@ -32,39 +32,101 @@ GPKG = REPO / "test" / "input" / "01308000" / "data" / "gage_01308000.gpkg"
 ALL_MODELS = ["NOM", "PET", "CFE", "SFT", "SMP", "CASAM", "TOPMODEL", "SNOW17", "SACSMA", "T-ROUTE"]
 
 
-class TestHydrofabricMapping(unittest.TestCase):
-    def test_it_lists_every_attribute_with_the_unit_the_code_expects(self):
-        mapping = yaml.safe_load((REPO / schema.HYDROFABRIC_MAPPING).read_text())
-        units = {name: unit for name, (_column, unit, *_default) in mapping["columns"].items()}
-        self.assertEqual(units, {name: attribute.unit for name, attribute in schema.DIVIDE_ATTRIBUTES.items()})
+HYDROFABRIC_COLUMNS = yaml.safe_load((REPO / schema.HYDROFABRIC_MAPPING).read_text())["columns"]
+
+
+class TestMappingFile(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "mapping.yaml"
+
+    def read(self, text, models=(), ensemble=False):
+        self.path.write_text(text)
+        return schema.read_mapping(self.path, models, ensemble)
+
+    def problems(self, text, models=(), ensemble=False):
+        with self.assertRaises(schema.MappingError) as stop:
+            self.read(text, models, ensemble)
+        return str(stop.exception)
+
+    def test_the_hydrofabric_mapping_lists_every_attribute(self):
+        mapping = schema.load_mapping(REPO, None, ALL_MODELS, ensemble=True)
+        self.assertEqual(list(mapping.columns), list(schema.DIVIDE_ATTRIBUTES))
+        self.assertEqual(mapping.divide_id, "divide_id")
 
     def test_the_test_geopackage_has_the_columns(self):
         table = gpd.read_file(GPKG, layer="divide-attributes")
-        mapping = schema.read_mapping(REPO / schema.HYDROFABRIC_MAPPING)
-        found, missing = schema.find_columns(table, list(schema.DIVIDE_ATTRIBUTES), mapping)
+        mapping = schema.load_mapping(REPO, None, ALL_MODELS)
+        found, missing = schema.find_columns(table.columns, list(schema.DIVIDE_ATTRIBUTES), mapping)
         self.assertEqual(missing, [])
-        self.assertEqual(set(mapping) - set(found), {"vegetation_fractions"})
+        self.assertEqual(set(mapping.columns) - set(found), {"vegetation_fractions"})
 
-    def read(self, *entries):
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / "mapping.yaml"
-            path.write_text("columns:\n" + "".join(f"  {entry}\n" for entry in entries))
-            return schema.read_mapping(path)
+    def test_the_default_and_the_id_column_may_be_left_out(self):
+        mapping = self.read("columns:\n  giuh: [my_giuh, min]\n  soil_b: [bexp, dimensionless, 4]\n")
+        self.assertEqual(mapping.divide_id, "divide_id")
+        self.assertIsNone(mapping.columns["giuh"].default)
+        self.assertEqual(mapping.columns["soil_b"], schema.MappedColumn("bexp", "dimensionless", 4))
 
-    def test_the_default_may_be_left_out(self):
-        mapping = self.read("giuh: [my_giuh, min]", "soil_b: [bexp, dimensionless, 4]")
-        self.assertIsNone(mapping["giuh"].default)
-        self.assertEqual(mapping["soil_b"], schema.MappedColumn("bexp", "dimensionless", 4))
+    def test_every_attribute_stops_with_another_unit(self):
+        for name, attribute in schema.DIVIDE_ATTRIBUTES.items():
+            with self.subTest(name):
+                message = self.problems(f"columns:\n  {name}: [mine, furlong]\n")
+                self.assertIn(f"{name}: column mine is in furlong, but Sandbox needs {attribute.unit}", message)
+                self.assertIn("Sandbox does not convert units yet", message)
+
+    def test_every_problem_is_listed(self):
+        message = self.problems(
+            "divide: my_id\n"
+            "columns:\n"
+            "  elevation: [elev, m]\n"
+            "  soil_ksat: [ksat]\n"
+            "  soil_porosty: [por, m3/m3]\n"
+            "  impervious: imperv\n"
+            "  giuh: [giuh, min, 3]\n",
+            ["PET", "CFE", "T-ROUTE"],
+        )
+        for problem in (
+            "divide: is not a setting of this file",
+            "elevation: column elev is in m, but Sandbox needs cm",
+            "soil_ksat: has no unit; Sandbox needs m/s",
+            "soil_porosty: is not an attribute that Sandbox uses; did you mean soil_porosity?",
+            "impervious: must be [column, unit] or [column, unit, default], with the unit percent",
+            "giuh: cannot have a default",
+            "soil_porosity: is missing, needed by CFE",
+            "vegetation_type: is missing, needed by PET",
+        ):
+            self.assertIn(problem, message)
+        self.assertNotIn("terrain_slope", message)
+        self.assertNotIn("vegetation_fractions", message)
+
+    def test_an_ensemble_needs_the_vegetation_fractions(self):
+        self.assertIn(
+            "vegetation_fractions: is missing, needed by the ensemble",
+            self.problems("columns: {}\n", ["CFE"], ensemble=True),
+        )
 
     def test_a_default_is_a_number_or_an_attribute_with_the_same_unit(self):
         for default, others in (
-            ("1e-5", []),  # YAML reads this as text; 1.0e-5 is a number
-            ("no_such_attribute", []),
-            ("elevation", ["elevation: [elev, cm, 4]"]),
-            ("soil_b", ["soil_b: [bexp, m/s, soil_ksat]"]),
+            ("1e-5", ""),  # YAML reads this as text; 1.0e-5 is a number
+            (".nan", ""),
+            ("true", ""),
+            ("no_such_attribute", ""),
+            ("soil_ksat", ""),
+            ("elevation", "  elevation: [elev, cm, 4]\n"),
         ):
-            with self.subTest(default), self.assertRaisesRegex(ValueError, "default of soil_ksat"):
-                self.read(f"soil_ksat: [ksat, m/s, {default}]", *others)
+            with self.subTest(default):
+                message = self.problems(f"columns:\n  soil_ksat: [ksat, m/s, {default}]\n{others}")
+                self.assertIn("soil_ksat: the default, ", message)
+
+    def test_a_file_that_is_not_a_mapping_stops(self):
+        for text in ("", "elevation: [elev, cm]\n", "columns: [a, b]\n"):
+            with self.subTest(text):
+                self.assertIn("must have a 'columns' section", self.problems(text))
+        self.assertIn("cannot read", self.problems("columns:\n  impervious: [imperv, %]\n"))
+        self.path.unlink()
+        with self.assertRaisesRegex(schema.MappingError, "cannot read"):
+            schema.read_mapping(self.path)
 
 
 class TestDivideAttributesParquet(unittest.TestCase):
@@ -84,10 +146,10 @@ class TestDivideAttributesParquet(unittest.TestCase):
         others = attributes.assign(divide_id=[f"cat-other-{i}" for i in range(len(attributes))])
         pd.concat([others, attributes.iloc[::-1]]).to_parquet(self.parquet, index=False)
 
-    def load(self, gpkg, parquet, models=ALL_MODELS):
+    def load(self, gpkg, parquet, models=ALL_MODELS, mapping=None):
         ctx = SimpleNamespace(
-            ngen_dir="", sandbox_dir=REPO, verbosity=0, schema_type="noaa-owp", ensemble_enabled=False,
-            divide_attributes=parquet, formulation_models=models,
+            ngen_dir="", sandbox_dir=REPO, verbosity=0, ensemble_enabled=False,
+            divide_attributes=parquet, divide_attributes_mapping=mapping, formulation_models=models,
         )
         with mock.patch.object(SandboxData, "get_soil_class_NWM", return_value=(None, None)):
             return SandboxData(ctx, "01308000", gpkg, self.folder)
@@ -154,9 +216,85 @@ class TestDivideAttributesParquet(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assert_stops("only landscape divides", gpkg=self.edited("UPDATE divides SET type = 'landscape'"))
 
-    def assert_stops(self, message, gpkg=GPKG, parquet=None, models=ALL_MODELS):
+    def write_mapping(self, columns, divide_id="divide_id"):
+        path = self.folder / "mapping.yaml"
+        path.write_text(yaml.safe_dump({"divide_id": divide_id, "columns": columns}))
+        return path
+
+    def own_file(self, index=False):
+        """The basin's attributes under other names and in another order, and their mapping."""
+        columns = {name: [f"my {name}", *entry[1:]] for name, entry in HYDROFABRIC_COLUMNS.items()
+                   if name != "vegetation_fractions"}
+        names = {entry[0]: columns[name][0] for name, entry in HYDROFABRIC_COLUMNS.items() if name in columns}
+        table = self.layer.rename(columns={**names, "divide_id": "my id"})[["my id", *reversed(names.values())]]
+        if index:
+            table.set_index("my id").to_parquet(self.parquet)
+        else:
+            table.to_parquet(self.parquet, index=False)
+        return columns
+
+    def test_a_file_with_other_names_gives_the_same_attributes(self):
+        expected = pd.DataFrame(self.load(GPKG, None).gdf)
+        for index in (False, True):
+            with self.subTest(index=index):
+                mapping = self.write_mapping(self.own_file(index), "my id")
+                loaded = self.load(self.without_layer(), self.parquet, mapping=mapping)
+                pd.testing.assert_frame_equal(pd.DataFrame(loaded.gdf), expected)
+
+    def test_a_mapping_also_applies_to_the_layer(self):
+        gpkg = self.edited('ALTER TABLE "divide-attributes" RENAME COLUMN "mean.elevation" TO elev')
+        mapping = self.write_mapping({**HYDROFABRIC_COLUMNS, "elevation": ["elev", "cm"]})
+        with self.assertRaises(SystemExit):  # the mapping lists vegetation_fractions, which the layer lacks
+            self.load(gpkg, None, mapping=mapping)
+        columns = {name: entry for name, entry in HYDROFABRIC_COLUMNS.items() if name != "vegetation_fractions"}
+        loaded = self.load(gpkg, None, mapping=self.write_mapping({**columns, "elevation": ["elev", "cm"]}))
+        pd.testing.assert_series_equal(loaded.gdf["elevation"], self.load(GPKG, None).gdf["elevation"])
+
+    def test_mapped_columns_that_are_not_in_the_file_stop(self):
+        columns = self.own_file()
+        columns["elevation"] = ["my elevaton", "cm", 400]
+        columns["vegetation_fractions"] = ["my tiles", "dimensionless", "vegetation_type"]
+        mapping = self.write_mapping(columns, "my id")
+        message = self.assert_stops("no columns for these divide attributes", parquet=self.parquet, mapping=mapping)
+        self.assertIn(
+            "elevation (column my elevaton), needed by PET, SNOW17; the file has my elevation", message
+        )
+        self.assertIn("vegetation_fractions (column my tiles), needed by NOM, PET", message)
+        self.assertIn(f"Correct the column names in {mapping}", message)
+
+    def test_a_wrong_unit_or_id_column_stops(self):
+        columns = self.own_file()
+        self.assert_stops("no column divide_id with the divide IDs", parquet=self.parquet,
+                          mapping=self.write_mapping(columns))
+        columns["elevation"][1] = "m"
+        self.assert_stops("my elevation is in m, but Sandbox needs cm", parquet=self.parquet,
+                          mapping=self.write_mapping(columns, "my id"))
+
+    def test_the_mapping_is_checked_before_conf_but_not_for_run(self):
+        def check(columns, mode="conf", divide_id="my id"):
+            ctx = SandboxContext(REPO, "unused.yaml", mode=mode)
+            ctx.sandbox_config = {"general": {
+                "divide_attributes": str(self.parquet),
+                "divide_attributes_mapping": str(self.write_mapping(columns, divide_id)),
+            }}
+            ctx.formulation_models, ctx.ensemble_enabled = ["PET", "CFE", "T-ROUTE"], False
+            ctx.load_divide_attributes_config()
+            ctx.check_divide_attributes()
+
+        columns = self.own_file()
+        check(columns)
+        with self.assertRaisesRegex(schema.MappingError, "no column divide_id"):
+            check(columns, divide_id="divide_id")
+        with self.assertRaisesRegex(schema.MappingError, "elevation .column elev., needed by PET"):
+            check({**columns, "elevation": ["elev", "cm"]})
+        wrong_unit = {**columns, "elevation": ["my elevation", "m"]}
+        with self.assertRaisesRegex(schema.MappingError, "but Sandbox needs cm"):
+            check(wrong_unit)
+        check(wrong_unit, mode="run")
+
+    def assert_stops(self, message, gpkg=GPKG, parquet=None, models=ALL_MODELS, mapping=None):
         with self.assertRaises(SystemExit) as stop:
-            self.load(gpkg, parquet, models)
+            self.load(gpkg, parquet, models, mapping)
         self.assertIn(message, str(stop.exception))
         return str(stop.exception)
 

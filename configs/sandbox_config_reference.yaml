@@ -14,6 +14,9 @@ general:
   # Read divide attributes from this parquet file in --conf, instead of the
   # divide-attributes layer of each geopackage. It may cover a whole region.
   # divide_attributes: "/path/to/divide_attributes.parquet"
+  # Your file's column names, units, and defaults, when they differ from those
+  # of the v2.2 hydrofabric (configs/divide_attributes/hydrofabric_2.2.yaml).
+  # divide_attributes_mapping: "my_attributes.yaml"
   gages:
     option: ids  # ids, file, or gpkg
     ids: ["01308000", "01109403"]

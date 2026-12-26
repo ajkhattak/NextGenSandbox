@@ -211,6 +211,13 @@ class General(Strict):
             "region. Leave it out to read the divide-attributes layer of each geopackage."
         ),
     )
+    divide_attributes_mapping: Optional[StrictStr] = Field(
+        None,
+        description=(
+            "YAML file with the column name, unit, and default of each divide attribute, when they "
+            "differ from those of the v2.2 hydrofabric."
+        ),
+    )
     gages: GeneralGages
 
 
@@ -326,7 +333,6 @@ class Formulation(Strict):
     verbosity: NonNegativeInt = 0
     model_instances: Optional[Dict[StrictStr, List[ModelInstance]]] = None
     ensemble: Optional[Ensemble] = None
-    schema_type: Optional[StrictStr] = None
 
 
 # ---------------------------------------------------------------------------
@@ -1047,6 +1053,7 @@ def check_config(path, sandbox_dir) -> ValidationReport:
         context = SandboxContext(sandbox_dir=Path(sandbox_dir), sandbox_config_path=str(path))
         context.load_config()
         context.validate_formulation()
+        context.check_divide_attributes()
     except Exception as error:  # report the workflow's own message
         report.issues.append(Issue("error", "", str(error).strip()))
     finally:
