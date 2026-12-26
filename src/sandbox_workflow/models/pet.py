@@ -55,12 +55,12 @@ class PETConfigurationGenerator(ConfigurationGenerator):
 
             centroid_x = str(self.static_data.gdf["geometry"][cat_name].centroid.x)
             centroid_y = str(self.static_data.gdf["geometry"][cat_name].centroid.y)
-            elevation_mean = self.static_data.gdf["elevation_mean"][cat_name]
+            elevation = self.static_data.gdf["elevation"][cat_name]
 
-            veg_type = int(self.static_data.gdf.loc[cat_name]["IVGTYP"])
+            veg_type = int(self.static_data.gdf.loc[cat_name]["vegetation_type"])
 
-            if self.ctx.ensemble_enabled or "IVGTYP_nlcd" in self.static_data.gdf.columns:
-                veg_type_nlcd = json.loads(self.static_data.gdf.loc[cat_name]['IVGTYP_nlcd'])
+            if self.ctx.ensemble_enabled or "vegetation_fractions" in self.static_data.gdf.columns:
+                veg_type_nlcd = json.loads(self.static_data.gdf.loc[cat_name]['vegetation_fractions'])
                 veg_type_nlcd = pd.DataFrame(veg_type_nlcd, columns=['v', 'frequency'])
                 
                 if len(veg_type_nlcd["frequency"]) == 1:
@@ -84,7 +84,7 @@ class PETConfigurationGenerator(ConfigurationGenerator):
                 "heat_transfer_roughness_length_m": heat_transfer_roughness_length_m,
                 "latitude_degrees": centroid_y,
                 "longitude_degrees": centroid_x,
-                "site_elevation_m": elevation_mean
+                "site_elevation_m": elevation
             }
             
 

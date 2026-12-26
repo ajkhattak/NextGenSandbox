@@ -131,7 +131,7 @@ class TestEnsembleConfiguration(unittest.TestCase):
             loader.catids = [1, 2]
             loader.gdf = pd.DataFrame(
                 {
-                    "IVGTYP_nlcd": [
+                    "vegetation_fractions": [
                         json.dumps(
                             [
                                 {"v": 1, "frequency": 0.7},

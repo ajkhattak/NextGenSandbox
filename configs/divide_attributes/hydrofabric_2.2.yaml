@@ -1,0 +1,35 @@
+# Columns of the v2.2 hydrofabric that hold the divide attributes Sandbox uses.
+#
+# Lynker Spatial's own files write "stag=1" instead of "stag.1"; both are read.
+
+divide_id: divide_id
+
+columns:                       # Sandbox name: [column, unit]
+  # Soil
+  soil_b: [mode.bexp_soil_layers_stag.1, dimensionless]
+  soil_ksat: [geom_mean.dksat_soil_layers_stag.1, m/s]
+  soil_psisat: [geom_mean.psisat_soil_layers_stag.1, m]
+  soil_porosity: [mean.smcmax_soil_layers_stag.1, m3/m3]
+  soil_wilting_point: [mean.smcwlt_soil_layers_stag.1, m3/m3]
+  soil_slope: [mean.slope_1km, dimensionless]
+  soil_type: [mode.ISLTYP, STAS]
+
+  # Vegetation and land surface
+  vegetation_type: [mode.IVGTYP, USGS]
+  vegetation_fractions: [IVGTYP_nlcd, USGS]
+  impervious: [mean.impervious, percent]
+  elevation: [mean.elevation, cm]
+
+  # Groundwater
+  gw_max_storage: [mean.Zmax, mm]
+  gw_coeff: [mean.Coeff, m3/s]
+  gw_expon: [mode.Expon, dimensionless]
+
+  # Terrain, computed by Sandbox
+  terrain_slope: [terrain_slope, degrees]
+  terrain_aspect: [terrain_aspect, degrees]
+  giuh: [giuh, min]
+  twi: [twi, dimensionless]
+  width_dist: [width_dist, m]
+  N_nash_surface: [N_nash_surface, dimensionless]
+  K_nash_surface: [K_nash_surface, 1/h]

@@ -5,6 +5,7 @@ Run from the repository root with the Sandbox environment active:
 """
 import contextlib
 import io
+import json
 import shutil
 import sqlite3
 import sys
@@ -16,38 +17,33 @@ from unittest import mock
 
 import geopandas as gpd
 import pandas as pd
+import yaml
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 
 from sandbox_workflow import schema  # noqa: E402
 from sandbox_workflow.context import SandboxContext  # noqa: E402
-from sandbox_workflow.data_loader import SandboxData, read_divide_attributes, stop_if_attributes_missing  # noqa: E402
+from sandbox_workflow.data_loader import SandboxData, read_divide_attributes  # noqa: E402
 
 GPKG = REPO / "test" / "input" / "01308000" / "data" / "gage_01308000.gpkg"
 
 
-class TestDerivedDivideAttributes(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.attributes = gpd.read_file(GPKG, layer="divide-attributes")
+ALL_MODELS = ["NOM", "PET", "CFE", "SFT", "SMP", "CASAM", "TOPMODEL", "SNOW17", "SACSMA", "T-ROUTE"]
 
-    def test_geopackage_with_attributes_passes(self):
-        params = schema.get_schema_model_attributes(self.attributes)
-        stop_if_attributes_missing(params, GPKG)
 
-    def test_geopackage_without_attributes_stops_with_advice(self):
-        # Lynker Spatial's original geopackage lacks the attributes that
-        # subsetting computes; its dist_4.twi still serves as twi.
-        computed = ["twi", "width_dist", "giuh", "N_nash_surface", "K_nash_surface",
-                    "terrain_slope", "terrain_aspect"]
-        params = schema.get_schema_model_attributes(self.attributes.drop(columns=computed))
-        with self.assertRaises(SystemExit) as stop:
-            stop_if_attributes_missing(params, "conus.gpkg")
-        message = str(stop.exception)
-        self.assertIn("conus.gpkg has no width_dist, giuh, N_nash_surface, K_nash_surface", message)
-        self.assertIn("https://zenodo.org/records/25584824", message)
-        self.assertIn("compute_divide_attributes: true", message)
+class TestHydrofabricMapping(unittest.TestCase):
+    def test_it_lists_every_attribute_with_the_unit_the_code_expects(self):
+        mapping = yaml.safe_load((REPO / schema.HYDROFABRIC_MAPPING).read_text())
+        units = {name: unit for name, (_column, unit) in mapping["columns"].items()}
+        self.assertEqual(units, {name: attribute.unit for name, attribute in schema.DIVIDE_ATTRIBUTES.items()})
+
+    def test_the_test_geopackage_has_the_columns(self):
+        table = gpd.read_file(GPKG, layer="divide-attributes")
+        mapping = schema.read_mapping(REPO / schema.HYDROFABRIC_MAPPING)
+        found, missing = schema.find_columns(table, list(schema.DIVIDE_ATTRIBUTES), mapping)
+        self.assertEqual(missing, [])
+        self.assertEqual(set(mapping) - set(found), {"vegetation_fractions"})
 
 
 class TestDivideAttributesParquet(unittest.TestCase):
@@ -67,9 +63,10 @@ class TestDivideAttributesParquet(unittest.TestCase):
         others = attributes.assign(divide_id=[f"cat-other-{i}" for i in range(len(attributes))])
         pd.concat([others, attributes.iloc[::-1]]).to_parquet(self.parquet, index=False)
 
-    def load(self, gpkg, parquet):
+    def load(self, gpkg, parquet, models=ALL_MODELS):
         ctx = SimpleNamespace(
-            ngen_dir="", verbosity=0, schema_type="noaa-owp", ensemble_enabled=False, divide_attributes=parquet
+            ngen_dir="", sandbox_dir=REPO, verbosity=0, schema_type="noaa-owp", ensemble_enabled=False,
+            divide_attributes=parquet, formulation_models=models,
         )
         with mock.patch.object(SandboxData, "get_soil_class_NWM", return_value=(None, None)):
             return SandboxData(ctx, "01308000", gpkg, self.folder)
@@ -136,10 +133,11 @@ class TestDivideAttributesParquet(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assert_stops("only landscape divides", gpkg=self.edited("UPDATE divides SET type = 'landscape'"))
 
-    def assert_stops(self, message, gpkg=GPKG, parquet=None):
+    def assert_stops(self, message, gpkg=GPKG, parquet=None, models=ALL_MODELS):
         with self.assertRaises(SystemExit) as stop:
-            self.load(gpkg, parquet)
+            self.load(gpkg, parquet, models)
         self.assertIn(message, str(stop.exception))
+        return str(stop.exception)
 
     def test_missing_divides_stop(self):
         self.write_region(self.layer.iloc[1:])
@@ -153,7 +151,70 @@ class TestDivideAttributesParquet(unittest.TestCase):
         terrain = ["divide_id", "giuh", "twi", "width_dist", "N_nash_surface", "K_nash_surface",
                    "terrain_slope", "terrain_aspect"]
         self.write_region(self.layer[terrain])
-        self.assert_stops("has no columns for soil_b,", parquet=self.parquet)
+        message = self.assert_stops("no columns for these divide attributes", parquet=self.parquet)
+        self.assertIn("soil_b (column mode.bexp_soil_layers_stag.1), needed by CFE, SFT, SMP", message)
+        self.assertNotIn("giuh", message)
+
+    def test_columns_that_no_chosen_model_reads_are_not_needed(self):
+        gpkg = self.edited(*(
+            f'ALTER TABLE "divide-attributes" DROP COLUMN "{column}"'
+            for column in ("mean.slope", "terrain_slope", "terrain_aspect", "twi", "width_dist")
+        ))
+        loaded = self.load(gpkg, None, ["PET", "CFE", "T-ROUTE"]).gdf
+        self.assertNotIn("terrain_slope", loaded)
+        self.assertIn("giuh", loaded)
+
+    def test_soil_slope_does_not_stand_in_for_the_terrain_slope(self):
+        gpkg = self.edited('ALTER TABLE "divide-attributes" DROP COLUMN terrain_slope')
+        message = self.assert_stops("terrain_slope, needed by NOM", gpkg=gpkg, models=["NOM", "CFE", "T-ROUTE"])
+        self.assertIn("https://zenodo.org/records/25584824", message)
+        self.assertIn("compute_divide_attributes: true", message)
+
+    def test_lstm_and_dhbv_need_no_attributes_in_the_geopackage(self):
+        loaded = self.load(self.without_layer(), None, ["LSTM", "T-ROUTE"])
+        self.assertEqual(list(loaded.gdf.index), self.ids)
+        self.assertIn("divide_area", loaded.gdf)
+
+    def test_names_with_an_equals_sign_are_the_same_columns(self):
+        renamed = self.edited(*(
+            f'ALTER TABLE "divide-attributes" RENAME COLUMN "{column}" TO "{column.replace("_stag.", "_stag=")}"'
+            for column in self.layer.columns if "_stag." in column
+        ))
+        pd.testing.assert_frame_equal(
+            pd.DataFrame(self.load(renamed, None).gdf), pd.DataFrame(self.load(GPKG, None).gdf)
+        )
+
+    def test_empty_values_are_filled_and_units_converted(self):
+        first, second = self.ids[:2]
+        columns = ("mode.bexp_soil_layers_stag.1", "mean.Zmax", "mean.Coeff", "mean.elevation", "mode.ISLTYP")
+        empty = ", ".join(f'"{column}" = NULL' for column in columns)
+        loaded = self.load(self.edited(
+            f'UPDATE "divide-attributes" SET {empty} WHERE divide_id = \'{first}\'',
+            'UPDATE "divide-attributes" SET "mean.Zmax" = 50, "mean.Coeff" = 0.005, "mean.elevation" = 12000, '
+            f'"mean.impervious" = 25, "mode.bexp_soil_layers_stag.1" = 0 WHERE divide_id = \'{second}\'',
+        ), None).gdf
+        self.assertEqual(loaded.loc[first, "soil_b"], 16)
+        self.assertEqual(loaded.loc[first, "soil_type"], 1)
+        self.assertEqual(loaded.loc[first, "gw_max_storage"], 0.01 / 1000)
+        self.assertEqual(loaded.loc[first, "elevation"], 0.04)
+        self.assertEqual(loaded.loc[second, "gw_max_storage"], 0.05)
+        self.assertAlmostEqual(loaded.loc[second, "gw_coeff"], 0.005 * 3600 / 7337700)
+        self.assertEqual(loaded.loc[second, "elevation"], 120)
+        self.assertEqual(loaded.loc[second, "impervious"], 0.25)
+        self.assertEqual(loaded.loc[second, "soil_b"], loaded["soil_b"].min())
+        self.assertGreater(loaded.loc[second, "soil_b"], 0)
+        self.assertEqual(set(loaded["soil_refkdt"]), {3.0})
+
+    def test_one_vegetation_type_has_a_fraction_of_1(self):
+        tiles = json.dumps([{"v": 14, "frequency": 0.6}, {"v": 18, "frequency": 0.4}])
+        for column_type, value, expected in (("REAL", "14", [{"v": 14, "frequency": 1.0}]),
+                                             ("TEXT", f"'{tiles}'", json.loads(tiles))):
+            with self.subTest(column_type):
+                loaded = self.load(self.edited(
+                    f'ALTER TABLE "divide-attributes" ADD COLUMN IVGTYP_nlcd {column_type}',
+                    f'UPDATE "divide-attributes" SET IVGTYP_nlcd = {value}',
+                ), None).gdf
+                self.assertEqual(json.loads(loaded["vegetation_fractions"].iloc[0]), expected)
 
     def test_no_layer_and_no_parquet_stops_with_advice(self):
         self.assert_stops("Set general.divide_attributes", gpkg=self.without_layer())

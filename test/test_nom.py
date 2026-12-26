@@ -45,9 +45,9 @@ class TestNOMConfigurationGenerator(unittest.TestCase):
 
             gdf = gpd.GeoDataFrame(
                 {
-                    "ISLTYP": [1],
-                    "IVGTYP": [7],
-                    "aspect_mean": [180.0],
+                    "soil_type": [1],
+                    "vegetation_type": [7],
+                    "terrain_aspect": [180.0],
                     "terrain_slope": [0.12],
                     "geometry": [Point(-77.0, 39.0)],
                 },
@@ -105,9 +105,9 @@ class TestNOMConfigurationGenerator(unittest.TestCase):
 
             gdf = gpd.GeoDataFrame(
                 {
-                    "ISLTYP": [1],
-                    "IVGTYP": [7],
-                    "aspect_mean": [180.0],
+                    "soil_type": [1],
+                    "vegetation_type": [7],
+                    "terrain_aspect": [180.0],
                     "terrain_slope": [0.12],
                     "geometry": [Point(-77.0, 39.0)],
                 },

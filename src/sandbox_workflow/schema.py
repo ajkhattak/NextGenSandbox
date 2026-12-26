@@ -1,108 +1,115 @@
+"""The divide attributes Sandbox uses: their names, units, and the models that need them.
+
+The code uses only the names below. A mapping file, such as
+configs/divide_attributes/hydrofabric_2.2.yaml, says which column of a
+geopackage or parquet file holds each one.
+"""
+import json
+from collections.abc import Callable
+from dataclasses import dataclass
+from numbers import Real
+
 import pandas as pd
-import geopandas as gpd
-import numpy as np
+import yaml
 
-"""
-# the primary gw outlet coefficient (baseflow)
+# The columns of the v2.2 hydrofabric, relative to the Sandbox folder.
+HYDROFABRIC_MAPPING = "configs/divide_attributes/hydrofabric_2.2.yaml"
 
-From Nels
-# cgw from WRF-Hydro NWM is in "m^3/s" which is interestingly
-# 0.005 everywhere
-# We need to rescale this to m/hr
-# A reference CONUS areasqkm distribution used for scaling is
+# NWM groundwater coefficients are in m3/s (0.005 everywhere). They become m/h
+# with the median divide area of CONUS, 7.3377 km2: many divides are far from
+# the ideal 3 to 10 km2, so the median is used instead of each divide's area.
+MEDIAN_DIVIDE_AREA_M2 = 7.337700 * 1000 * 1000
 
-   mean         14.129473
-   std         166.396737
-   min           0.000235
-   25%           4.565701
-   50%           7.337700
-   75%          11.065949
-   max       65014.294940
 
-# Since the min and max here are well outside the idealized size (3-10 sqkm), we will use
-# the inter qualitle values for calibration range, and the median for default here
-cgs = self.data['cgw'].value
-cgs = cgs/(7.337700*1000*1000) # now we have m/s, I think, converting sq things to flat is hard
-cgs = cgs*3600 # m/hr
-self.data['cgw'].value = cgs
-"""
+def _to_integer(values):
+    return values.astype(int)
 
-def get_schema_model_attributes(gdf_model):
-    schema = gdf_model.dtypes
-    
-    df = {}
-    for d in schema.index:
-        if 'bexp_soil_layers_stag=1' in d or 'bexp_soil_layers_stag.1' in d:
-            df['soil_b'] = d
-        if 'dksat_soil_layers_stag=1' in d or 'dksat_soil_layers_stag.1' in d:
-            df['soil_dksat'] = d
-        if 'psisat_soil_layers_stag=1' in d or 'psisat_soil_layers_stag.1' in d:
-            df['soil_psisat'] = d
-        if 'smcmax_soil_layers_stag=1' in d or 'smcmax_soil_layers_stag.1' in d:
-            df['soil_smcmax'] = d
-        if 'smcwlt_soil_layers_stag=1' in d or 'smcwlt_soil_layers_stag.1' in d:
-            df['soil_smcwlt'] = d
-    
-        if 'ISLTYP' in d:
-            df['ISLTYP'] = d
 
-        if 'IVGTYP_nlcd' in d:
-            df['IVGTYP_nlcd'] = d
-        elif 'IVGTYP' in d:
-            df['IVGTYP'] = d
-            
-        if 'refkdt' in d:
-            df['soil_refkdt'] = d
-        
-        if 'Coeff' in d:
-            df['gw_Coeff'] = d
-        if 'Zmax' in d:
-            df['gw_Zmax'] = d
-        if 'Expon' in d:
-            df['gw_Expon'] = d
+def _to_fractions(values):
+    """Write a divide's only vegetation type, a number, as one type with a fraction of 1."""
+    def convert(value):
+        if isinstance(value, Real) and not pd.isna(value):
+            return json.dumps([{"v": int(value), "frequency": 1.0}])
+        return value
 
-        if 'slope' in d:
-            if 'slope_mean' == d or 'mean.slope' == d:
-                df['slope_mean'] = d
-            elif 'slope' == d or 'mean.slope_1km' == d:
-                df['slope_1km'] = d
+    return values.astype(object).map(convert)
 
-        if 'elevation' in d:
-            df['elevation_mean'] = d
 
-        if 'circ_mean.aspect' in d:
-            df['aspect_mean'] = d
+@dataclass(frozen=True)
+class DivideAttribute:
+    unit: str  # in the file; for a class number, its classification
+    models: tuple  # that read it
+    default: float | None = None  # for an empty value, in the file's unit
+    convert: Callable | None = None  # from the file to what the models read
+    optional: bool = False
 
-        if 'mean.impervious' in d:
-            df['impervious_mean'] = d
-            
-        if 'twi'in d:
-            if 'twi_dist' in d:
-                df['twi_dist'] = d
-            else:
-                df['twi'] = d
-        if 'width_dist' in d:
-            df['width_dist'] = d
 
-        if 'giuh' in d:
-            df['giuh'] = d
+DIVIDE_ATTRIBUTES = {
+    # Soil
+    "soil_b": DivideAttribute("dimensionless", ("CFE", "SFT", "SMP"), 16),
+    "soil_ksat": DivideAttribute("m/s", ("CFE",), 0.00000338),
+    "soil_psisat": DivideAttribute("m", ("CFE", "SFT", "SMP"), 0.355),
+    "soil_porosity": DivideAttribute("m3/m3", ("CFE", "SFT", "SMP"), 0.439),
+    "soil_wilting_point": DivideAttribute("m3/m3", ("CFE",), 0.066),
+    # CFE's slop: 0 (no flow) to 1, how freely the bottom of the soil drains.
+    # It is not the slope of the terrain.
+    "soil_slope": DivideAttribute("dimensionless", ("CFE",), 1.0),
+    "soil_type": DivideAttribute("STAS", ("CFE", "CASAM", "NOM", "SFT", "SMP"), 1, _to_integer),
+    # Vegetation and land surface
+    "vegetation_type": DivideAttribute("USGS", ("NOM", "PET"), 1, _to_integer),
+    # Used instead of vegetation_type when present. JSON, [{"v": type, "frequency": fraction}]:
+    # one type with fraction 1, or the main types, largest first, with fractions that sum to 1.
+    # Without tiles the models use the first.
+    "vegetation_fractions": DivideAttribute("USGS", ("NOM", "PET"), convert=_to_fractions, optional=True),
+    "impervious": DivideAttribute("percent", ("CFE",), 0.0, lambda percent: percent / 100.0),
+    "elevation": DivideAttribute("cm", ("PET", "SNOW17"), 4, lambda cm: cm / 100.0),
+    # Groundwater
+    "gw_max_storage": DivideAttribute("mm", ("CFE",), 0.01, lambda mm: mm / 1000.0),
+    "gw_coeff": DivideAttribute("m3/s", ("CFE",), 1.8e-05, lambda m3s: m3s * 3600 / MEDIAN_DIVIDE_AREA_M2),
+    "gw_expon": DivideAttribute("dimensionless", ("CFE",), 6.0),
+    # Terrain, computed by Sandbox. giuh, twi, and width_dist are JSON like vegetation_fractions.
+    "terrain_slope": DivideAttribute("degrees", ("NOM",), 0.0),
+    "terrain_aspect": DivideAttribute("degrees", ("NOM",), 0.0),
+    "giuh": DivideAttribute("min", ("CFE", "CASAM")),
+    "twi": DivideAttribute("dimensionless", ("TOPMODEL",)),
+    "width_dist": DivideAttribute("m", ("TOPMODEL",)),
+    "N_nash_surface": DivideAttribute("dimensionless", ("CFE",)),
+    "K_nash_surface": DivideAttribute("1/h", ("CFE",)),
+}
 
-        if 'N_nash' in d:
-            df['N_nash_surface'] = d
-        if 'K_nash' in d:
-            df['K_nash_surface'] = d
 
-        if 'terrain_slope' in d:
-            df['terrain_slope'] = d
+def attributes_for(models, ensemble=False):
+    """Return the names of the attributes that the models read. Ensembles weight tiles by vegetation."""
+    return [
+        name
+        for name, attribute in DIVIDE_ATTRIBUTES.items()
+        if set(attribute.models) & set(models) or (ensemble and name == "vegetation_fractions")
+    ]
 
-    if not "terrain_slope" in schema.index:
-        df['terrain_slope'] = "mean.slope_1km"
 
-    if "terrain_aspect" in schema.index:
-        df['aspect_mean'] = "terrain_aspect"
-            
-    return df
+def read_mapping(path):
+    """Return {attribute name: column} from a mapping file."""
+    with open(path) as file:
+        return {name: column for name, (column, _unit) in yaml.safe_load(file)["columns"].items()}
 
+
+def find_columns(table, names, mapping):
+    """Return {name: column in the table}, and the missing names that are not optional.
+
+    R writes "=" in a column name as ".", so stag=1 and stag.1 are the same column.
+    """
+    columns = {column.replace("=", "."): column for column in table.columns}
+    found = {name: columns[mapping[name]] for name in names if mapping[name] in columns}
+    missing = [name for name in names if name not in found and not DIVIDE_ATTRIBUTES[name].optional]
+    return found, missing
+
+
+def model_values(name, values):
+    """Return an attribute as the models read it: empty values filled, unit converted."""
+    attribute = DIVIDE_ATTRIBUTES[name]
+    if attribute.default is not None:
+        values = values.fillna(attribute.default)
+    return attribute.convert(values) if attribute.convert else values
 
 
 def get_schema_flowpath_attributes(gdf_flowpath, for_gage_id = False):

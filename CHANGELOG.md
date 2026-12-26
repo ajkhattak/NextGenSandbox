@@ -6,6 +6,12 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Upgrade notes
 
+- **NOM needs `terrain_slope` and `terrain_aspect`.** `sandbox --conf` stops
+  when NOM is in the formulation and the divide attributes lack them. Before,
+  it used `mean.slope_1km` as the terrain slope without saying so. That column
+  is CFE's soil drainage factor, from 0 to 1, not a slope in degrees. This
+  affects geopackages subset before Sandbox computed the two columns. Run
+  `sandbox --subset` again for these gages, then `--conf` and any calibration.
 - **Recompute geopackages subset with `compute_divide_attributes: true`.** Two
   errors affected the computed attributes (`giuh`, `twi`, `width_dist`,
   `N_nash_surface`, `K_nash_surface`, `terrain_slope`, `terrain_aspect`, and in
@@ -393,6 +399,12 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Changed
 
+- `sandbox --conf` needs only the divide attributes that the models in the
+  formulation use, and names the models that need a missing one. LSTM and dHBV
+  runs no longer need a `divide-attributes` layer. Column names in geopackages
+  and parquet files, calibration parameters, and the generated configurations
+  do not change. Sandbox now has one name and unit for each attribute; see
+  "Divide attributes the models use" in `docs/configuration_reference.md`.
 - The tutorial's basin file, `examples/tutorial/1_offline/data/gage_01308000.gpkg`,
   is subset from the corrected hydrofabric, so the expected scores in
   `docs/tutorial_offline.md` and `docs/tutorial_online.md` changed.
@@ -505,6 +517,9 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
+- `sandbox --conf` with NOM or PET reads an `IVGTYP_nlcd` column with one
+  vegetation type per divide, as `classification_method: majority` writes. It
+  stopped with a `TypeError`.
 - `sandbox` now stops at the start, before any download or generated file, when
   the environment is only partly loaded, and prints the command that loads it.
   This happens in an interactive Slurm job, whose shell can inherit the

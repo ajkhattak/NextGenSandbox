@@ -120,21 +120,21 @@ class CFEConfigurationGenerator(ConfigurationGenerator):
         dynamic = {
             "soil_params.b": 1.1 if gdf["soil_b"][cat_name] == 1.0 else gdf["soil_b"][cat_name],
 
-            "soil_params.satdk": gdf["soil_satdk"][cat_name],
+            "soil_params.satdk": gdf["soil_ksat"][cat_name],
 
-            "soil_params.satpsi": gdf["soil_satpsi"][cat_name],
+            "soil_params.satpsi": gdf["soil_psisat"][cat_name],
 
-            "soil_params.slop": gdf["soil_slop"][cat_name],
+            "soil_params.slop": gdf["soil_slope"][cat_name],
 
-            "soil_params.smcmax": gdf["soil_smcmax"][cat_name],
+            "soil_params.smcmax": gdf["soil_porosity"][cat_name],
 
-            "soil_params.wltsmc": gdf["soil_wltsmc"][cat_name],
+            "soil_params.wltsmc": gdf["soil_wilting_point"][cat_name],
 
             "refkdt": gdf["soil_refkdt"][cat_name],
 
-            "max_gw_storage": gdf["max_gw_storage"][cat_name],
+            "max_gw_storage": gdf["gw_max_storage"][cat_name],
 
-            "Cgw": gdf["Cgw"][cat_name],
+            "Cgw": gdf["gw_coeff"][cat_name],
 
             "expon": gdf["gw_expon"][cat_name],
 
@@ -163,7 +163,7 @@ class CFEConfigurationGenerator(ConfigurationGenerator):
 
         # Surface partitioning logic
         if self.cfe_template["surface_water_partitioning_scheme"].lower() == "xinanjiang":
-            soil_id = gdf["ISLTYP"][cat_name]
+            soil_id = gdf["soil_type"][cat_name]
 
             dynamic.update({
                 "surface_water_partitioning_scheme": "Xinanjiang",
@@ -174,7 +174,7 @@ class CFEConfigurationGenerator(ConfigurationGenerator):
                 "x_Xinanjiang_shape_parameter":
                 self.static_data.soil_class_NWM["XXAJ"][soil_id],
                 "urban_decimal_fraction":
-                gdf["impervious_mean"][cat_name],
+                gdf["impervious"][cat_name],
             })
         #else:
         #    dynamic["surface_water_partitioning_scheme"] = "Schaake"
@@ -201,10 +201,10 @@ class CFEConfigurationGenerator(ConfigurationGenerator):
         
         if param == "refkdt":
 
-            if "IVGTYP_nlcd" not in gdf.columns:
-                raise ValueError("IVGTYP_nlcd column missing for spatial refkdt")
+            if "vegetation_fractions" not in gdf.columns:
+                raise ValueError("vegetation_fractions missing for spatial refkdt")
 
-            veg_type_nlcd = json.loads(gdf.loc[cat_name]['IVGTYP_nlcd'])
+            veg_type_nlcd = json.loads(gdf.loc[cat_name]['vegetation_fractions'])
             veg_type_nlcd = pd.DataFrame(veg_type_nlcd, columns=['v', 'frequency'])
             #veg_type = veg_type_nlcd['v'][member_id - 1]
             if len(veg_type_nlcd["frequency"]) == 1:

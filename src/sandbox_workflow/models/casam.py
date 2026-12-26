@@ -130,7 +130,7 @@ class CASAMConfigurationGenerator(ConfigurationGenerator):
                     
         dynamic = {
             "soil_params_file" : casam_params_file,
-            "layer_soil_type": [gdf["ISLTYP"][cat_name]] * num_layers,
+            "layer_soil_type": [gdf["soil_type"][cat_name]] * num_layers,
             "giuh_ordinates": giuh_ordinates,
             "calib_params": self.ctx.task_type in [
                 "calibration",
