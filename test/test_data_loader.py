@@ -35,7 +35,7 @@ ALL_MODELS = ["NOM", "PET", "CFE", "SFT", "SMP", "CASAM", "TOPMODEL", "SNOW17", 
 class TestHydrofabricMapping(unittest.TestCase):
     def test_it_lists_every_attribute_with_the_unit_the_code_expects(self):
         mapping = yaml.safe_load((REPO / schema.HYDROFABRIC_MAPPING).read_text())
-        units = {name: unit for name, (_column, unit) in mapping["columns"].items()}
+        units = {name: unit for name, (_column, unit, *_default) in mapping["columns"].items()}
         self.assertEqual(units, {name: attribute.unit for name, attribute in schema.DIVIDE_ATTRIBUTES.items()})
 
     def test_the_test_geopackage_has_the_columns(self):
@@ -44,6 +44,27 @@ class TestHydrofabricMapping(unittest.TestCase):
         found, missing = schema.find_columns(table, list(schema.DIVIDE_ATTRIBUTES), mapping)
         self.assertEqual(missing, [])
         self.assertEqual(set(mapping) - set(found), {"vegetation_fractions"})
+
+    def read(self, *entries):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "mapping.yaml"
+            path.write_text("columns:\n" + "".join(f"  {entry}\n" for entry in entries))
+            return schema.read_mapping(path)
+
+    def test_the_default_may_be_left_out(self):
+        mapping = self.read("giuh: [my_giuh, min]", "soil_b: [bexp, dimensionless, 4]")
+        self.assertIsNone(mapping["giuh"].default)
+        self.assertEqual(mapping["soil_b"], schema.MappedColumn("bexp", "dimensionless", 4))
+
+    def test_a_default_is_a_number_or_an_attribute_with_the_same_unit(self):
+        for default, others in (
+            ("1e-5", []),  # YAML reads this as text; 1.0e-5 is a number
+            ("no_such_attribute", []),
+            ("elevation", ["elevation: [elev, cm, 4]"]),
+            ("soil_b", ["soil_b: [bexp, m/s, soil_ksat]"]),
+        ):
+            with self.subTest(default), self.assertRaisesRegex(ValueError, "default of soil_ksat"):
+                self.read(f"soil_ksat: [ksat, m/s, {default}]", *others)
 
 
 class TestDivideAttributesParquet(unittest.TestCase):
@@ -188,15 +209,17 @@ class TestDivideAttributesParquet(unittest.TestCase):
         first, second = self.ids[:2]
         columns = ("mode.bexp_soil_layers_stag.1", "mean.Zmax", "mean.Coeff", "mean.elevation", "mode.ISLTYP")
         empty = ", ".join(f'"{column}" = NULL' for column in columns)
-        loaded = self.load(self.edited(
+        gpkg = self.edited(
             f'UPDATE "divide-attributes" SET {empty} WHERE divide_id = \'{first}\'',
             'UPDATE "divide-attributes" SET "mean.Zmax" = 50, "mean.Coeff" = 0.005, "mean.elevation" = 12000, '
             f'"mean.impervious" = 25, "mode.bexp_soil_layers_stag.1" = 0 WHERE divide_id = \'{second}\'',
-        ), None).gdf
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            loaded = self.load(gpkg, None).gdf
         self.assertEqual(loaded.loc[first, "soil_b"], 16)
         self.assertEqual(loaded.loc[first, "soil_type"], 1)
-        self.assertEqual(loaded.loc[first, "gw_max_storage"], 0.01 / 1000)
-        self.assertEqual(loaded.loc[first, "elevation"], 0.04)
+        self.assertEqual(loaded.loc[first, "gw_max_storage"], 0.01)
+        self.assertEqual(loaded.loc[first, "elevation"], 4)
         self.assertEqual(loaded.loc[second, "gw_max_storage"], 0.05)
         self.assertAlmostEqual(loaded.loc[second, "gw_coeff"], 0.005 * 3600 / 7337700)
         self.assertEqual(loaded.loc[second, "elevation"], 120)
@@ -204,6 +227,38 @@ class TestDivideAttributesParquet(unittest.TestCase):
         self.assertEqual(loaded.loc[second, "soil_b"], loaded["soil_b"].min())
         self.assertGreater(loaded.loc[second, "soil_b"], 0)
         self.assertEqual(set(loaded["soil_refkdt"]), {3.0})
+
+    def test_a_default_that_is_used_is_reported(self):
+        gpkg = self.edited(
+            f'UPDATE "divide-attributes" SET "mean.Zmax" = NULL WHERE divide_id = \'{self.ids[0]}\''
+        )
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.load(gpkg, None)
+        self.assertEqual(
+            output.getvalue().strip(),
+            f"NOTE: gw_max_storage (column mean.Zmax) is empty for 1 of {len(self.ids)} divides; "
+            "using the default, 10.",
+        )
+
+    def test_an_empty_value_without_a_default_stops(self):
+        gpkg = self.edited(f"UPDATE \"divide-attributes\" SET giuh = NULL WHERE divide_id = '{self.ids[1]}'")
+        message = self.assert_stops("without a default", gpkg=gpkg)
+        self.assertIn(f"giuh: 1 of {len(self.ids)} divides, for example {self.ids[1]}", message)
+        self.load(gpkg, None, ["NOM", "PET"])
+
+    def test_empty_vegetation_fractions_take_the_vegetation_type(self):
+        first, second = self.ids[:2]
+        tiles = json.dumps([{"v": 14, "frequency": 0.6}, {"v": 18, "frequency": 0.4}])
+        gpkg = self.edited(
+            'ALTER TABLE "divide-attributes" ADD COLUMN IVGTYP_nlcd TEXT',
+            f"UPDATE \"divide-attributes\" SET IVGTYP_nlcd = '{tiles}'",
+            f'UPDATE "divide-attributes" SET IVGTYP_nlcd = NULL, "mode.IVGTYP" = 7 WHERE divide_id = \'{first}\'',
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            loaded = self.load(gpkg, None).gdf["vegetation_fractions"]
+        self.assertEqual(json.loads(loaded[first]), [{"v": 7, "frequency": 1.0}])
+        self.assertEqual(json.loads(loaded[second]), json.loads(tiles))
 
     def test_one_vegetation_type_has_a_fraction_of_1(self):
         tiles = json.dumps([{"v": 14, "frequency": 0.6}, {"v": 18, "frequency": 0.4}])

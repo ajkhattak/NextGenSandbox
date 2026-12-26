@@ -2,7 +2,7 @@
 
 The code uses only the names below. A mapping file, such as
 configs/divide_attributes/hydrofabric_2.2.yaml, says which column of a
-geopackage or parquet file holds each one.
+geopackage or parquet file holds each one, and what to use where it is empty.
 """
 import json
 from collections.abc import Callable
@@ -37,39 +37,40 @@ def _to_fractions(values):
 
 @dataclass(frozen=True)
 class DivideAttribute:
-    unit: str  # in the file; for a class number, its classification
+    unit: str  # in the file
     models: tuple  # that read it
-    default: float | None = None  # for an empty value, in the file's unit
     convert: Callable | None = None  # from the file to what the models read
     optional: bool = False
 
 
 DIVIDE_ATTRIBUTES = {
     # Soil
-    "soil_b": DivideAttribute("dimensionless", ("CFE", "SFT", "SMP"), 16),
-    "soil_ksat": DivideAttribute("m/s", ("CFE",), 0.00000338),
-    "soil_psisat": DivideAttribute("m", ("CFE", "SFT", "SMP"), 0.355),
-    "soil_porosity": DivideAttribute("m3/m3", ("CFE", "SFT", "SMP"), 0.439),
-    "soil_wilting_point": DivideAttribute("m3/m3", ("CFE",), 0.066),
+    "soil_b": DivideAttribute("dimensionless", ("CFE", "SFT", "SMP")),
+    "soil_ksat": DivideAttribute("m/s", ("CFE",)),
+    "soil_psisat": DivideAttribute("m", ("CFE", "SFT", "SMP")),
+    "soil_porosity": DivideAttribute("m3/m3", ("CFE", "SFT", "SMP")),
+    "soil_wilting_point": DivideAttribute("m3/m3", ("CFE",)),
     # CFE's slop: 0 (no flow) to 1, how freely the bottom of the soil drains.
     # It is not the slope of the terrain.
-    "soil_slope": DivideAttribute("dimensionless", ("CFE",), 1.0),
-    "soil_type": DivideAttribute("STAS", ("CFE", "CASAM", "NOM", "SFT", "SMP"), 1, _to_integer),
+    "soil_slope": DivideAttribute("dimensionless", ("CFE",)),
+    # STAS class number
+    "soil_type": DivideAttribute("dimensionless", ("CFE", "CASAM", "NOM", "SFT", "SMP"), _to_integer),
     # Vegetation and land surface
-    "vegetation_type": DivideAttribute("USGS", ("NOM", "PET"), 1, _to_integer),
+    # USGS class number
+    "vegetation_type": DivideAttribute("dimensionless", ("NOM", "PET"), _to_integer),
     # Used instead of vegetation_type when present. JSON, [{"v": type, "frequency": fraction}]:
     # one type with fraction 1, or the main types, largest first, with fractions that sum to 1.
     # Without tiles the models use the first.
-    "vegetation_fractions": DivideAttribute("USGS", ("NOM", "PET"), convert=_to_fractions, optional=True),
-    "impervious": DivideAttribute("percent", ("CFE",), 0.0, lambda percent: percent / 100.0),
-    "elevation": DivideAttribute("cm", ("PET", "SNOW17"), 4, lambda cm: cm / 100.0),
+    "vegetation_fractions": DivideAttribute("dimensionless", ("NOM", "PET"), convert=_to_fractions, optional=True),
+    "impervious": DivideAttribute("percent", ("CFE",), lambda percent: percent / 100.0),
+    "elevation": DivideAttribute("cm", ("PET", "SNOW17"), lambda cm: cm / 100.0),
     # Groundwater
-    "gw_max_storage": DivideAttribute("mm", ("CFE",), 0.01, lambda mm: mm / 1000.0),
-    "gw_coeff": DivideAttribute("m3/s", ("CFE",), 1.8e-05, lambda m3s: m3s * 3600 / MEDIAN_DIVIDE_AREA_M2),
-    "gw_expon": DivideAttribute("dimensionless", ("CFE",), 6.0),
+    "gw_max_storage": DivideAttribute("mm", ("CFE",), lambda mm: mm / 1000.0),
+    "gw_coeff": DivideAttribute("m3/s", ("CFE",), lambda m3s: m3s * 3600 / MEDIAN_DIVIDE_AREA_M2),
+    "gw_expon": DivideAttribute("dimensionless", ("CFE",)),
     # Terrain, computed by Sandbox. giuh, twi, and width_dist are JSON like vegetation_fractions.
-    "terrain_slope": DivideAttribute("degrees", ("NOM",), 0.0),
-    "terrain_aspect": DivideAttribute("degrees", ("NOM",), 0.0),
+    "terrain_slope": DivideAttribute("degrees", ("NOM",)),
+    "terrain_aspect": DivideAttribute("degrees", ("NOM",)),
     "giuh": DivideAttribute("min", ("CFE", "CASAM")),
     "twi": DivideAttribute("dimensionless", ("TOPMODEL",)),
     "width_dist": DivideAttribute("m", ("TOPMODEL",)),
@@ -87,29 +88,62 @@ def attributes_for(models, ensemble=False):
     ]
 
 
+@dataclass(frozen=True)
+class MappedColumn:
+    column: str
+    unit: str
+    default: float | str | None = None  # for an empty value: a number, or another attribute's name
+
+
 def read_mapping(path):
-    """Return {attribute name: column} from a mapping file."""
+    """Return {attribute name: MappedColumn} from a mapping file."""
     with open(path) as file:
-        return {name: column for name, (column, _unit) in yaml.safe_load(file)["columns"].items()}
+        mapping = {name: MappedColumn(*entry) for name, entry in yaml.safe_load(file)["columns"].items()}
+    for name, mapped in mapping.items():
+        if mapped.default is None or isinstance(mapped.default, Real):
+            continue
+        other = mapping.get(mapped.default)
+        if other is None or other.unit != mapped.unit or isinstance(other.default, str):
+            raise ValueError(
+                f"{path}: the default of {name}, {mapped.default!r}, must be a number, such as 1.0e-5, "
+                "or the name of an attribute with the same unit whose own default is a number."
+            )
+    return mapping
 
 
-def find_columns(table, names, mapping):
-    """Return {name: column in the table}, and the missing names that are not optional.
+def find_column(table, column):
+    """Return the table's name for a column, or None.
 
     R writes "=" in a column name as ".", so stag=1 and stag.1 are the same column.
     """
-    columns = {column.replace("=", "."): column for column in table.columns}
-    found = {name: columns[mapping[name]] for name in names if mapping[name] in columns}
+    wanted = column.replace("=", ".")
+    return next((name for name in table.columns if name.replace("=", ".") == wanted), None)
+
+
+def find_columns(table, names, mapping):
+    """Return the names whose columns are in the table, and the missing names that are not optional."""
+    found = [name for name in names if find_column(table, mapping[name].column) is not None]
     missing = [name for name in names if name not in found and not DIVIDE_ATTRIBUTES[name].optional]
     return found, missing
 
 
-def model_values(name, values):
-    """Return an attribute as the models read it: empty values filled, unit converted."""
-    attribute = DIVIDE_ATTRIBUTES[name]
-    if attribute.default is not None:
-        values = values.fillna(attribute.default)
-    return attribute.convert(values) if attribute.convert else values
+def fill_empty(name, table, mapping):
+    """Return an attribute's column with its empty values filled, where the mapping has a default."""
+    mapped = mapping[name]
+    values = table[find_column(table, mapped.column)]
+    default = mapped.default
+    if isinstance(default, str):
+        in_table = find_column(table, mapping[default].column) is not None
+        default = fill_empty(default, table, mapping) if in_table else None
+    if default is None or not values.isna().any():
+        return values
+    return values.astype(object).where(values.notna(), default).infer_objects()
+
+
+def convert(name, values):
+    """Return an attribute as the models read it."""
+    function = DIVIDE_ATTRIBUTES[name].convert
+    return function(values) if function else values
 
 
 def get_schema_flowpath_attributes(gdf_flowpath, for_gage_id = False):

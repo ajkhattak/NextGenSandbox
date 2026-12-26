@@ -128,33 +128,42 @@ this file.
 Only the attributes of the models in your formulation are needed. Sandbox has
 its own name for each one.
 [`configs/divide_attributes/hydrofabric_2.2.yaml`](https://github.com/ajkhattak/NextGenSandbox/blob/main/configs/divide_attributes/hydrofabric_2.2.yaml)
-lists the column that holds it in the hydrofabric.
+lists the hydrofabric column that holds it, its unit, and its default:
 
-| Attribute | Unit in the file | Models |
-|---|---|---|
-| `soil_b` | dimensionless | CFE, SFT, SMP |
-| `soil_ksat` | m/s | CFE |
-| `soil_psisat` | m | CFE, SFT, SMP |
-| `soil_porosity` | m3/m3 | CFE, SFT, SMP |
-| `soil_wilting_point` | m3/m3 | CFE |
-| `soil_slope` | dimensionless, 0 to 1 | CFE |
-| `soil_type` | STAS soil class | CFE, CASAM, NOM, SFT, SMP |
-| `vegetation_type` | USGS vegetation class | NOM, PET |
-| `vegetation_fractions` | USGS vegetation classes | NOM, PET (optional) |
-| `impervious` | percent | CFE |
-| `elevation` | cm | PET, SNOW17 |
-| `gw_max_storage` | mm | CFE |
-| `gw_coeff` | m3/s | CFE |
-| `gw_expon` | dimensionless | CFE |
-| `terrain_slope`, `terrain_aspect` | degrees | NOM |
-| `giuh` | min | CFE, CASAM |
-| `twi` | dimensionless | TOPMODEL |
-| `width_dist` | m | TOPMODEL |
-| `N_nash_surface` | dimensionless | CFE |
-| `K_nash_surface` | 1/h | CFE |
+```yaml
+soil_ksat: [geom_mean.dksat_soil_layers_stag.1, m/s, 3.38e-06]
+```
 
-- `soil_slope` is how freely water drains from the bottom of the soil: 0 is no
-  flow. It is not the slope of the terrain.
+| Attribute | Unit in the file | Default | Models |
+|---|---|---|---|
+| `soil_b` | dimensionless | 16 | CFE, SFT, SMP |
+| `soil_ksat` | m/s | 3.38e-06 | CFE |
+| `soil_psisat` | m | 0.355 | CFE, SFT, SMP |
+| `soil_porosity` | m3/m3 | 0.439 | CFE, SFT, SMP |
+| `soil_wilting_point` | m3/m3 | 0.066 | CFE |
+| `soil_slope` | dimensionless | 1.0 | CFE |
+| `soil_type` | dimensionless | 1 | CFE, CASAM, NOM, SFT, SMP |
+| `vegetation_type` | dimensionless | 1 | NOM, PET |
+| `vegetation_fractions` (optional) | dimensionless | `vegetation_type` | NOM, PET |
+| `impervious` | percent | 0 | CFE |
+| `elevation` | cm | 400 | PET, SNOW17 |
+| `gw_max_storage` | mm | 10 | CFE |
+| `gw_coeff` | m3/s | 1.8e-05 | CFE |
+| `gw_expon` | dimensionless | 6.0 | CFE |
+| `terrain_slope`, `terrain_aspect` | degrees | 0 | NOM |
+| `giuh` | min | none | CFE, CASAM |
+| `twi` | dimensionless | none | TOPMODEL |
+| `width_dist` | m | none | TOPMODEL |
+| `N_nash_surface` | dimensionless | none | CFE |
+| `K_nash_surface` | 1/h | none | CFE |
+
+- The default is used for divides whose value is empty, and `sandbox --conf`
+  prints how many. An empty value without a default stops it, and so does a
+  column that is not in the file, even if it has a default.
+- `soil_slope` is how freely water drains from the bottom of the soil, from 0
+  (no flow) to 1. It is not the slope of the terrain.
+- `soil_type` is the STAS soil class number, and vegetation types are USGS
+  class numbers.
 - `vegetation_fractions` (`IVGTYP_nlcd`) is the updated vegetation type, and
   replaces `vegetation_type` where a file has it. It holds one type with a
   fraction of 1, or the main types with fractions that sum to 1. Without an

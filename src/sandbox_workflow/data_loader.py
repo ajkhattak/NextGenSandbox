@@ -38,6 +38,36 @@ DERIVED_DIVIDE_ATTRIBUTES = (
 NEXTGENSANDBOX_HYDROFABRIC = "https://zenodo.org/records/25584824"
 
 
+def describe(name, mapping):
+    column = mapping[name].column
+    return name if column == name else f"{name} (column {column})"
+
+
+def fill_empty_values(table, names, mapping, source):
+    """Return {name: values} with empty values replaced by the mapping's defaults; stop where it has none."""
+    filled, errors = {}, []
+    for name in names:
+        empty = table[schema.find_column(table, mapping[name].column)].isna()
+        filled[name] = schema.fill_empty(name, table, mapping)
+        still_empty = filled[name].isna()
+        if still_empty.any():
+            errors.append(
+                f"    {describe(name, mapping)}: {still_empty.sum()} of {len(table)} divides, "
+                f"for example {still_empty.idxmax()}"
+            )
+        elif empty.any():
+            print(
+                f"NOTE: {describe(name, mapping)} is empty for {empty.sum()} of {len(table)} divides; "
+                f"using the default, {mapping[name].default}."
+            )
+    if errors:
+        sys.exit("\n".join([
+            f"ERROR: {source} has empty values for divide attributes without a default:", *errors,
+            "  Run sandbox --subset again, or fill these values in the file.",
+        ]))
+    return filled
+
+
 def stop_if_attributes_missing(missing, mapping, models, source, from_parquet=False):
     """Stop with an explanation when the source of the divide attributes lacks some that the models need."""
     if not missing:
@@ -45,8 +75,7 @@ def stop_if_attributes_missing(missing, mapping, models, source, from_parquet=Fa
     lines = [f"ERROR: {source} has no columns for these divide attributes:"]
     for name in missing:
         needed_by = ", ".join(model for model in models if model in schema.DIVIDE_ATTRIBUTES[name].models)
-        column = "" if mapping[name] == name else f" (column {mapping[name]})"
-        lines.append(f"    {name}{column}, needed by {needed_by}")
+        lines.append(f"    {describe(name, mapping)}, needed by {needed_by}")
     if from_parquet:
         lines.append(
             "  sandbox --conf needs the soil, groundwater, and land cover attributes of the hydrofabric\n"
@@ -188,13 +217,13 @@ class SandboxData:
             parquet_file = ctx.divide_attributes
             table = read_divide_attributes(self.gpkg_file, gdf_div.index, parquet_file)
             mapping = schema.read_mapping(Path(ctx.sandbox_dir) / schema.HYDROFABRIC_MAPPING)
-            columns, missing = schema.find_columns(table, names, mapping)
+            found, missing = schema.find_columns(table, names, mapping)
             stop_if_attributes_missing(
                 missing, mapping, ctx.formulation_models, parquet_file or self.gpkg_file,
                 from_parquet=bool(parquet_file),
             )
-            for name, column in columns.items():
-                gdf[name] = schema.model_values(name, table[column])
+            for name, values in fill_empty_values(table, found, mapping, parquet_file or self.gpkg_file).items():
+                gdf[name] = schema.convert(name, values)
 
         gdf['soil_refkdt'] = 3.0
 

@@ -405,6 +405,11 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   and parquet files, calibration parameters, and the generated configurations
   do not change. Sandbox now has one name and unit for each attribute; see
   "Divide attributes the models use" in `docs/configuration_reference.md`.
+- The defaults for empty divide attributes are now listed, with each column and
+  its unit, in `configs/divide_attributes/hydrofabric_2.2.yaml`, and
+  `sandbox --conf` prints how many divides use one. Two values changed; see
+  "Fixed". An empty value without a default (`giuh`, `twi`, `width_dist`,
+  `N_nash_surface`, `K_nash_surface`) stops `--conf` with the attribute's name.
 - The tutorial's basin file, `examples/tutorial/1_offline/data/gage_01308000.gpkg`,
   is subset from the corrected hydrofabric, so the expected scores in
   `docs/tutorial_offline.md` and `docs/tutorial_online.md` changed.
@@ -520,6 +525,13 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 - `sandbox --conf` with NOM or PET reads an `IVGTYP_nlcd` column with one
   vegetation type per divide, as `classification_method: majority` writes. It
   stopped with a `TypeError`.
+- `sandbox --conf` with NOM or PET uses `mode.IVGTYP` for divides whose
+  `IVGTYP_nlcd` is empty, 244 of the 831,777 in CONUS. It stopped with a
+  `TypeError`.
+- The defaults for two empty divide attributes were in the wrong unit.
+  `mean.elevation` is now 4 m instead of 4 cm, and `mean.Zmax`, CFE's maximum
+  groundwater storage, 10 mm instead of 0.01 mm. In CONUS, one divide has an
+  empty `mean.Zmax` and none an empty `mean.elevation`.
 - `sandbox` now stops at the start, before any download or generated file, when
   the environment is only partly loaded, and prints the command that loads it.
   This happens in an interactive Slurm job, whose shell can inherit the
