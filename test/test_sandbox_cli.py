@@ -32,7 +32,7 @@ class TestSandboxCommandLine(unittest.TestCase):
             sys,
             "argv",
             ["sandbox", "--conf", "-i", missing_config],
-        ), redirect_stderr(stderr), self.assertRaises(SystemExit) as raised:
+        ), patch.object(sandbox, "check_environment_loaded"), redirect_stderr(stderr), self.assertRaises(SystemExit) as raised:
             sandbox.main()
 
         self.assertEqual(raised.exception.code, 2)
@@ -70,6 +70,7 @@ class TestSandboxCommandLine(unittest.TestCase):
             seen = {}
             with (
                 patch.object(sys, "argv", ["sandbox", "--subset", "-i", str(config), "--jobs", "3", "--resume"]),
+                patch.object(sandbox, "check_environment_loaded"),
                 patch.object(sandbox, "check_config_before_run") as checked,
                 patch.object(sandbox.network_check, "check_data_sources", return_value=None),
                 patch.object(sandbox.datasets, "resolve_hydrofabric", return_value=Path("/data/hf.gpkg")) as resolved,
@@ -97,6 +98,7 @@ class TestSandboxCommandLine(unittest.TestCase):
             stderr = io.StringIO()
             with (
                 patch.object(sys, "argv", ["sandbox", "--forc", "-i", str(config), "--jobs", "2"]),
+                patch.object(sandbox, "check_environment_loaded"),
                 patch.object(sandbox, "check_config_before_run"),
                 patch.object(sandbox.network_check, "check_data_sources", return_value="ERROR: cannot reach"),
                 patch.object(sandbox.batch, "run_batch") as run_batch,

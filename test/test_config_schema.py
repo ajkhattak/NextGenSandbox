@@ -419,6 +419,7 @@ class TestCommands(unittest.TestCase):
             path.write_text(yaml.safe_dump(config))
             with (
                 patch.object(cli.sys, "argv", ["sandbox", "--conf", "-i", str(path)]),
+                patch.object(cli, "check_environment_loaded"),
                 patch.object(cli, "configure_runtime_environment") as runtime,
                 contextlib.redirect_stderr(io.StringIO()) as err,
                 self.assertRaises(SystemExit) as stop,
