@@ -209,7 +209,7 @@ a perfect match.
 |---|---|---|
 | CFE calibrated (best of 2 iterations) | −0.24 | −2.86 |
 | LSTM | −4.55 | −65.41 |
-| dHBV | −1.32 | −9.08 |
+| dHBV | −1.33 | −9.02 |
 
 Check for **6,552 scored hours** for each model. Scores can vary with the
 downloaded inputs. If they differ substantially, see [If It Fails](#if-it-fails).

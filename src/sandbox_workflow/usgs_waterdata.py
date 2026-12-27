@@ -31,6 +31,21 @@ API_KEY_SETUP = (
 )
 
 
+def interval_average(observations: pd.DataFrame, start, end, interval="1h") -> pd.Series:
+    """Average the readings of the interval before each time, from start to end.
+
+    With hourly intervals, 13:00 is the average of the readings from 12:00 up to,
+    but not including, 13:00. An interval without readings is NaN.
+    """
+    average = (
+        observations.set_index("value_time")["value"]
+        .resample(interval, label="right", closed="left")
+        .mean()
+    )
+    times = pd.date_range(pd.Timestamp(start).ceil(interval), pd.Timestamp(end).floor(interval), freq=interval)
+    return average.reindex(times).rename_axis("value_time")
+
+
 class SeriesSelectionError(ValueError):
     """A gage has discharge series for the same period and none can be chosen by rule."""
 

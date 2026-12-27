@@ -3,10 +3,10 @@
 ngen-cal's built-in observation provider downloads USGS streamflow through
 hydrotools and the legacy NWIS WaterServices, which USGS decommissions on
 February 22, 2027. NextGenSandbox registers this plugin instead when a run has
-no local observation files. It returns the same series as the built-in
-provider (the observation nearest each simulation step, converted from ft^3/s
-to m^3/s), so calibration results do not change, but downloads it from the
-modernized USGS Water Data API.
+no local observation files. It downloads the readings from the modernized USGS
+Water Data API and averages them over the hour before each simulation step, in
+m^3/s, as ``utils/python/download_usgs_streamflow.py`` does. The built-in
+provider takes the single reading nearest each step instead.
 
 When a gage reports discharge in more than one time series, the shared client
 uses the series USGS marks as primary and never mixes measurements from
@@ -65,8 +65,11 @@ class UsgsWaterDataObservations:
             return None
 
         try:
+            # The first step's average needs the readings of the interval before it.
             observations = self._service().get(
-                sites=str(station_id), startDT=start_time, endDT=end_time
+                sites=str(station_id),
+                startDT=start_time - simulation_interval,
+                endDT=end_time,
             )
         except Exception as error:
             from sandbox_workflow.usgs_waterdata import (
@@ -103,10 +106,8 @@ class UsgsWaterDataObservations:
                 f"between {start_time} and {end_time}"
             )
 
-        series = (
-            observations.set_index("value_time")["value"]
-            .resample(simulation_interval)
-            .nearest()
-        )
+        from sandbox_workflow.usgs_waterdata import interval_average
+
+        series = interval_average(observations, start_time, end_time, simulation_interval)
         series = series * self.CFS_TO_CMS
         return series.rename("obs_flow")

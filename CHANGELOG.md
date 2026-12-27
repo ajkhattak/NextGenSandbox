@@ -6,6 +6,14 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Upgrade notes
 
+- **Calibration scores change slightly without local streamflow files.** When a
+  run downloads the USGS streamflow itself, each hourly value is now the average
+  of the readings of the hour before, as in `sandbox download usgs_streamflow`.
+  Before, it was the single reading on the hour, so the same run scored
+  differently with and without files. Hours without readings are now left out of
+  the score; before, they took the nearest reading, however old. Start calibrations of such runs again
+  rather than resuming them, and do not compare their scores with earlier ones.
+  Runs with their own streamflow files do not change.
 - **NOM needs `terrain_slope` and `terrain_aspect`.** `sandbox --conf` stops
   when NOM is in the formulation and the divide attributes lack them. Before,
   it used `mean.slope_1km` as the terrain slope without saying so. That column
@@ -393,7 +401,7 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 - `sandbox_plugins.usgs_observations_plugin.UsgsWaterDataObservations`, which
   supplies USGS streamflow from the Water Data API when no local observations
   are configured, in place of ngen-cal's built-in WaterServices provider. It
-  returns the same series as that provider.
+  averages the readings of each hour.
 - `--skip-existing` for `download_usgs_streamflow.py`, to resume after the
   hourly request limit without downloading finished gages again.
 

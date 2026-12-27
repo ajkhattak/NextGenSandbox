@@ -69,6 +69,7 @@ from sandbox_workflow.usgs_waterdata import (
     SeriesSelectionError,
     USGSWaterDataService,
     access_guidance,
+    interval_average,
 )
 
 RESUME_HINT = (
@@ -448,27 +449,15 @@ def fetch_and_save_hourly_usgs_data(service,
         observations_data['value'] = observations_data['value'] * cfs_to_cms
 
         if (aggregate):
-            # Set datetime as index for resampling
-            observations_data = observations_data.set_index('value_time')
-
-            # Aggregate to hourly averages, label by end of hour (averaging period)
-            hourly = (
-                observations_data['value']
-                .resample('1h', label='right', closed='left')
-                .mean()
-            )
-
+            # Hourly averages, labeled by the end of the hour, as calibration
+            # averages the readings it downloads itself.
+            #
             # Keep a complete hourly time axis so missing observation hours
             # remain explicit as NaN instead of being silently dropped. The
             # calibration/scoring plugin can then ignore paired sim/obs rows
             # where obs is NaN, while we still know how many observation hours
             # were unavailable.
-            start_hour = pd.Timestamp(start).ceil('h')
-            end_hour = pd.Timestamp(end).floor('h')
-            full_hours = pd.date_range(start=start_hour, end=end_hour, freq='1h')
-
-            hourly = hourly.reindex(full_hours)
-            hourly.index.name = 'value_time'
+            hourly = interval_average(observations_data, start, end)
 
             missing_count = int(hourly.isna().sum())
             total_count = int(hourly.shape[0])
