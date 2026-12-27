@@ -873,15 +873,43 @@ class TestBuildSandboxScript(unittest.TestCase):
             self.assertNotIn("Still installing", output)
             self.assertNotIn("Terminated", output)
 
+    def test_pixi_retries_interrupted_download_then_links_environment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            process = self._install_with_slow_pixi(
+                Path(tmp),
+                'echo "$@" >> "$HOME/attempts"; '
+                'if [ ! -f "$HOME/retry" ]; then touch "$HOME/retry"; '
+                'echo "stream error received: unexpected internal error encountered" >&2; exit 1; fi',
+            )
+            output = process.communicate(timeout=30)[0]
+            attempts = (Path(tmp) / "attempts").read_text().splitlines()
+            self.assertEqual(process.returncode, 0, output)
+            self.assertEqual(len(attempts), 2)
+            self.assertEqual(attempts[0], attempts[1])
+            self.assertIn("--locked", attempts[1])
+            self.assertTrue((Path(tmp) / "build/venv/sandbox").is_symlink())
+
+    def test_pixi_stops_after_three_download_attempts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            process = self._install_with_slow_pixi(
+                Path(tmp), "echo 'HTTP status server error (503 Service Unavailable)' >&2; exit 1"
+            )
+            output = process.communicate(timeout=30)[0]
+            self.assertNotEqual(process.returncode, 0, output)
+            self.assertEqual(output.count("503 Service Unavailable"), 3)
+            self.assertEqual(output.count("Retrying in 5 seconds"), 2)
+            self.assertNotIn("done", output)
+
     def test_failed_pixi_install_still_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             process = self._install_with_slow_pixi(
-                Path(tmp), "sleep 2; echo 'no network' >&2; exit 3"
+                Path(tmp), "sleep 2; echo 'lockfile is out of date' >&2; exit 3"
             )
             output = process.communicate(timeout=30)[0]
 
             self.assertNotEqual(process.returncode, 0, output)
-            self.assertIn("no network", output)
+            self.assertEqual(output.count("lockfile is out of date"), 1)
+            self.assertNotIn("Retrying", output)
             self.assertNotIn("done", output)
 
     def test_interrupted_pixi_install_stops_reporting(self):

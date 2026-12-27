@@ -281,24 +281,43 @@ report_install_progress() {
     done
 }
 
-# Run `pixi install` with the given options. pixi draws its own progress bars in
-# a terminal but shows nothing when its output is saved to a log, as with
-# ./bootstrap.sh --all: report progress in that case.
+# A failed fetch alone can mean a missing package. Retry only transport errors
+# and temporary HTTP failures, keeping the same lockfile and package cache.
+pixi_install_with_retries() (
+    local log attempt status
+    log=$(mktemp "${TMPDIR:-/tmp}/sandbox-pixi.XXXXXX") || return 1
+    trap 'rm -f "$log"' EXIT
+    set -o pipefail
+
+    for attempt in 1 2 3; do
+        if "$@" 2>&1 | tee "$log" >&2; then
+            return 0
+        else
+            status=$?
+        fi
+        if (( attempt == 3 || status >= 128 )) || ! grep -Eiq \
+            -e 'error reading a body from connection|stream error received|unexpected EOF' \
+            -e 'connection (reset|closed)|timed out|temporary failure in name resolution' \
+            -e 'HTTP[^0-9]*(408|429|500|502|503|504)([^0-9]|$)' "$log"; then
+            return "$status"
+        fi
+        echo "Temporary Pixi download failure. Retrying in 5 seconds (attempt $((attempt + 1))/3)." >&2
+        sleep 5 || return 1
+    done
+)
+
+# Capturing diagnostics through tee disables Pixi's terminal progress bars.
 run_pixi_install() {
     local pixi_bin="$1"
     local env_name="$2"
     local reporter="" status=0
     shift 2
 
-    if [ ! -t 2 ]; then
-        report_install_progress "$env_name" "$PIXI_CACHE_DIR" &
-        reporter=$!
-    fi
-    "$pixi_bin" install "$@" -e "$env_name" || status=$?
-    if [ -n "$reporter" ]; then
-        kill "$reporter" 2>/dev/null || true
-        wait "$reporter" 2>/dev/null || true
-    fi
+    report_install_progress "$env_name" "$PIXI_CACHE_DIR" &
+    reporter=$!
+    pixi_install_with_retries "$pixi_bin" install "$@" -e "$env_name" || status=$?
+    kill "$reporter" 2>/dev/null || true
+    wait "$reporter" 2>/dev/null || true
     return "$status"
 }
 
