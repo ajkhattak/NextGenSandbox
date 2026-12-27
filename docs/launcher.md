@@ -19,51 +19,43 @@ progress. You don't run `--conf` or `--run` yourself for each gage.
   On HPC, use storage accessible from both preparation and compute nodes.
 - Still in `my_project/` with Sandbox active, or in the project's Docker
   shell at `/work`? Go straight to [Step 1](#step-1-create-the-campaign-file).
-  Otherwise, reopen your project below. Replace `$HOME/my_project` with
-  the full path you chose when you created it.
+  Otherwise, [reopen your project](#open-your-project).
 
-| Installation | Start here |
-| --- | --- |
-| Option 1: Native | [HPC or local computer](#option-1-launch-a-campaign-with-native-sandbox) |
-| Option 2: Container | [HPC: Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) or [Local: Docker](#docker-on-a-local-machine) |
+## Open Your Project
 
-## Option 1: Launch a Campaign with Native Sandbox
+Choose your installation. Every step on this page then shows its commands.
+Replace `$HOME/my_project` with the full path you chose when you created it.
 
-Start in the `NextGenSandbox` repository folder:
+=== "Native"
 
-```bash
-source ./sandbox_activate.sh
-PROJECT_DIR="$HOME/my_project"
-cd "$PROJECT_DIR"
-```
+    Start in the `NextGenSandbox` repository folder:
 
-Use the **Native or Docker** commands. Skip Option 2 and go to
-[Step 1](#step-1-create-the-campaign-file).
+    ```bash
+    source ./sandbox_activate.sh
+    PROJECT_DIR="$HOME/my_project"
+    cd "$PROJECT_DIR"
+    ```
 
-## Option 2: Launch a Campaign with a Container
+=== "HPC container"
 
-Use the **full** image from your container installation.
+    Use this with Apptainer or SingularityCE, and the **full** image. The
+    launcher runs **on the host** so it can submit Slurm jobs. The models run
+    in the image. From the repository folder:
 
-### Apptainer or SingularityCE on HPC
+    ```bash
+    source ./sandbox_activate.sh
+    PROJECT_DIR="$HOME/my_project"
+    cd "$PROJECT_DIR"
+    ```
 
-The launcher runs **on the host** so it can submit Slurm jobs. The models
-run in the image. From the repository folder:
+    Stay on the host. Add `--container` after both `sandbox` and
+    `sandbox-launcher`, as the steps below show.
 
-```bash
-source ./sandbox_activate.sh
-PROJECT_DIR="$HOME/my_project"
-cd "$PROJECT_DIR"
-```
+=== "Docker"
 
-Stay on the host. Use the **HPC container** commands, with `--container`
-after both `sandbox` and `sandbox-launcher`. Skip Docker and go to
-[Step 1](#step-1-create-the-campaign-file).
-
-### Docker on a Local Machine
-
-Use the [project's Docker start command](workflow.md#docker-on-a-local-machine)
-to reopen `my_project/` as `/work`. Return here for **Step 1**. Stay inside
-Docker, use the **Native or Docker** commands and choose **local** execution.
+    Use the [project's Docker start command](workflow.md#open-your-project)
+    to reopen `my_project/` as `/work`, with the **full** image. Return here for
+    **Step 1**. Stay inside Docker and choose **local** execution.
 
 ## Step 1: Create the Campaign File
 
@@ -173,25 +165,33 @@ computer has limited memory.
 
 ## Step 2: Prepare the Inputs
 
-Save the campaign file. Run the three commands for **your route only**, one
-at a time. First subset the basins, then prepare atmospheric forcing, then download observed
-streamflow. Check the gages, dates, and destination before answering `y`.
+Save the campaign file. Run the three commands one at a time. First subset the
+basins, then prepare atmospheric forcing, then download observed streamflow.
+Check the gages, dates, and destination before answering `y`.
 
-**Native or Docker**
+=== "Native"
 
-```bash
-sandbox --subset -i "$CONFIG" --jobs 1
-sandbox --forc -i "$CONFIG" --jobs 1
-sandbox download usgs_streamflow -i "$CONFIG" --jobs 1
-```
+    ```bash
+    sandbox --subset -i "$CONFIG" --jobs 1
+    sandbox --forc -i "$CONFIG" --jobs 1
+    sandbox download usgs_streamflow -i "$CONFIG" --jobs 1
+    ```
 
-**HPC container**
+=== "HPC container"
 
-```bash
-sandbox --container --subset -i "$CONFIG" --jobs 1
-sandbox --container --forc -i "$CONFIG" --jobs 1
-sandbox --container download usgs_streamflow -i "$CONFIG" --jobs 1
-```
+    ```bash
+    sandbox --container --subset -i "$CONFIG" --jobs 1
+    sandbox --container --forc -i "$CONFIG" --jobs 1
+    sandbox --container download usgs_streamflow -i "$CONFIG" --jobs 1
+    ```
+
+=== "Docker"
+
+    ```bash
+    sandbox --subset -i "$CONFIG" --jobs 1
+    sandbox --forc -i "$CONFIG" --jobs 1
+    sandbox download usgs_streamflow -i "$CONFIG" --jobs 1
+    ```
 
 If `sandbox` says **launcher settings are ignored**, that's expected.
 It uses the gages and input settings now. The launcher reads the scheduling
@@ -204,17 +204,23 @@ streamflow. See [parallel input preparation](workflow.md#parallel-hydrofabric-or
 
 ## Step 3: Check the Campaign
 
-**Native or Docker**
+=== "Native"
 
-```bash
-sandbox-launcher check --config "$CONFIG"
-```
+    ```bash
+    sandbox-launcher check --config "$CONFIG"
+    ```
 
-**HPC container**
+=== "HPC container"
 
-```bash
-sandbox-launcher --container check --config "$CONFIG"
-```
+    ```bash
+    sandbox-launcher --container check --config "$CONFIG"
+    ```
+
+=== "Docker"
+
+    ```bash
+    sandbox-launcher check --config "$CONFIG"
+    ```
 
 Check the input and output paths, both gage IDs, and the calibration plan.
 For this example, look for `Mapped gages    : 2`,
@@ -229,9 +235,10 @@ Step 2. **No jobs have been submitted.**
 
 ## Step 4: Preview and Start
 
-Use **one** route below. Run the preview first. Check that it lists both
-gages and the expected model. The preview shows the next stage for each
-gage, so validation may not appear until calibration finishes.
+Choose [HPC with Slurm](#a-hpc-with-slurm) or [local
+execution](#b-local-computer). Run the preview first. Check that it lists both
+gages and the expected model. The preview shows the next stage for each gage,
+so validation may not appear until calibration finishes.
 
 ### A. HPC with Slurm
 
@@ -239,33 +246,35 @@ Use a host where your site allows `sbatch`. If you changed terminals,
 reload your environment, return to `my_project/`, and set
 `CONFIG=configs/my_campaign.yaml` again.
 
-**Native HPC** preview:
+Preview the jobs:
 
-```bash
-sandbox-launcher dryrun --backend slurm --config "$CONFIG"
-```
+=== "Native"
 
-**HPC container** preview:
+    ```bash
+    sandbox-launcher dryrun --backend slurm --config "$CONFIG"
+    ```
 
-```bash
-sandbox-launcher --container dryrun --backend slurm --config "$CONFIG"
-```
+=== "HPC container"
+
+    ```bash
+    sandbox-launcher --container dryrun --backend slurm --config "$CONFIG"
+    ```
 
 Review the `Would submit` lines. Check the time and memory requests.
 For a new parallel experiment, task counts can be provisional until
-partitioning is complete. When ready, submit **once**, using your route:
+partitioning is complete. When ready, submit **once**:
 
-**Native HPC**
+=== "Native"
 
-```bash
-sandbox-launcher submit --config "$CONFIG"
-```
+    ```bash
+    sandbox-launcher submit --config "$CONFIG"
+    ```
 
-**HPC container**
+=== "HPC container"
 
-```bash
-sandbox-launcher --container submit --config "$CONFIG"
-```
+    ```bash
+    sandbox-launcher --container submit --config "$CONFIG"
+    ```
 
 Slurm first queues a coordinator job. It submits the worker jobs, monitors
 them, and schedules validation after calibration. You can log out after
@@ -290,21 +299,27 @@ returns, check the results below before exiting Docker.
 
 ## Step 5: Check Progress and Results
 
-After logging back in, repeat the activation and folder commands for your
-route. Set `CONFIG=configs/my_campaign.yaml` in `my_project/`.
-Don't recopy the file or resubmit the campaign just to check progress.
+After logging back in, [reopen your project](#open-your-project). Set
+`CONFIG=configs/my_campaign.yaml` in `my_project/`. Don't recopy the file or
+resubmit the campaign just to check progress.
 
-**Native or Docker**
+=== "Native"
 
-```bash
-sandbox-launcher status --detailed --config "$CONFIG"
-```
+    ```bash
+    sandbox-launcher status --detailed --config "$CONFIG"
+    ```
 
-**HPC container**
+=== "HPC container"
 
-```bash
-sandbox-launcher --container status --detailed --config "$CONFIG"
-```
+    ```bash
+    sandbox-launcher --container status --detailed --config "$CONFIG"
+    ```
+
+=== "Docker"
+
+    ```bash
+    sandbox-launcher status --detailed --config "$CONFIG"
+    ```
 
 For this example, expect **2 experiments**, each with state `COMPLETED`
 and `DONE` under Validation. On Slurm, you can repeat the command while
@@ -319,17 +334,23 @@ unfinished local runs may show `UNKNOWN` because there is no scheduler.
 Once both experiments finish, stay in `my_project/` (or `/work` inside
 Docker). Read the **campaign** output, not the single-project `output/`.
 
-**Native or Docker**
+=== "Native"
 
-```bash
-sandbox results campaign_output
-```
+    ```bash
+    sandbox results campaign_output
+    ```
 
-**HPC container**
+=== "HPC container"
 
-```bash
-sandbox --container results campaign_output
-```
+    ```bash
+    sandbox --container results campaign_output
+    ```
+
+=== "Docker"
+
+    ```bash
+    sandbox results campaign_output
+    ```
 
 Look in **`campaign_output/summary/`**. The starter produces four rows in
 `metrics.parquet`: best calibration and validation for each of the two gages.

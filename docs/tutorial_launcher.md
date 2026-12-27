@@ -15,76 +15,69 @@ need to create a project file or run the two-gage example first.
 - Prepare the inputs on a machine with access to AWS and USGS. On HPC,
   use a writable checkout visible to both the preparation and compute nodes.
 
-Choose **one** route. All commands use the example folder `3_launcher/`,
-not the `my_project/` folder from the earlier guides.
-If you're still in `my_project/` with Sandbox active, run `cd "$SANDBOX_DIR"`
-on the native or HPC host. For Docker, leave the project shell with `exit`
-before starting the example.
+## Open the Example Folder
 
-| Installation | Start here |
-| --- | --- |
-| Option 1: Native | [HPC or local computer](#option-1-run-the-example-with-native-sandbox) |
-| Option 2: Container | [HPC: Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) or [Local: Docker](#docker-on-a-local-machine) |
+Choose your installation. Every step on this page then shows its commands.
+All commands use the example folder `3_launcher/`, not the `my_project/`
+folder from the earlier guides.
 
-## Option 1: Run the Example with Native Sandbox
+=== "Native"
 
-From the `NextGenSandbox` repository folder:
+    If you're still in `my_project/` with Sandbox active, first run
+    `cd "$SANDBOX_DIR"`. From the `NextGenSandbox` repository folder:
 
-```bash
-source ./sandbox_activate.sh
-cd examples/tutorial/3_launcher
-CONFIG=launcher_config.yaml
-```
+    ```bash
+    source ./sandbox_activate.sh
+    cd examples/tutorial/3_launcher
+    CONFIG=launcher_config.yaml
+    ```
 
-Use the **Native or Docker** commands to prepare and check the inputs.
-Skip Option 2 and go to [Step 1](#step-1-check-the-example).
+=== "HPC container"
 
-## Option 2: Run the Example with a Container
+    Use this with Apptainer or SingularityCE, and the **full** image.
 
-Use the **full** image for subsetting.
+    If you're still in `my_project/` with Sandbox active, first run
+    `cd "$SANDBOX_DIR"`. Start in the `NextGenSandbox` repository folder **on the
+    host**. The launcher needs access to Slurm, so don't open a shell inside the
+    image.
 
-### Apptainer or SingularityCE on HPC
+    ```bash
+    source ./sandbox_activate.sh
+    cd examples/tutorial/3_launcher
+    CONFIG=launcher_config.yaml
+    ```
 
-Start in the `NextGenSandbox` repository folder **on the host**. The
-launcher needs access to Slurm, so don't open a shell inside the image.
+    The commands below include `--container` to run the models in the image.
 
-```bash
-source ./sandbox_activate.sh
-cd examples/tutorial/3_launcher
-CONFIG=launcher_config.yaml
-```
+=== "Docker"
 
-Use the **HPC container** commands below. They include `--container` to run
-the models in the image. Skip Docker and go to [Step 1](#step-1-check-the-example).
+    If you're still in the project's Docker shell, leave it with `exit`.
 
-### Docker on a Local Machine
+    **On the host**, start Docker and open a terminal in the folder containing
+    `sandbox_data/` from [Docker downloads](download.md#docker-on-a-local-machine).
+    [Set your USGS key](observations.md#api-key) in that terminal if needed,
+    then open the container:
 
-**On the host**, start Docker and open a terminal in the folder containing
-`sandbox_data/` from [Docker downloads](download.md#docker-on-a-local-machine).
-[Set your USGS key](observations.md#api-key) in that terminal if needed,
-then open the container:
+    ```bash
+    docker run --rm -it --platform linux/amd64 \
+      --user "$(id -u):$(id -g)" -e HOME=/tmp -e API_USGS_PAT \
+      -v "$PWD:/work" -v "$PWD/sandbox_data:/data" \
+      ghcr.io/ajkhattak/nextgen-sandbox:full bash
+    ```
 
-```bash
-docker run --rm -it --platform linux/amd64 \
-  --user "$(id -u):$(id -g)" -e HOME=/tmp -e API_USGS_PAT \
-  -v "$PWD:/work" -v "$PWD/sandbox_data:/data" \
-  ghcr.io/ajkhattak/nextgen-sandbox:full bash
-```
+    **Inside Docker**, run this block. It copies the example only on the first
+    visit, so reopening the container keeps your edits and results.
 
-**Inside Docker**, run this block. It copies the example only on the first
-visit, so reopening the container keeps your edits and results.
+    ```bash
+    if [ ! -d 3_launcher ]; then
+      cp -r /opt/sandbox/examples/tutorial/3_launcher .
+    fi
+    cd 3_launcher
+    CONFIG=launcher_config.yaml
+    ```
 
-```bash
-if [ ! -d 3_launcher ]; then
-  cp -r /opt/sandbox/examples/tutorial/3_launcher .
-fi
-cd 3_launcher
-CONFIG=launcher_config.yaml
-```
-
-Stay inside Docker for the remaining steps. Use the **Native or Docker**
-commands without `--container` and run locally. Your `3_launcher/` folder
-is next to `sandbox_data/` on the host.
+    Stay inside Docker for the remaining steps and run locally. Your
+    `3_launcher/` folder is next to `sandbox_data/` on the host.
 
 ## Step 1: Check the Example
 
@@ -95,7 +88,8 @@ ls "$CONFIG" gages.csv
 ```
 
 You should see `launcher_config.yaml` and `gages.csv`. If either is missing,
-stop and repeat the folder setup for your route. Keep this terminal open.
+stop and [open the example folder](#open-the-example-folder) again. Keep this
+terminal open.
 
 | Gage | Name | Area (km²) |
 |---|---|---|
@@ -128,25 +122,33 @@ produce a final calibration. Leave the gages, dates, and model unchanged.
 
 ## Step 2: Prepare the Inputs
 
-Run **one block** for your route, one command at a time. First subset the
-basins, then prepare hourly atmospheric forcing, then download observed
-streamflow. These commands use `sandbox`, not `sandbox-launcher`.
+Run the three commands one at a time. First subset the basins, then prepare
+hourly atmospheric forcing, then download observed streamflow. These commands
+use `sandbox`, not `sandbox-launcher`.
 
-**Native or Docker**
+=== "Native"
 
-```bash
-sandbox --subset -i "$CONFIG" --jobs 1
-sandbox --forc -i "$CONFIG" --jobs 1
-sandbox download usgs_streamflow -i "$CONFIG" --jobs 1
-```
+    ```bash
+    sandbox --subset -i "$CONFIG" --jobs 1
+    sandbox --forc -i "$CONFIG" --jobs 1
+    sandbox download usgs_streamflow -i "$CONFIG" --jobs 1
+    ```
 
-**HPC container**
+=== "HPC container"
 
-```bash
-sandbox --container --subset -i "$CONFIG" --jobs 1
-sandbox --container --forc -i "$CONFIG" --jobs 1
-sandbox --container download usgs_streamflow -i "$CONFIG" --jobs 1
-```
+    ```bash
+    sandbox --container --subset -i "$CONFIG" --jobs 1
+    sandbox --container --forc -i "$CONFIG" --jobs 1
+    sandbox --container download usgs_streamflow -i "$CONFIG" --jobs 1
+    ```
+
+=== "Docker"
+
+    ```bash
+    sandbox --subset -i "$CONFIG" --jobs 1
+    sandbox --forc -i "$CONFIG" --jobs 1
+    sandbox download usgs_streamflow -i "$CONFIG" --jobs 1
+    ```
 
 - For subsetting and forcing, look for **5 successes and 0 failures**
   before continuing. A message that `sandbox` ignores launcher settings is
@@ -160,17 +162,23 @@ If a step fails, [resume that step](#if-a-step-fails) before continuing.
 
 ## Step 3: Check the Campaign
 
-**Native or Docker**
+=== "Native"
 
-```bash
-sandbox-launcher check --config "$CONFIG"
-```
+    ```bash
+    sandbox-launcher check --config "$CONFIG"
+    ```
 
-**HPC container**
+=== "HPC container"
 
-```bash
-sandbox-launcher --container check --config "$CONFIG"
-```
+    ```bash
+    sandbox-launcher --container check --config "$CONFIG"
+    ```
+
+=== "Docker"
+
+    ```bash
+    sandbox-launcher check --config "$CONFIG"
+    ```
 
 Check that the report lists **5 mapped gages**, **1 formulation**
 (`pet_cfe`), and the input files for each gage. It should end with:
@@ -191,40 +199,40 @@ calibration automatically.
 
 ### A. HPC with Slurm
 
-Use a host where your site permits `sbatch`. If you changed terminals,
-repeat your route's activation, `cd`, and `CONFIG` commands first.
+Use a host where your site permits `sbatch`. If you changed terminals, [open
+the example folder](#open-the-example-folder) again first.
 
-**Preview only.** Use the command for your installation.
+**Preview only:**
 
-**Native HPC**
+=== "Native"
 
-```bash
-sandbox-launcher dryrun --backend slurm --config "$CONFIG"
-```
+    ```bash
+    sandbox-launcher dryrun --backend slurm --config "$CONFIG"
+    ```
 
-**HPC container**
+=== "HPC container"
 
-```bash
-sandbox-launcher --container dryrun --backend slurm --config "$CONFIG"
-```
+    ```bash
+    sandbox-launcher --container dryrun --backend slurm --config "$CONFIG"
+    ```
 
 Review the five `Would submit` lines, including time and memory. The
 preview can show one MPI task per gage before the launcher generates
 partitions. The actual jobs can use up to four with the supplied settings.
 
-**Submit once** using the same route.
+**Submit once:**
 
-**Native HPC**
+=== "Native"
 
-```bash
-sandbox-launcher submit --config "$CONFIG"
-```
+    ```bash
+    sandbox-launcher submit --config "$CONFIG"
+    ```
 
-**HPC container**
+=== "HPC container"
 
-```bash
-sandbox-launcher --container submit --config "$CONFIG"
-```
+    ```bash
+    sandbox-launcher --container submit --config "$CONFIG"
+    ```
 
 Slurm first queues the coordinator, `tutorial_launcher`. It submits and
 monitors worker jobs. You can log out after submission. Skip local execution
@@ -249,20 +257,26 @@ before exiting Docker.
 
 ## Step 5: Verify All Five Experiments
 
-Use the same folder and terminal as before. If you reconnected, repeat
-your route's setup commands, **not** the submission.
+Use the same folder and terminal as before. If you reconnected, [open the
+example folder](#open-the-example-folder) again. Don't submit again.
 
-**Native or Docker**
+=== "Native"
 
-```bash
-sandbox-launcher status --detailed --config "$CONFIG"
-```
+    ```bash
+    sandbox-launcher status --detailed --config "$CONFIG"
+    ```
 
-**HPC container**
+=== "HPC container"
 
-```bash
-sandbox-launcher --container status --detailed --config "$CONFIG"
-```
+    ```bash
+    sandbox-launcher --container status --detailed --config "$CONFIG"
+    ```
+
+=== "Docker"
+
+    ```bash
+    sandbox-launcher status --detailed --config "$CONFIG"
+    ```
 
 On Slurm, repeat this command to follow progress. On a local machine,
 a message about `squeue` or unavailable scheduler status is normal without
@@ -281,17 +295,23 @@ COMPLETED          | 5
 Once all five experiments finish, export their saved metrics and
 streamflow. From `3_launcher/`, run:
 
-**Native or Docker**
+=== "Native"
 
-```bash
-sandbox results output
-```
+    ```bash
+    sandbox results output
+    ```
 
-**HPC container**
+=== "HPC container"
 
-```bash
-sandbox --container results output
-```
+    ```bash
+    sandbox --container results output
+    ```
+
+=== "Docker"
+
+    ```bash
+    sandbox results output
+    ```
 
 Expect **10 rows** in `output/summary/metrics.parquet`: the best calibration
 and the validation for each gage. Both rows should have the same

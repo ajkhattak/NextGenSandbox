@@ -16,7 +16,7 @@ commands throughout:
 | --- | --- |
 | Native (HPC or local) | In your activated terminal, use `sandbox` and `sandbox-launcher`. |
 | HPC container (Apptainer or SingularityCE) | Stay on the host. Use `sandbox --container` and `sandbox-launcher --container`. |
-| Local container (Docker) | Start Docker commands on the host. Inside the image, use the **Native or Docker** commands without `--container`. |
+| Local container (Docker) | Start Docker commands on the host. Inside the image, use `sandbox` and `sandbox-launcher` without `--container`. |
 
 1. **[Install NextGenSandbox](install.md)**
 

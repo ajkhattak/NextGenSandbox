@@ -45,17 +45,17 @@ meet, and how Sandbox turns a gage into a NextGen run.
    Set up the configuration file for your project: its folders, gages,
    models, and time periods.
 
-6. **[Run a project](docs/workflow.md)**
+6. **[Run a project](https://ajkhattak.github.io/NextGenSandbox/workflow/)**
 
    Prepare hydrofabric and forcing resources, generate model files, inspect
    the command with dry run, and execute the simulation or calibration.
 
-7. **[Scale with Sandbox Launcher](docs/launcher.md)** *(optional)*
+7. **[Scale with Sandbox Launcher](https://ajkhattak.github.io/NextGenSandbox/launcher/)** *(optional)*
 
    Apply working configuration templates across many gages and formulations,
    run locally, or submit jobs through Slurm.
 
-8. **[Launcher example, 5 gages](docs/tutorial_launcher.md)** *(optional)*
+8. **[Launcher example, 5 gages](https://ajkhattak.github.io/NextGenSandbox/tutorial_launcher/)** *(optional)*
 
    Read five gages from a CSV file, prepare their inputs, and calibrate and
    validate them with Sandbox Launcher, with or without the container.
