@@ -6,6 +6,24 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Upgrade notes
 
+- **Calibration scores change slightly without local streamflow files.** When a
+  run downloads the USGS streamflow itself, each hourly value is now the average
+  of the readings of the hour before, as in `sandbox download usgs_streamflow`.
+  Before, it was the single reading on the hour, so the same run scored
+  differently with and without files. Hours without readings are now left out of
+  the score; before, they took the nearest reading, however old. Start calibrations of such runs again
+  rather than resuming them, and do not compare their scores with earlier ones.
+  Runs with their own streamflow files do not change.
+- **NOM needs `terrain_slope` and `terrain_aspect`.** `sandbox --conf` stops
+  when NOM is in the formulation and the divide attributes lack them. Before,
+  it used `mean.slope_1km` as the terrain slope without saying so. That column
+  is CFE's soil drainage factor, from 0 to 1, not a slope in degrees. This
+  affects geopackages subset before Sandbox computed the two columns. Run
+  `sandbox --subset` again for these gages, then `--conf` and any calibration.
+- **`formulations.<name>.schema_type` is removed.** A configuration that sets it
+  stops with "unknown key"; delete the line. With `dangermond` it divided the
+  elevation by 100 once more. For files with other column names, use the new
+  `general.divide_attributes_mapping`.
 - **Recompute geopackages subset with `compute_divide_attributes: true`.** Two
   errors affected the computed attributes (`giuh`, `twi`, `width_dist`,
   `N_nash_surface`, `K_nash_surface`, `terrain_slope`, `terrain_aspect`, and in
@@ -222,6 +240,13 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
   geopackage. One file can cover a whole region; rows are matched by `divide_id`.
   Without it, nothing changes. See "Divide attributes from a parquet file" in
   `docs/configuration_reference.md`.
+- `general.divide_attributes_mapping` names a YAML file with the column, unit,
+  and default of each divide attribute, so `sandbox --conf` can read attribute
+  files with any column names, without code changes. A unit that is not the one
+  Sandbox needs is an error; units are not converted yet. `sandbox validate`
+  lists every problem in the mapping, and columns that the parquet file lacks.
+  Without the setting, the names of the v2.2 hydrofabric are used. See
+  `docs/attribute_mapping.md`.
 - `sandbox terrain GPKG --dem FILE --output DIR` generates the terrain rasters
   (TWI, GIUH travel time, flowpath length, slope, aspect) for the whole area of
   a geopackage, and writes the attributes of each divide to
@@ -376,7 +401,7 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 - `sandbox_plugins.usgs_observations_plugin.UsgsWaterDataObservations`, which
   supplies USGS streamflow from the Water Data API when no local observations
   are configured, in place of ngen-cal's built-in WaterServices provider. It
-  returns the same series as that provider.
+  averages the readings of each hour.
 - `--skip-existing` for `download_usgs_streamflow.py`, to resume after the
   hourly request limit without downloading finished gages again.
 
@@ -393,6 +418,21 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Changed
 
+- The starter, tutorial, and launcher configurations no longer have a
+  `subsetting` block. It was already optional: without it, `sandbox --subset`
+  cuts every gage from the NextGenSandbox hydrofabric. Existing configurations
+  work as before, and `configs/sandbox_config_reference.yaml` lists the settings.
+- `sandbox --conf` needs only the divide attributes that the models in the
+  formulation use, and names the models that need a missing one. LSTM and dHBV
+  runs no longer need a `divide-attributes` layer. Column names in geopackages
+  and parquet files, calibration parameters, and the generated configurations
+  do not change. Sandbox now has one name and unit for each attribute; see
+  "Divide attributes the models use" in `docs/configuration_reference.md`.
+- The defaults for empty divide attributes are now listed, with each column and
+  its unit, in `configs/divide_attributes/hydrofabric_2.2.yaml`, and
+  `sandbox --conf` prints how many divides use one. Two values changed; see
+  "Fixed". An empty value without a default (`giuh`, `twi`, `width_dist`,
+  `N_nash_surface`, `K_nash_surface`) stops `--conf` with the attribute's name.
 - The tutorial's basin file, `examples/tutorial/1_offline/data/gage_01308000.gpkg`,
   is subset from the corrected hydrofabric, so the expected scores in
   `docs/tutorial_offline.md` and `docs/tutorial_online.md` changed.
@@ -505,6 +545,18 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
+- `sandbox --subset --gage <id>` works when the `subsetting` block is empty. It
+  stopped with a `TypeError`.
+- `sandbox --conf` with NOM or PET reads an `IVGTYP_nlcd` column with one
+  vegetation type per divide, as `classification_method: majority` writes. It
+  stopped with a `TypeError`.
+- `sandbox --conf` with NOM or PET uses `mode.IVGTYP` for divides whose
+  `IVGTYP_nlcd` is empty, 244 of the 831,777 in CONUS. It stopped with a
+  `TypeError`.
+- The defaults for two empty divide attributes were in the wrong unit.
+  `mean.elevation` is now 4 m instead of 4 cm, and `mean.Zmax`, CFE's maximum
+  groundwater storage, 10 mm instead of 0.01 mm. In CONUS, one divide has an
+  empty `mean.Zmax` and none an empty `mean.elevation`.
 - `sandbox` now stops at the start, before any download or generated file, when
   the environment is only partly loaded, and prints the command that loads it.
   This happens in an interactive Slurm job, whose shell can inherit the

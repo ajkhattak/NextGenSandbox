@@ -133,11 +133,11 @@ class NOMConfigurationGenerator(ConfigurationGenerator):
             
             centroid_x = str(self.static_data.gdf['geometry'][cat_name].centroid.x)
             centroid_y = str(self.static_data.gdf['geometry'][cat_name].centroid.y)
-            soil_type  = str(self.static_data.gdf.loc[cat_name]['ISLTYP'])
-            veg_type   = str(self.static_data.gdf.loc[cat_name]['IVGTYP'])
+            soil_type  = str(self.static_data.gdf.loc[cat_name]['soil_type'])
+            veg_type   = str(self.static_data.gdf.loc[cat_name]['vegetation_type'])
             
-            if self.ctx.ensemble_enabled or "IVGTYP_nlcd" in self.static_data.gdf.columns:
-                veg_type_nlcd = json.loads(self.static_data.gdf.loc[cat_name]['IVGTYP_nlcd'])
+            if self.ctx.ensemble_enabled or "vegetation_fractions" in self.static_data.gdf.columns:
+                veg_type_nlcd = json.loads(self.static_data.gdf.loc[cat_name]['vegetation_fractions'])
                 veg_type_nlcd = pd.DataFrame(veg_type_nlcd, columns=['v', 'frequency'])
 
                 if len(veg_type_nlcd["frequency"]) == 1:
@@ -148,7 +148,7 @@ class NOMConfigurationGenerator(ConfigurationGenerator):
 
             nom_file = os.path.join(nom_dir, fname_nom)
             aspect = str(
-                self.static_data.gdf.loc[cat_name]["aspect_mean"]
+                self.static_data.gdf.loc[cat_name]["terrain_aspect"]
                 * terrain_multiplier
             )
 

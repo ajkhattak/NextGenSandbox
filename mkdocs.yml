@@ -12,6 +12,7 @@ theme:
   name: material
   features:
     - content.code.copy
+    - content.tabs.link
     - navigation.footer
     - navigation.indexes
     - navigation.sections
@@ -42,6 +43,7 @@ nav:
       - "8. Launcher Example (5 Gages)": tutorial_launcher.md
   - Resources:
       - Configuration Reference: configuration_reference.md
+      - Use Your Own Attribute File: attribute_mapping.md
       - Directory Layout: directory_layout.md
       - Check Subset Basins: basin_area_check.md
       - Terrain Rasters: terrain.md
@@ -70,6 +72,8 @@ markdown_extensions:
         - name: mermaid
           class: mermaid
           format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
   - tables
   - toc:
       permalink: true

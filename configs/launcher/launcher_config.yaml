@@ -20,8 +20,6 @@ general:
     #   group_column: group_name
 
 # Resource preparation is run separately with sandbox --subset and sandbox --forc.
-subsetting: {}
-
 forcings:
   format: ".nc"
   use_corrected: true

@@ -26,6 +26,7 @@ from . import (
     launcher_files,
     network_check,
     runner,
+    schema,
     streamflow_download,
     trained_models,
 )
@@ -331,7 +332,10 @@ def Sandbox(args, sandbox_config, rscript, dryrun=False):
         mode=mode
     )
 
-    ctx.initialize()
+    try:
+        ctx.initialize()
+    except schema.MappingError as error:
+        sys.exit(f"ERROR: {error}")
     validate_output_management_task(args, ctx.task_type)
 
     if (args.conf):
@@ -437,7 +441,8 @@ def write_gage_override_config(
 
     step = selected_steps[0]
     if step == "subset":
-        config.setdefault("subsetting", {})["gages"] = gage_id
+        # The block is optional, and may be left empty.
+        config["subsetting"] = {**(config.get("subsetting") or {}), "gages": gage_id}
     elif step == "forc":
         config.setdefault("forcings", {})["gages"] = gage_id
     else:

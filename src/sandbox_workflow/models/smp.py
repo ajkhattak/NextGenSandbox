@@ -38,13 +38,13 @@ class SMPConfigurationGenerator(ConfigurationGenerator):
 
         for catID in self.static_data.catids:
             cat_name = "cat-" + str(catID)
-            soil_id = self.static_data.gdf["ISLTYP"][cat_name]
+            soil_id = self.static_data.gdf["soil_type"][cat_name]
 
             smp_params = [
                 "verbosity=none",
-                f'soil_params.smcmax={self.static_data.gdf["soil_smcmax"][cat_name]}[m/m]',
+                f'soil_params.smcmax={self.static_data.gdf["soil_porosity"][cat_name]}[m/m]',
                 f'soil_params.b={self.static_data.gdf["soil_b"][cat_name]}[]',
-                f'soil_params.satpsi={self.static_data.gdf["soil_satpsi"][cat_name]}[m]',
+                f'soil_params.satpsi={self.static_data.gdf["soil_psisat"][cat_name]}[m]',
                 f'soil_z={soil_z}[m]',
                 "soil_moisture_fraction_depth=1.0[m]"
             ]

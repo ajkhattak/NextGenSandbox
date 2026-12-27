@@ -37,25 +37,28 @@ def nexus_for(station_id="01491000"):
 
 
 class TestUsgsWaterDataObservations(unittest.TestCase):
-    def test_matches_ngen_cal_builtin_provider_for_the_same_data(self):
-        nexus = nexus_for()
-        start = datetime(2020, 1, 1, 0)
-        end = datetime(2020, 1, 1, 5)
-        interval = pd.Timedelta(hours=1)
-
-        with patch.object(NWISLocation, "get_data", return_value=fifteen_minute_cfs()):
-            builtin = UsgsObservations().ngen_cal_model_observations(
-                nexus, start, end, interval
-            )
-        service = FakeService(fifteen_minute_cfs())
+    def test_averages_the_readings_of_the_hour_before_each_step(self):
+        times = pd.date_range("2019-12-31 23:00", "2020-01-01 03:00", freq="15min")
+        frame = pd.DataFrame({"value_time": times, "value": [float(index) for index in range(len(times))]})
+        frame.loc[5, "value"] = float("nan")  # 00:15: the other three are averaged
+        frame = frame.drop(index=range(8, 12))  # no readings from 01:00 to 01:45
+        service = FakeService(frame)
         plugin = UsgsWaterDataObservations(service_factory=lambda: service)
-        series = plugin.ngen_cal_model_observations(nexus, start, end, interval)
+        start, end = datetime(2020, 1, 1, 0), datetime(2020, 1, 1, 3)
 
-        pd.testing.assert_series_equal(series, builtin)
+        series = plugin.ngen_cal_model_observations(nexus_for(), start, end, pd.Timedelta(hours=1))
+
         self.assertEqual(
             service.calls,
-            [{"sites": "01491000", "startDT": start, "endDT": end}],
+            [{"sites": "01491000", "startDT": datetime(2019, 12, 31, 23), "endDT": end}],
         )
+        self.assertEqual(series.name, "obs_flow")
+        self.assertEqual(list(series.index), list(pd.date_range(start, end, freq="h")))
+        cfs = (series / plugin.CFS_TO_CMS).tolist()
+        self.assertAlmostEqual(cfs[0], (0 + 1 + 2 + 3) / 4)
+        self.assertAlmostEqual(cfs[1], (4 + 6 + 7) / 3)
+        self.assertTrue(pd.isna(cfs[2]))
+        self.assertAlmostEqual(cfs[3], (12 + 13 + 14 + 15) / 4)
 
     def test_answers_before_ngen_cal_builtin_provider(self):
         service = FakeService(fifteen_minute_cfs())
@@ -128,7 +131,7 @@ class TestUsgsWaterDataObservations(unittest.TestCase):
         plugin = UsgsWaterDataObservations(service_factory=lambda: service)
 
         series = plugin.ngen_cal_model_observations(
-            nexus_for(), datetime(2020, 1, 1, 0), datetime(2020, 1, 1, 2), pd.Timedelta(hours=1)
+            nexus_for(), datetime(2020, 1, 1, 1), datetime(2020, 1, 1, 3), pd.Timedelta(hours=1)
         )
 
         self.assertEqual(series.tolist(), [10.0 * plugin.CFS_TO_CMS] * 3)

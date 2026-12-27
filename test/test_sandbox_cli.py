@@ -7,6 +7,8 @@ from pathlib import Path
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
+import yaml
+
 from sandbox_workflow import cli as sandbox
 
 
@@ -40,6 +42,17 @@ class TestSandboxCommandLine(unittest.TestCase):
             f"Sandbox config file does not exist: {missing_config}",
             stderr.getvalue(),
         )
+
+    def test_gage_option_works_without_or_with_an_empty_subsetting_block(self):
+        for block in ("", "subsetting:\n", "subsetting:\n  hydrofabric: {gpkg_path: /data/conus.gpkg}\n  gages: all\n"):
+            with self.subTest(block=block), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "config.yaml"
+                path.write_text("general: {domain: conus}\n" + block)
+                written, _ = sandbox.write_gage_override_config(path, "01308000", subset=True)
+                self.addCleanup(written.unlink)
+                before = yaml.safe_load(block) or {}
+                expected = {**(before.get("subsetting") or {}), "gages": "01308000"}
+                self.assertEqual(yaml.safe_load(written.read_text())["subsetting"], expected)
 
     def parse_error(self, argv):
         stderr = io.StringIO()

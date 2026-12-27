@@ -57,16 +57,16 @@ class SFTConfigurationGenerator(ConfigurationGenerator):
             MAAT = [str(285.0)] * ncells
             MAAT = delimiter.join(MAAT)
 
-            soil_id = self.static_data.gdf["ISLTYP"][cat_name]
+            soil_id = self.static_data.gdf["soil_type"][cat_name]
 
             sft_params = [
                 "verbosity=none",
                 "soil_moisture_bmi=1",
                 "end_time=1.0[d]",
                 "dt=1.0[h]",
-                f'soil_params.smcmax={self.static_data.gdf["soil_smcmax"][cat_name]}[m/m]',
+                f'soil_params.smcmax={self.static_data.gdf["soil_porosity"][cat_name]}[m/m]',
                 f'soil_params.b={self.static_data.gdf["soil_b"][cat_name]}[]',
-                f'soil_params.satpsi={self.static_data.gdf["soil_satpsi"][cat_name]}[m]',
+                f'soil_params.satpsi={self.static_data.gdf["soil_psisat"][cat_name]}[m]',
                 f'soil_params.quartz={self.static_data.soil_class_NWM["QTZ"][soil_id]}[]',
                 f'ice_fraction_scheme={ice_fraction_scheme}',
                 f'soil_z={soil_z}[m]',

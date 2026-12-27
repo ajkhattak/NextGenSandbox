@@ -48,6 +48,7 @@ If your file has relative paths, `sandbox` writes a copy with full paths,
 | `resource_layout` | How `input_dir` is organized: `gage` or `resource`. See [Directory Layout](directory_layout.md). |
 | `domain` | `conus`, `hi`, `ak`, or `prvi` (also `pr`, `vi`). One domain per project. Without it, Sandbox asks USGS for each gage's domain. |
 | `divide_attributes` | Parquet file with the divide attributes. See [below](#divide-attributes-from-a-parquet-file). |
+| `divide_attributes_mapping` | YAML file with the names and units of its columns, when they differ from the v2.2 hydrofabric. See [Use Your Own Attribute File](attribute_mapping.md). |
 | `gages` | The project's gages. See [below](#gage-list). |
 
 ### Gage list
@@ -111,7 +112,9 @@ general:
 ```
 
 - It needs a `divide_id` column, one row for every divide of your gages, and the
-  same columns as the layer. `--conf` stops and lists what is missing.
+  [columns that your models use](#divide-attributes-the-models-use). `--conf`
+  stops and lists what is missing. If your file has other column names, see
+  [Use Your Own Attribute File](attribute_mapping.md).
 - One file can cover many gages.
 - [`sandbox terrain`](terrain.md) writes such a file. It has only the terrain
   attributes when its geopackage has no `divide-attributes` layer.
@@ -119,9 +122,59 @@ general:
   skipped with a warning.
 - After changing the file, run `sandbox --conf` again.
 
-LSTM and dHBV read their own attribute files.
+LSTM and dHBV read their own attribute files, so they need neither the layer nor
+this file.
+
+### Divide attributes the models use
+
+Only the attributes of the models in your formulation are needed. Sandbox has
+its own name for each one.
+[`configs/divide_attributes/hydrofabric_2.2.yaml`](https://github.com/ajkhattak/NextGenSandbox/blob/main/configs/divide_attributes/hydrofabric_2.2.yaml)
+lists the hydrofabric column that holds it, its unit, and its default:
+
+```yaml
+soil_ksat: [geom_mean.dksat_soil_layers_stag.1, m/s, 3.38e-06]
+```
+
+| Attribute | Unit in the file | Default | Models |
+|---|---|---|---|
+| `soil_b` | dimensionless | 16 | CFE, SFT, SMP |
+| `soil_ksat` | m/s | 3.38e-06 | CFE |
+| `soil_psisat` | m | 0.355 | CFE, SFT, SMP |
+| `soil_porosity` | m3/m3 | 0.439 | CFE, SFT, SMP |
+| `soil_wilting_point` | m3/m3 | 0.066 | CFE |
+| `soil_slope` | dimensionless | 1.0 | CFE |
+| `soil_type` | dimensionless | 1 | CFE, CASAM, NOM, SFT, SMP |
+| `vegetation_type` | dimensionless | 1 | NOM, PET |
+| `vegetation_fractions` (optional) | dimensionless | `vegetation_type` | NOM, PET |
+| `impervious` | percent | 0 | CFE |
+| `elevation` | cm | 400 | PET, SNOW17 |
+| `gw_max_storage` | mm | 10 | CFE |
+| `gw_coeff` | m3/s | 1.8e-05 | CFE |
+| `gw_expon` | dimensionless | 6.0 | CFE |
+| `terrain_slope`, `terrain_aspect` | degrees | 0 | NOM |
+| `giuh` | min | none | CFE, CASAM |
+| `twi` | dimensionless | none | TOPMODEL |
+| `width_dist` | m | none | TOPMODEL |
+| `N_nash_surface` | dimensionless | none | CFE |
+| `K_nash_surface` | 1/h | none | CFE |
+
+- The default is used for divides whose value is empty, and `sandbox --conf`
+  prints how many. An empty value without a default stops it, and so does a
+  column that is not in the file, even if it has a default.
+- `soil_slope` is how freely water drains from the bottom of the soil, from 0
+  (no flow) to 1. It is not the slope of the terrain.
+- `soil_type` is the STAS soil class number, and vegetation types are USGS
+  class numbers.
+- `vegetation_fractions` (`IVGTYP_nlcd`) is the updated vegetation type, and
+  replaces `vegetation_type` where a file has it. It holds one type with a
+  fraction of 1, or the main types with fractions that sum to 1. Without an
+  [ensemble](#ensembles), the models use the type with the largest fraction.
 
 ## `subsetting`
+
+Optional. Leave out the whole block to subset every gage from the NextGenSandbox
+hydrofabric. Add it only for the settings you want to change.
 
 | Field | Meaning |
 |---|---|
@@ -129,7 +182,7 @@ LSTM and dHBV read their own attribute files.
 | `hydrofabric.gpkg_path` | Your own hydrofabric. Without it, the NextGenSandbox hydrofabric is used. |
 | `hydrofabric.compute_divide_attributes` | Compute the model attributes from a DEM. Default `false`: the hydrofabric already has them. |
 | `dem.input_file` | Your DEM file or VRT, in meters. Without it, Lynker Spatial's USGS 3DEP DEM is used. |
-| `dem.output_dir` | Where to keep each gage's DEM, such as `dem`. `null` deletes it. |
+| `dem.output_dir` | Where to keep each gage's DEM, such as `dem`. Without it, the DEM is deleted. |
 | `dem.aggregate_factor` | Coarsens the DEM by this whole number, 1 or more. |
 | `vegetation.enabled` | Compute vegetation attributes. |
 | `vegetation.nlcd_path` | NLCD raster. |
@@ -143,7 +196,7 @@ The `dem` and `vegetation` settings are used only with
 
 **The NextGenSandbox hydrofabric**, the default: CONUS, with the model attributes.
 It is downloaded to `$SANDBOX_DATA_DIR/hydrofabric` the first time, or with
-[Download Data](download.md). Nothing to set.
+[Download Data](download.md). Leave out the `subsetting` block.
 
 **Your own copy that has the attributes:**
 

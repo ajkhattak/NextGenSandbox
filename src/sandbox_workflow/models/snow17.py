@@ -90,7 +90,7 @@ class SNOW17ConfigurationGenerator(ConfigurationGenerator):
 
             area = self.static_data.gdf["divide_area"][cat_name]
             centroid_y = str(self.static_data.gdf["geometry"][cat_name].centroid.y)
-            elevation_mean = self.static_data.gdf["elevation_mean"][cat_name]
+            elevation = self.static_data.gdf["elevation"][cat_name]
 
             # write param files
             with open(snow17_param_file, "w") as outfile_param:
@@ -108,6 +108,6 @@ class SNOW17ConfigurationGenerator(ConfigurationGenerator):
                     elif line.strip().startswith("latitude"):
                         outfile_param.write(f"latitude {centroid_y}\n")
                     elif line.strip().startswith("elev"):
-                        outfile_param.write(f"elev {elevation_mean}\n")
+                        outfile_param.write(f"elev {elevation}\n")
                     else:
                         outfile_param.write(line)

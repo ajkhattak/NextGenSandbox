@@ -24,6 +24,7 @@ PATH_KEYS: tuple[tuple[tuple[str, ...], bool], ...] = (
     (("general", "input_dir"), True),
     (("general", "output_dir"), True),
     (("general", "divide_attributes"), False),
+    (("general", "divide_attributes_mapping"), False),
     (("general", "gages", "file", "path"), False),
     (("general", "gages", "gpkg", "dir"), False),
     (("subsetting", "hydrofabric", "gpkg_path"), False),

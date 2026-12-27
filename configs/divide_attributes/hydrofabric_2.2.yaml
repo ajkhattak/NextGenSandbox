@@ -1,0 +1,39 @@
+# Columns of the v2.2 hydrofabric that hold the divide attributes Sandbox uses.
+#
+# The default fills empty values in the column, and is in the column's unit. It
+# is a number, or another attribute to take the value from. Without a default,
+# an empty value is an error. A column that is not in the file is always an error.
+#
+# Lynker Spatial's own files write "stag=1" instead of "stag.1"; both are read.
+
+divide_id: divide_id
+
+columns:                       # Sandbox name: [column, unit, default]
+  # Soil. soil_type is the STAS class number.
+  soil_b: [mode.bexp_soil_layers_stag.1, dimensionless, 16]
+  soil_ksat: [geom_mean.dksat_soil_layers_stag.1, m/s, 3.38e-06]
+  soil_psisat: [geom_mean.psisat_soil_layers_stag.1, m, 0.355]
+  soil_porosity: [mean.smcmax_soil_layers_stag.1, m3/m3, 0.439]
+  soil_wilting_point: [mean.smcwlt_soil_layers_stag.1, m3/m3, 0.066]
+  soil_slope: [mean.slope_1km, dimensionless, 1.0]
+  soil_type: [mode.ISLTYP, dimensionless, 1]
+
+  # Vegetation and land surface. Vegetation types are USGS class numbers.
+  vegetation_type: [mode.IVGTYP, dimensionless, 1]
+  vegetation_fractions: [IVGTYP_nlcd, dimensionless, vegetation_type]
+  impervious: [mean.impervious, percent, 0.0]
+  elevation: [mean.elevation, cm, 400]
+
+  # Groundwater
+  gw_max_storage: [mean.Zmax, mm, 10]
+  gw_coeff: [mean.Coeff, m3/s, 1.8e-05]
+  gw_expon: [mode.Expon, dimensionless, 6.0]
+
+  # Terrain, computed by Sandbox
+  terrain_slope: [terrain_slope, degrees, 0.0]
+  terrain_aspect: [terrain_aspect, degrees, 0.0]
+  giuh: [giuh, min]
+  twi: [twi, dimensionless]
+  width_dist: [width_dist, m]
+  N_nash_surface: [N_nash_surface, dimensionless]
+  K_nash_surface: [K_nash_surface, 1/h]

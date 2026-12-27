@@ -106,11 +106,12 @@ python utils/python/download_usgs_streamflow.py \
   --output-dir /path/to/observations/streamflow
 ```
 
-By default, the utility averages instantaneous values into hourly values and
-keeps missing hours as `NaN`. It never averages values from different USGS time
-series of one gage; see
-[Gages With Several Discharge Series](#gages-with-several-discharge-series). Add `--no-aggregate` to retain only observations
-recorded exactly on the hour.
+By default, each hourly value is the average of the gage's readings, usually
+every 15 minutes, over the hour before it: 13:00 is the average of 12:00, 12:15,
+12:30, and 12:45. Missing hours are kept as `NaN`. The utility never averages
+values from different USGS time series of one gage; see
+[Gages With Several Discharge Series](#gages-with-several-discharge-series). Add
+`--no-aggregate` to retain only observations recorded exactly on the hour.
 Downloads use two concurrent gage workers by default. Use `--workers 1` for
 serial downloads or `--workers 3` for a third worker. Transient USGS errors are
 retried with backoff. `--audit-existing` does not make network requests and
@@ -170,8 +171,8 @@ decommissions on February 22, 2027. Two parts of the Sandbox use it:
 - `utils/python/download_usgs_streamflow.py`, described above;
 - calibration runs without local streamflow observations, through the
   `sandbox_plugins.usgs_observations_plugin.UsgsWaterDataObservations` plugin.
-  It returns the same series as ngen-cal's built-in provider, which still uses
-  WaterServices: the observation nearest each simulation step, in m3/s.
+  It averages the readings over each hour in the same way, in m3/s, so a run
+  gives the same scores with downloaded files or without them.
 
 Both choose one series for gages with several discharge series; see
 [Gages With Several Discharge Series](#gages-with-several-discharge-series).

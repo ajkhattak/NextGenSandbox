@@ -15,69 +15,63 @@ parameters on a later period.
   or a shared network, [set a free USGS API key](observations.md#api-key)
   in your host terminal before starting Docker or requesting observations.
 
-**Continuing in the same terminal from Configure Your Project?** Native
-and HPC container users can go straight to [Step 1](#step-1-check-the-configuration).
-Docker users need to [open the project container](#docker-on-a-local-machine) first.
+## Open Your Project
 
-In a new terminal, choose your installation below. Replace `$HOME/my_project`
-with the full path you chose for your project.
+Choose your installation. Every step on this page then shows its commands.
+Replace `$HOME/my_project` with the full path you chose for your project.
 
-| Installation | Start here |
-| --- | --- |
-| Option 1: Native | [HPC or local computer](#option-1-run-your-project-with-native-sandbox) |
-| Option 2: Container | [HPC: Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) or [Local: Docker](#docker-on-a-local-machine) |
+=== "Native"
 
-## Option 1: Run Your Project with Native Sandbox
+    **Still in the same terminal from Configure Your Project?** Go straight to
+    [Step 1](#step-1-check-the-configuration). In a new terminal, start in the
+    `NextGenSandbox` repository folder:
 
-In a new terminal, start in the `NextGenSandbox` repository folder:
+    ```bash
+    source ./sandbox_activate.sh
+    PROJECT_DIR="$HOME/my_project"
+    cd "$PROJECT_DIR"
+    ```
 
-```bash
-source ./sandbox_activate.sh
-PROJECT_DIR="$HOME/my_project"
-cd "$PROJECT_DIR"
-```
+    Stay in `my_project/`.
 
-Stay in `my_project/`. Skip Option 2 and go to [Step 1](#step-1-check-the-configuration).
+=== "HPC container"
 
-## Option 2: Run Your Project with a Container
+    Use this with Apptainer or SingularityCE, and the **full** image.
 
-Use the **full** image for subsetting.
+    **Still in the same terminal from Configure Your Project?** Go straight to
+    [Step 1](#step-1-check-the-configuration). In a new terminal, start in the
+    `NextGenSandbox` repository folder **on the host**:
 
-### Apptainer or SingularityCE on HPC
+    ```bash
+    source ./sandbox_activate.sh
+    PROJECT_DIR="$HOME/my_project"
+    cd "$PROJECT_DIR"
+    ```
 
-Start in the `NextGenSandbox` repository folder **on the host**.
+    Stay on the host in `my_project/`.
 
-```bash
-source ./sandbox_activate.sh
-PROJECT_DIR="$HOME/my_project"
-cd "$PROJECT_DIR"
-```
+=== "Docker"
 
-Stay on the host in `my_project/`. Skip Docker and go to
-[Step 1](#step-1-check-the-configuration).
+    The Docker command on the configuration page copied the starter files
+    and exited. Start the experiment **from your project folder on the host**.
+    In a new terminal, first run `cd "$HOME/my_project"` using your own path.
 
-### Docker on a Local Machine
+    Set `DATA_DIR` to the full path of the **existing** `sandbox_data/` folder
+    from [Download Data](download.md#docker-on-a-local-machine), next to
+    `1_offline/`. If you skipped that page, choose a new folder. The
+    `mkdir` command creates it only if it's missing.
 
-The Docker command on the configuration page copied the starter files
-and exited. Start the experiment **from your project folder on the host**.
-In a new terminal, first run `cd "$HOME/my_project"` using your own path.
+    ```bash
+    DATA_DIR="$HOME/sandbox_data"
+    mkdir -p "$DATA_DIR"
+    docker run --rm -it --platform linux/amd64 \
+      --user "$(id -u):$(id -g)" -e HOME=/tmp -e API_USGS_PAT \
+      -v "$PWD:/work" -v "$DATA_DIR:/data" \
+      ghcr.io/ajkhattak/nextgen-sandbox:full bash
+    ```
 
-Set `DATA_DIR` to the full path of the **existing** `sandbox_data/` folder
-from [Download Data](download.md#docker-on-a-local-machine), next to
-`1_offline/`. If you skipped that page, choose a new folder. The
-`mkdir` command creates it only if it's missing.
-
-```bash
-DATA_DIR="$HOME/sandbox_data"
-mkdir -p "$DATA_DIR"
-docker run --rm -it --platform linux/amd64 \
-  --user "$(id -u):$(id -g)" -e HOME=/tmp -e API_USGS_PAT \
-  -v "$PWD:/work" -v "$DATA_DIR:/data" \
-  ghcr.io/ajkhattak/nextgen-sandbox:full bash
-```
-
-Stay **inside the container** in `/work`, which is `my_project/` on your
-computer. Keep this shell open through the run.
+    Stay **inside the container** in `/work`, which is `my_project/` on your
+    computer. Keep this shell open through the run.
 
 ## Step 1: Check the Configuration
 
@@ -85,27 +79,25 @@ Stay in the folder that contains `configs/` for all five steps. Check
 with `ls configs/my_project.yaml`. If the file isn't there, check your
 working directory before continuing.
 
-At each step, run **only the block for your installation**:
-
-| Where you're working | Commands to use |
-| --- | --- |
-| Native, in your project folder | **Native or Docker** |
-| Apptainer or SingularityCE, in your project folder on the HPC host | **HPC container** (`sandbox --container`) |
-| Docker, inside `/work` | **Native or Docker** |
-
 First check the YAML settings. The model validation happens in Step 5.
 
-**Native or Docker**
+=== "Native"
 
-```bash
-sandbox validate -i configs/my_project.yaml
-```
+    ```bash
+    sandbox validate -i configs/my_project.yaml
+    ```
 
-**HPC container**
+=== "HPC container"
 
-```bash
-sandbox --container validate -i configs/my_project.yaml
-```
+    ```bash
+    sandbox --container validate -i configs/my_project.yaml
+    ```
+
+=== "Docker"
+
+    ```bash
+    sandbox validate -i configs/my_project.yaml
+    ```
 
 Continue when you see `no problems found` or **0 errors**. A note that
 `general.input_dir` doesn't exist yet is normal for a new project.
@@ -133,20 +125,26 @@ Otherwise, you'll need the shared CONUS hydrofabric:
   your installation, then return to your project folder. For the CFE
   starter, use `download hydrofabric` instead of `download all`.
 
-Run the command for your installation to extract your gage's basin from
-the CONUS hydrofabric and save it in this project's `input/` folder.
+Run this command to extract your gage's basin from the CONUS hydrofabric and
+save it in this project's `input/` folder.
 
-**Native or Docker**
+=== "Native"
 
-```bash
-sandbox --subset -i configs/my_project.yaml
-```
+    ```bash
+    sandbox --subset -i configs/my_project.yaml
+    ```
 
-**HPC container**
+=== "HPC container"
 
-```bash
-sandbox --container --subset -i configs/my_project.yaml
-```
+    ```bash
+    sandbox --container --subset -i configs/my_project.yaml
+    ```
+
+=== "Docker"
+
+    ```bash
+    sandbox --subset -i configs/my_project.yaml
+    ```
 
 Look for `NextGenSandbox subset step completed successfully.` For the
 example gage, the basin file is `input/01308000/hydrofabric/gage_01308000.gpkg`.
@@ -169,23 +167,28 @@ spinups. The starter needs hourly data from October 2016 through September
   `rechunk: true` for an existing NetCDF file, run the command below once
   to prepare a local copy without downloading data.
 
-**Need to download atmospheric forcing?** Use the starter's `forcings`
-settings without `forcing_dir`. Check that `forcings.time` covers your
-simulation, then run the command for your installation while connected
-to the internet. Sandbox downloads hourly AORC data from AWS and averages
-it over each divide in your basin.
+**Need to download atmospheric forcing?** Use the starter's `forcings` settings
+without `forcing_dir`. Check that `forcings.time` covers your simulation, then
+run this command while connected to the internet. Sandbox downloads hourly AORC
+data from AWS and averages it over each divide in your basin.
 
-**Native or Docker**
+=== "Native"
 
-```bash
-sandbox --forc -i configs/my_project.yaml
-```
+    ```bash
+    sandbox --forc -i configs/my_project.yaml
+    ```
 
-**HPC container**
+=== "HPC container"
 
-```bash
-sandbox --container --forc -i configs/my_project.yaml
-```
+    ```bash
+    sandbox --container --forc -i configs/my_project.yaml
+    ```
+
+=== "Docker"
+
+    ```bash
+    sandbox --forc -i configs/my_project.yaml
+    ```
 
 Look for `NextGenSandbox forcing step completed successfully.` The starter
 stores the NetCDF files under `input/01308000/forcing/`.
@@ -203,23 +206,28 @@ have internet access.
 
 **Option 2: Use locally stored observed streamflow**
 
-If your local files already cover your gage and dates, skip to
-[Choose where to run](#choose-where-to-run). Otherwise, run the command
-for your installation while you have internet access. Sandbox saves the
-files in the folder specified by `observations.streamflow.path` in
-`configs/my_project.yaml`.
+If your local files already cover your gage and dates, skip to [Choose where to
+run](#choose-where-to-run). Otherwise, run this command while you have internet
+access. Sandbox saves the files in the folder specified by
+`observations.streamflow.path` in `configs/my_project.yaml`.
 
-**Native or Docker**
+=== "Native"
 
-```bash
-sandbox download usgs_streamflow -i configs/my_project.yaml
-```
+    ```bash
+    sandbox download usgs_streamflow -i configs/my_project.yaml
+    ```
 
-**HPC container**
+=== "HPC container"
 
-```bash
-sandbox --container download usgs_streamflow -i configs/my_project.yaml
-```
+    ```bash
+    sandbox --container download usgs_streamflow -i configs/my_project.yaml
+    ```
+
+=== "Docker"
+
+    ```bash
+    sandbox download usgs_streamflow -i configs/my_project.yaml
+    ```
 
 Check the gage, dates and output folder in the preview. For the starter,
 expect `01308000`, October 1, 2016 through September 30, 2020 (including
@@ -240,17 +248,23 @@ check `hourly_streamflow_qc.csv` for missing hours in the scored periods.
 Now turn your project YAML and prepared inputs into the configuration
 files for ngen, t-route and ngen-cal. This step doesn't run the model.
 
-**Native or Docker**
+=== "Native"
 
-```bash
-sandbox --conf -i configs/my_project.yaml
-```
+    ```bash
+    sandbox --conf -i configs/my_project.yaml
+    ```
 
-**HPC container**
+=== "HPC container"
 
-```bash
-sandbox --container --conf -i configs/my_project.yaml
-```
+    ```bash
+    sandbox --container --conf -i configs/my_project.yaml
+    ```
+
+=== "Docker"
+
+    ```bash
+    sandbox --conf -i configs/my_project.yaml
+    ```
 
 Look for `NextGenSandbox configuration step completed successfully.`
 The starter writes files under `output/pet_cfe/01308000_pet_cfe/configs/`.
@@ -263,17 +277,23 @@ generated files.
 Preview the run without executing it. Use `--dryrun` on its own, not
 alongside `--conf` or `--run`.
 
-**Native or Docker**
+=== "Native"
 
-```bash
-sandbox --dryrun -i configs/my_project.yaml
-```
+    ```bash
+    sandbox --dryrun -i configs/my_project.yaml
+    ```
 
-**HPC container**
+=== "HPC container"
 
-```bash
-sandbox --container --dryrun -i configs/my_project.yaml
-```
+    ```bash
+    sandbox --container --dryrun -i configs/my_project.yaml
+    ```
+
+=== "Docker"
+
+    ```bash
+    sandbox --dryrun -i configs/my_project.yaml
+    ```
 
 Check the gage and paths in the output. For the starter project, this
 message is **expected**:
@@ -292,17 +312,23 @@ Sandbox first runs the starter's 10 DDS iterations, then uses the best
 calibration parameters for validation. You don't need to edit the YAML
 or start a separate validation job.
 
-**Native or Docker**
+=== "Native"
 
-```bash
-sandbox --run -i configs/my_project.yaml
-```
+    ```bash
+    sandbox --run -i configs/my_project.yaml
+    ```
 
-**HPC container**
+=== "HPC container"
 
-```bash
-sandbox --container --run -i configs/my_project.yaml
-```
+    ```bash
+    sandbox --container --run -i configs/my_project.yaml
+    ```
+
+=== "Docker"
+
+    ```bash
+    sandbox --run -i configs/my_project.yaml
+    ```
 
 ## What You Should See
 
@@ -340,17 +366,23 @@ To take the results into your own analysis tools, run one command from
 `my_project/` (or `/work` inside Docker). Pass the **output folder** from
 `general.output_dir`, not the YAML file.
 
-**Native or Docker**
+=== "Native"
 
-```bash
-sandbox results output
-```
+    ```bash
+    sandbox results output
+    ```
 
-**HPC container**
+=== "HPC container"
 
-```bash
-sandbox --container results output
-```
+    ```bash
+    sandbox --container results output
+    ```
+
+=== "Docker"
+
+    ```bash
+    sandbox results output
+    ```
 
 Open **`output/summary/`** on the host. The folder contains two tables
 for the whole project:
@@ -411,24 +443,40 @@ If the compute node has no internet access,
 make sure your configuration points to [local streamflow](#prepare-streamflow)
 and the files are already downloaded.
 
-Create `run_project.slurm` in `my_project/`. The example uses an HPC
-container. Replace the activation path with your own. **For a native job,
-remove `--container` from all three commands.** Add the account, partition,
-memory, and time your site requires.
+Create `run_project.slurm` in `my_project/`. Replace the activation path with
+your own. Add the account, partition, memory, and time your site requires.
 
-```bash
-#!/bin/bash
-#SBATCH --nodes=1
-#SBATCH --ntasks=1
-#SBATCH --time=04:00:00
+=== "Native"
 
-set -e
-source /path/to/NextGenSandbox/sandbox_activate.sh
-export TMPDIR="${TMPDIR:-/tmp}"
-sandbox --container --conf -i configs/my_project.yaml
-sandbox --container --dryrun -i configs/my_project.yaml
-sandbox --container --run -i configs/my_project.yaml
-```
+    ```bash
+    #!/bin/bash
+    #SBATCH --nodes=1
+    #SBATCH --ntasks=1
+    #SBATCH --time=04:00:00
+
+    set -e
+    source /path/to/NextGenSandbox/sandbox_activate.sh
+    export TMPDIR="${TMPDIR:-/tmp}"
+    sandbox --conf -i configs/my_project.yaml
+    sandbox --dryrun -i configs/my_project.yaml
+    sandbox --run -i configs/my_project.yaml
+    ```
+
+=== "HPC container"
+
+    ```bash
+    #!/bin/bash
+    #SBATCH --nodes=1
+    #SBATCH --ntasks=1
+    #SBATCH --time=04:00:00
+
+    set -e
+    source /path/to/NextGenSandbox/sandbox_activate.sh
+    export TMPDIR="${TMPDIR:-/tmp}"
+    sandbox --container --conf -i configs/my_project.yaml
+    sandbox --container --dryrun -i configs/my_project.yaml
+    sandbox --container --run -i configs/my_project.yaml
+    ```
 
 Submit **from the project folder** on the host:
 
@@ -516,10 +564,26 @@ Validation-only and restart tasks require prior calibration state, so
 Use `--gage` to run one member of the configured project gage set without
 editing the YAML file:
 
-```bash
-sandbox --conf --gage 01308000 -i configs/my_project.yaml
-sandbox --run  --gage 01308000 -i configs/my_project.yaml
-```
+=== "Native"
+
+    ```bash
+    sandbox --conf --gage 01308000 -i configs/my_project.yaml
+    sandbox --run  --gage 01308000 -i configs/my_project.yaml
+    ```
+
+=== "HPC container"
+
+    ```bash
+    sandbox --container --conf --gage 01308000 -i configs/my_project.yaml
+    sandbox --container --run  --gage 01308000 -i configs/my_project.yaml
+    ```
+
+=== "Docker"
+
+    ```bash
+    sandbox --conf --gage 01308000 -i configs/my_project.yaml
+    sandbox --run  --gage 01308000 -i configs/my_project.yaml
+    ```
 
 This is useful for diagnosing one failed gage before rerunning a larger
 experiment. The supplied ID must belong to `general.gages`.
@@ -552,26 +616,32 @@ ls configs/my_project.yaml
 
 **On a local computer**, stay in `my_project/` for native runs or `/work`
 inside the project's Docker shell. If the shell is closed, repeat the
-[native](#option-1-run-your-project-with-native-sandbox) or
-[Docker](#docker-on-a-local-machine) setup above.
+[setup](#open-your-project) above.
 
-Choose one block below. The examples assume four CPUs. Reduce `--jobs`
+The examples assume four CPUs. Reduce `--jobs`
 if fewer are available. On Slurm, Sandbox rejects values above
 `SLURM_CPUS_PER_TASK` unless you explicitly use `--allow-oversubscribe`.
 
-**Native or Docker**
+=== "Native"
 
-```bash
-sandbox --subset -i configs/my_project.yaml --jobs 4
-sandbox --forc -i configs/my_project.yaml --jobs 4
-```
+    ```bash
+    sandbox --subset -i configs/my_project.yaml --jobs 4
+    sandbox --forc -i configs/my_project.yaml --jobs 4
+    ```
 
-**HPC container**
+=== "HPC container"
 
-```bash
-sandbox --container --subset -i configs/my_project.yaml --jobs 4
-sandbox --container --forc -i configs/my_project.yaml --jobs 4
-```
+    ```bash
+    sandbox --container --subset -i configs/my_project.yaml --jobs 4
+    sandbox --container --forc -i configs/my_project.yaml --jobs 4
+    ```
+
+=== "Docker"
+
+    ```bash
+    sandbox --subset -i configs/my_project.yaml --jobs 4
+    sandbox --forc -i configs/my_project.yaml --jobs 4
+    ```
 
 `--jobs` runs one step at a time, `--subset` or `--forc`, for every gage the
 step selects from the project gage set. It cannot be combined with `--gage`.
