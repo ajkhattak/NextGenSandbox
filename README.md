@@ -14,22 +14,22 @@ Read the complete
 ## Getting Started
 
 First-time users should follow these guides in order. New to NextGen? Start
-with **[NextGen in 5 minutes](docs/nextgen_primer.md)**: the terms you will
+with **[NextGen in 5 minutes](https://ajkhattak.github.io/NextGenSandbox/nextgen_primer/)**: the terms you will
 meet, and how Sandbox turns a gage into a NextGen run.
 
-1. **[Install NextGenSandbox](docs/install.md)**
+1. **[Install NextGenSandbox](https://ajkhattak.github.io/NextGenSandbox/install/)**
 
    Build the environments, ngen, models, and t-route with one command,
    `./bootstrap.sh --all`, or use the container image (preview), which has
    them built.
 
-2. **[First run, offline](docs/tutorial_offline.md)**
+2. **[First run, offline](https://ajkhattak.github.io/NextGenSandbox/tutorial_offline/)**
 
    Run a small basin for one year with data that ships in the repository,
    plot its streamflow against the observations, and find your way around
    the outputs. Under a minute, with no downloads.
 
-3. **[Download data](docs/download.md)**
+3. **[Download data](https://ajkhattak.github.io/NextGenSandbox/download/)**
 
    Download the CONUS hydrofabric and the LSTM and dHBV files, about 2.6 GB,
    once for every project with one command, `sandbox download all`.
@@ -40,7 +40,7 @@ meet, and how Sandbox turns a gage into a NextGen run.
    download its forcing and streamflow, calibrate CFE, and compare it with
    LSTM and dHBV.
 
-5. **[Configure a project](docs/configuration.md)**
+5. **[Configure a project](https://ajkhattak.github.io/NextGenSandbox/configuration/)**
 
    Set up the configuration file for your project: its folders, gages,
    models, and time periods.
@@ -70,16 +70,16 @@ Use these guides when the main sequence directs you to a specific topic:
 
 | Topic | Guide |
 |---|---|
-| Directory organization | [Directory layout](docs/directory_layout.md) |
-| Forcing files and rechunking | [Forcing data](docs/forcing.md) |
-| Supported model combinations | [Formulations](docs/formulations.md) |
-| Every configuration setting | [Configuration reference](docs/configuration_reference.md) |
-| Model instances and basefiles | [Model configuration](docs/model_configuration.md) |
-| Calibration, DDS, and PSO | [Calibration](docs/calibration.md) |
-| Local observations and objectives | [Observations](docs/observations.md) |
-| Docker and Apptainer images (preview) | [Container](docs/container.md) |
-| Common setup and workflow errors | [Diagnostics](docs/diagnostics.md) |
-| Contributor test suites | [Testing](docs/testing.md) |
+| Directory organization | [Directory layout](https://ajkhattak.github.io/NextGenSandbox/directory_layout/) |
+| Forcing files and rechunking | [Forcing data](https://ajkhattak.github.io/NextGenSandbox/forcing/) |
+| Supported model combinations | [Formulations](https://ajkhattak.github.io/NextGenSandbox/formulations/) |
+| Every configuration setting | [Configuration reference](https://ajkhattak.github.io/NextGenSandbox/configuration_reference/) |
+| Model instances and basefiles | [Model configuration](https://ajkhattak.github.io/NextGenSandbox/model_configuration/) |
+| Calibration, DDS, and PSO | [Calibration](https://ajkhattak.github.io/NextGenSandbox/calibration/) |
+| Local observations and objectives | [Observations](https://ajkhattak.github.io/NextGenSandbox/observations/) |
+| Docker and Apptainer images (preview) | [Container](https://ajkhattak.github.io/NextGenSandbox/container/) |
+| Common setup and workflow errors | [Diagnostics](https://ajkhattak.github.io/NextGenSandbox/diagnostics/) |
+| Contributor test suites | [Testing](https://ajkhattak.github.io/NextGenSandbox/testing/) |
 
 ## Supported Formulations
 
@@ -89,5 +89,5 @@ After installation, list the currently registered formulation components with:
 sandbox --formulations
 ```
 
-See the [formulations guide](docs/formulations.md) for supported combinations,
+See the [formulations guide](https://ajkhattak.github.io/NextGenSandbox/formulations/) for supported combinations,
 model variants, and setup notes.
