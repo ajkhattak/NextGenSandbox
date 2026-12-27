@@ -159,6 +159,6 @@ input datasets for this check.
 In each new terminal, return to the repository folder and run
 `source ./sandbox_activate.sh` before using Sandbox.
 
-Next, follow [First Run with Native Sandbox](tutorial_offline.md#option-1-first-run-with-native-sandbox).
+Next, follow [First Run (Offline)](tutorial_offline.md#run-the-example), **Native** tab.
 That is a separate, small simulation using the bundled inputs, not another
 installation step.

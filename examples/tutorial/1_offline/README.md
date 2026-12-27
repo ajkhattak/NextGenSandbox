@@ -3,7 +3,7 @@
 Gage 01308000, water year 2017 (scored from January, after a 3-month spinup),
 PET + CFE + t-route, with the data in `data/`: no downloads and no internet.
 From the repository folder, run `source ./sandbox_activate.sh` and choose
-one block. For Docker, follow the [Docker instructions](https://ajkhattak.github.io/NextGenSandbox/tutorial_offline/#docker-on-a-local-machine).
+one block. For Docker, follow the [Docker instructions](https://ajkhattak.github.io/NextGenSandbox/tutorial_offline/#run-the-example).
 
 **Native**
 

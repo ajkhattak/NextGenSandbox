@@ -23,59 +23,56 @@ you'll check the configuration, download any missing inputs and run the model.
 terminal, run `cd "$SANDBOX_DIR"` to return from `2_online/` to your
 repository. With Docker, type `exit` if you're still inside the container.
 
-| Installation | Start here |
-| --- | --- |
-| Option 1: Native | [HPC or local computer](#option-1-configure-with-native-sandbox) |
-| Option 2: Container | [HPC: Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) or [Local: Docker](#docker-on-a-local-machine) |
+## Create Your Project Folder
 
-## Option 1: Configure with Native Sandbox
+Choose your installation.
 
-From the `NextGenSandbox` repository folder, copy the starter and its editor schema:
+=== "Native"
 
-```bash
-source ./sandbox_activate.sh
-PROJECT_DIR="$HOME/my_project"
-mkdir -p "$PROJECT_DIR/configs"
-cp -i configs/sandbox_config.yaml "$PROJECT_DIR/configs/my_project.yaml"
-cp -i configs/sandbox_config.schema.json "$PROJECT_DIR/configs/"
-cd "$PROJECT_DIR"
-```
+    From the `NextGenSandbox` repository folder, copy the starter and its editor schema:
 
-Stay in `my_project/`. Skip Option 2 and go to [Edit Your Project](#edit-your-project).
+    ```bash
+    source ./sandbox_activate.sh
+    PROJECT_DIR="$HOME/my_project"
+    mkdir -p "$PROJECT_DIR/configs"
+    cp -i configs/sandbox_config.yaml "$PROJECT_DIR/configs/my_project.yaml"
+    cp -i configs/sandbox_config.schema.json "$PROJECT_DIR/configs/"
+    cd "$PROJECT_DIR"
+    ```
 
-## Option 2: Configure with a Container
+    Stay in `my_project/`.
 
-### Apptainer or SingularityCE on HPC
+=== "HPC container"
 
-Return to the `NextGenSandbox` repository folder **on the host** and run:
+    Use this with Apptainer or SingularityCE. Return to the `NextGenSandbox`
+    repository folder **on the host** and run:
 
-```bash
-source ./sandbox_activate.sh
-PROJECT_DIR="$HOME/my_project"
-mkdir -p "$PROJECT_DIR/configs"
-cp -i configs/sandbox_config.yaml "$PROJECT_DIR/configs/my_project.yaml"
-cp -i configs/sandbox_config.schema.json "$PROJECT_DIR/configs/"
-cd "$PROJECT_DIR"
-```
+    ```bash
+    source ./sandbox_activate.sh
+    PROJECT_DIR="$HOME/my_project"
+    mkdir -p "$PROJECT_DIR/configs"
+    cp -i configs/sandbox_config.yaml "$PROJECT_DIR/configs/my_project.yaml"
+    cp -i configs/sandbox_config.schema.json "$PROJECT_DIR/configs/"
+    cd "$PROJECT_DIR"
+    ```
 
-Stay in `my_project/` on the host. Skip Docker and go to
-[Edit Your Project](#edit-your-project).
+    Stay in `my_project/` on the host.
 
-### Docker on a Local Machine
+=== "Docker"
 
-With Docker running, use a terminal **on the host**. This command copies
-the starter and schema from the installed image, then closes the container.
+    With Docker running, use a terminal **on the host**. This command copies
+    the starter and schema from the installed image, then closes the container.
 
-```bash
-PROJECT_DIR="$HOME/my_project"
-mkdir -p "$PROJECT_DIR/configs"
-docker run --rm --platform linux/amd64 \
-  --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PROJECT_DIR:/work" \
-  ghcr.io/ajkhattak/nextgen-sandbox:full bash -c \
-  'cp -n /opt/sandbox/configs/sandbox_config.yaml /work/configs/my_project.yaml &&
-   cp -n /opt/sandbox/configs/sandbox_config.schema.json /work/configs/'
-cd "$PROJECT_DIR"
-```
+    ```bash
+    PROJECT_DIR="$HOME/my_project"
+    mkdir -p "$PROJECT_DIR/configs"
+    docker run --rm --platform linux/amd64 \
+      --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PROJECT_DIR:/work" \
+      ghcr.io/ajkhattak/nextgen-sandbox:full bash -c \
+      'cp -n /opt/sandbox/configs/sandbox_config.yaml /work/configs/my_project.yaml &&
+       cp -n /opt/sandbox/configs/sandbox_config.schema.json /work/configs/'
+    cd "$PROJECT_DIR"
+    ```
 
 ## Edit Your Project
 

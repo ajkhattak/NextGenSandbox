@@ -66,4 +66,4 @@ Expect the Sandbox command's usage and options, with no error.
 ## Setup Complete
 
 Keep Docker running. From a host terminal, continue to
-[First Run (Offline): Docker](tutorial_offline.md#docker-on-a-local-machine).
+[First Run (Offline)](tutorial_offline.md#run-the-example), **Docker** tab.

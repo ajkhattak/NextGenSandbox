@@ -19,53 +19,47 @@ or a USGS API key for this step.
   commands below. For Docker, the instructions create a `sandbox_data/`
   folder on your computer.
 
-| Installation | Start here |
-| --- | --- |
-| Option 1: Native | [HPC or local computer](#option-1-download-data-with-native-sandbox) |
-| Option 2: Container | [HPC: Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) or [Local: Docker](#docker-on-a-local-machine) |
+## Download the Data
 
-## Option 1: Download Data with Native Sandbox
+Choose your installation.
 
-From the `NextGenSandbox` repository folder, run:
+=== "Native"
 
-```bash
-source ./sandbox_activate.sh
-sandbox download all
-```
+    From the `NextGenSandbox` repository folder, run:
 
-Skip Option 2 and go to [What You Should See](#what-you-should-see).
+    ```bash
+    source ./sandbox_activate.sh
+    sandbox download all
+    ```
 
-## Option 2: Download Data with a Container
+=== "HPC container"
 
-### Apptainer or SingularityCE on HPC
+    Use this with Apptainer or SingularityCE. From the `NextGenSandbox`
+    repository folder, run these commands in your host terminal. The
+    `--container` flag selects the installed runtime and makes your data folder
+    available inside the image.
 
-From the `NextGenSandbox` repository folder, run these commands in your
-host terminal. The `--container` flag selects the installed runtime and
-makes your data folder available inside the image.
+    ```bash
+    source ./sandbox_activate.sh
+    sandbox --container download all
+    ```
 
-```bash
-source ./sandbox_activate.sh
-sandbox --container download all
-```
+=== "Docker"
 
-Skip Docker and go to [What You Should See](#what-you-should-see).
+    Keep Docker running. Open a terminal in the folder that contains
+    `1_offline/` from your first run, **not inside** `1_offline/`. Run:
 
-### Docker on a Local Machine
+    ```bash
+    mkdir -p sandbox_data
+    docker run --rm --platform linux/amd64 \
+      --user "$(id -u):$(id -g)" -e HOME=/tmp \
+      -v "$PWD/sandbox_data:/data" \
+      ghcr.io/ajkhattak/nextgen-sandbox:full sandbox download all
+    ```
 
-Keep Docker running. Open a terminal in the folder that contains
-`1_offline/` from your first run, **not inside** `1_offline/`. Run:
-
-```bash
-mkdir -p sandbox_data
-docker run --rm --platform linux/amd64 \
-  --user "$(id -u):$(id -g)" -e HOME=/tmp \
-  -v "$PWD/sandbox_data:/data" \
-  ghcr.io/ajkhattak/nextgen-sandbox:full sandbox download all
-```
-
-Docker shows `/data` inside the container. The files stay in `sandbox_data/`
-next to `1_offline/` on your computer. Start the online tutorial from this
-same parent folder so Docker can find them again.
+    Docker shows `/data` inside the container. The files stay in `sandbox_data/`
+    next to `1_offline/` on your computer. Start the online tutorial from this
+    same parent folder so Docker can find them again.
 
 ## What You Should See
 
@@ -84,10 +78,10 @@ Next: the full workflow, online; see docs/tutorial_online.md
 
 If all three are downloaded, go straight to **[Full Workflow (Online)](tutorial_online.md)**.
 
-If a dataset is missing or only partly downloaded, repeat the command for
-your method. Sandbox skips files it already has. To check the folder and
-status without downloading anything, replace `download all` with
-`download --list` in that same command.
+If a dataset is missing or only partly downloaded, repeat the
+[command](#download-the-data). Sandbox skips files it already has. To check
+the folder and status without downloading anything, replace `download all`
+with `download --list` in that same command.
 
 ## What Each Dataset Is
 
@@ -135,7 +129,7 @@ mkdir -p "$SANDBOX_DATA_DIR/hydrofabric"
 unzip -j conus_nextgen_hf_v2.2_static_attrs_dem_90m_20261223.gpkg.zip conus_nextgen_hf_v2.2_static_attrs_dem_90m_20261223.gpkg -d "$SANDBOX_DATA_DIR/hydrofabric"
 ```
 
-Repeat your method's `download all` command to get the remaining datasets.
+Repeat the [`download all` command](#download-the-data) to get the remaining datasets.
 
 Or unzip it anywhere else and set `subsetting.hydrofabric.gpkg_path` to the
 file (see [Hydrofabric sources](configuration_reference.md#hydrofabric-sources)).

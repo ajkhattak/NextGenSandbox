@@ -9,58 +9,54 @@ The example covers Champlin Creek on Long Island, New York (USGS gage
 It uses PET for evapotranspiration, CFE for runoff, and t-route for routing
 to the gage. On HPC, use a node where your site allows a short serial run.
 
-| Installation | Start here |
-| --- | --- |
-| Option 1: Native | [HPC or local computer](#option-1-first-run-with-native-sandbox) |
-| Option 2: Container | [HPC: Apptainer or SingularityCE](#apptainer-or-singularityce-on-hpc) or [Local: Docker](#docker-on-a-local-machine) |
+## Run the Example
 
-## Option 1: First Run with Native Sandbox
+Choose your installation. The other guides then show its commands too.
 
-From the `NextGenSandbox` repository folder, run:
+=== "Native"
 
-```bash
-source ./sandbox_activate.sh
-sandbox --conf --run -i examples/tutorial/1_offline/sandbox_config.yaml
-python examples/tutorial/plot_hydrograph.py examples/tutorial/1_offline/sandbox_config.yaml
-```
+    From the `NextGenSandbox` repository folder, run:
 
-`--conf` writes the model configuration files, `--run` runs ngen and t-route,
-and the Python script saves the plot and prints the scores.
-Skip Option 2 and go to [What You Should See](#what-you-should-see).
+    ```bash
+    source ./sandbox_activate.sh
+    sandbox --conf --run -i examples/tutorial/1_offline/sandbox_config.yaml
+    python examples/tutorial/plot_hydrograph.py examples/tutorial/1_offline/sandbox_config.yaml
+    ```
 
-## Option 2: First Run with a Container
+    `--conf` writes the model configuration files, `--run` runs ngen and t-route,
+    and the Python script saves the plot and prints the scores.
 
-### Apptainer or SingularityCE on HPC
+=== "HPC container"
 
-From the `NextGenSandbox` repository folder, run these commands **on the host**:
+    Use this with Apptainer or SingularityCE. From the `NextGenSandbox`
+    repository folder, run these commands **on the host**:
 
-```bash
-source ./sandbox_activate.sh
-sandbox --container --conf --run -i examples/tutorial/1_offline/sandbox_config.yaml
-sandbox --container plot examples/tutorial/1_offline/sandbox_config.yaml
-```
+    ```bash
+    source ./sandbox_activate.sh
+    sandbox --container --conf --run -i examples/tutorial/1_offline/sandbox_config.yaml
+    sandbox --container plot examples/tutorial/1_offline/sandbox_config.yaml
+    ```
 
-The plot and simulation results stay in your checkout. Skip Docker and go to
-[What You Should See](#what-you-should-see).
+    The plot and simulation results stay in your checkout.
 
-### Docker on a Local Machine
+=== "Docker"
 
-After [Docker setup](container_local.md), keep Docker running and open a
-terminal in an empty, writable folder. This command copies the example from
-the image on the first run, runs it, and makes the plot. No Git clone or
-host activation is needed:
+    After [Docker setup](container_local.md), keep Docker running and open a
+    terminal in an empty, writable folder. This command copies the example from
+    the image on the first run, runs it, and makes the plot. No Git clone or
+    host activation is needed:
 
-```bash
-docker run --rm --platform linux/amd64 \
-  --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" \
-  ghcr.io/ajkhattak/nextgen-sandbox:full bash -c \
-  'if [ ! -e 1_offline ]; then cp -r /opt/sandbox/examples/tutorial/1_offline .; fi &&
-   sandbox --conf --run -i 1_offline/sandbox_config.yaml &&
-   python /opt/sandbox/examples/tutorial/plot_hydrograph.py 1_offline/sandbox_config.yaml'
-```
+    ```bash
+    docker run --rm --platform linux/amd64 \
+      --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" \
+      ghcr.io/ajkhattak/nextgen-sandbox:full bash -c \
+      'if [ ! -e 1_offline ]; then cp -r /opt/sandbox/examples/tutorial/1_offline .; fi &&
+       sandbox --conf --run -i 1_offline/sandbox_config.yaml &&
+       python /opt/sandbox/examples/tutorial/plot_hydrograph.py 1_offline/sandbox_config.yaml'
+    ```
 
-Docker writes the example and results to `1_offline/` in your current folder.
-Later runs reuse that copy, including any changes to the configuration.
+    Docker writes the example and results to `1_offline/` in your current folder.
+    Later runs reuse that copy, including any changes to the configuration.
 
 ## What You Should See
 
@@ -141,14 +137,15 @@ folder first. This preserves your earlier results.
 ## Try a Change (Optional)
 
 Open `sandbox_config.yaml` in your example folder. Change the spinup to
-`"6 months"`, move the previous `output/` aside, then repeat the commands
-for your route. Compare the scores and the plot.
+`"6 months"`, move the previous `output/` aside, then repeat the
+[commands](#run-the-example). Compare the scores and the plot.
 
 ## If It Fails
 
 - **`sandbox: command not found`**: for native or HPC container runs, run
   `source ./sandbox_activate.sh` from the repository folder. Use `--container`
-  only for the HPC container route. For Docker, run the full Docker command above.
+  only with the HPC container. For Docker, run the full
+  [Docker command](#run-the-example).
 - **Your scores differ from the example**: first check that you used the
   original configuration and bundled inputs. With a native installation,
   `./bootstrap.sh --check` names out-of-date components. For containers, check

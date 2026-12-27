@@ -54,7 +54,7 @@ folder from the earlier guides.
     If you're still in the project's Docker shell, leave it with `exit`.
 
     **On the host**, start Docker and open a terminal in the folder containing
-    `sandbox_data/` from [Docker downloads](download.md#docker-on-a-local-machine).
+    `sandbox_data/` from [Download Data](download.md#download-the-data).
     [Set your USGS key](observations.md#api-key) in that terminal if needed,
     then open the container:
 

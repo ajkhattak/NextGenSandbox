@@ -57,7 +57,7 @@ Replace `$HOME/my_project` with the full path you chose for your project.
     In a new terminal, first run `cd "$HOME/my_project"` using your own path.
 
     Set `DATA_DIR` to the full path of the **existing** `sandbox_data/` folder
-    from [Download Data](download.md#docker-on-a-local-machine), next to
+    from [Download Data](download.md#download-the-data), next to
     `1_offline/`. If you skipped that page, choose a new folder. The
     `mkdir` command creates it only if it's missing.
 

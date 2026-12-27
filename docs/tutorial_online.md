@@ -48,7 +48,7 @@ Choose your installation. Every step on this page then shows its commands.
 === "Docker"
 
     **On the host**, keep Docker running and open a terminal in the folder
-    containing `sandbox_data/` from [Docker downloads](download.md#docker-on-a-local-machine).
+    containing `sandbox_data/` from [Download Data](download.md#download-the-data).
     Do not enter `sandbox_data/`. No Git clone or host activation is needed.
 
     [Set your USGS key](observations.md#api-key) in that terminal if needed,

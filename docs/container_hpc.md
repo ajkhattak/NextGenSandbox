@@ -157,4 +157,5 @@ missing tools; setup cannot guarantee connectivity to the image registry.
 
 ## Setup Complete
 
-Stay on the host and continue to [First Run (Offline): HPC container](tutorial_offline.md#apptainer-or-singularityce-on-hpc).
+Stay on the host and continue to [First Run (Offline)](tutorial_offline.md#run-the-example),
+**HPC container** tab.
