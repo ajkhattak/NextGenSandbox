@@ -17,14 +17,6 @@ general:
       path: "gages.csv"
       column: STAID
 
-subsetting:
-  hydrofabric:
-    version: "2.2"   # without gpkg_path: the NextGenSandbox CONUS hydrofabric
-    compute_divide_attributes: false
-  vegetation:
-    enabled: false
-  gages: all
-
 forcings:
   format: ".nc"
   use_corrected: true

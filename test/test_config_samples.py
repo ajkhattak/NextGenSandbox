@@ -16,11 +16,12 @@ class TestConfigurationSamples(unittest.TestCase):
             config = yaml.safe_load(file)
 
         self.assertIsInstance(config, dict)
+        # subsetting is optional: without it, --subset uses the NextGenSandbox
+        # hydrofabric.
         self.assertEqual(
-            set(config),
+            set(config) - {"subsetting"},
             {
                 "general",
-                "subsetting",
                 "forcings",
                 "observations",
                 "calibration",

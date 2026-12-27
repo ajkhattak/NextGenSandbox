@@ -31,6 +31,8 @@ general:
     #   dir: "/path/to/gpkg/*_<gage_id>_*.gpkg"
     #   select: ["01308000"]
 
+# Optional: leave out the whole block to subset every gage from the
+# NextGenSandbox CONUS hydrofabric.
 subsetting:
   hydrofabric:
     version: "2.2"

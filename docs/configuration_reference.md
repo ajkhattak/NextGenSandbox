@@ -173,13 +173,16 @@ soil_ksat: [geom_mean.dksat_soil_layers_stag.1, m/s, 3.38e-06]
 
 ## `subsetting`
 
+Optional. Leave out the whole block to subset every gage from the NextGenSandbox
+hydrofabric. Add it only for the settings you want to change.
+
 | Field | Meaning |
 |---|---|
 | `hydrofabric.version` | `"2.2"`, the only supported version and the default. |
 | `hydrofabric.gpkg_path` | Your own hydrofabric. Without it, the NextGenSandbox hydrofabric is used. |
 | `hydrofabric.compute_divide_attributes` | Compute the model attributes from a DEM. Default `false`: the hydrofabric already has them. |
 | `dem.input_file` | Your DEM file or VRT, in meters. Without it, Lynker Spatial's USGS 3DEP DEM is used. |
-| `dem.output_dir` | Where to keep each gage's DEM, such as `dem`. `null` deletes it. |
+| `dem.output_dir` | Where to keep each gage's DEM, such as `dem`. Without it, the DEM is deleted. |
 | `dem.aggregate_factor` | Coarsens the DEM by this whole number, 1 or more. |
 | `vegetation.enabled` | Compute vegetation attributes. |
 | `vegetation.nlcd_path` | NLCD raster. |
@@ -193,7 +196,7 @@ The `dem` and `vegetation` settings are used only with
 
 **The NextGenSandbox hydrofabric**, the default: CONUS, with the model attributes.
 It is downloaded to `$SANDBOX_DATA_DIR/hydrofabric` the first time, or with
-[Download Data](download.md). Nothing to set.
+[Download Data](download.md). Leave out the `subsetting` block.
 
 **Your own copy that has the attributes:**
 

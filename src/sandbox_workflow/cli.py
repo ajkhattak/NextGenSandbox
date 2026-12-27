@@ -441,7 +441,8 @@ def write_gage_override_config(
 
     step = selected_steps[0]
     if step == "subset":
-        config.setdefault("subsetting", {})["gages"] = gage_id
+        # The block is optional, and may be left empty.
+        config["subsetting"] = {**(config.get("subsetting") or {}), "gages": gage_id}
     elif step == "forc":
         config.setdefault("forcings", {})["gages"] = gage_id
     else:

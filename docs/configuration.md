@@ -107,7 +107,8 @@ Sandbox creates `my_project/input/` and `my_project/output/`. Change
 `input_dir` or `output_dir` only if you want to store that data elsewhere.
 For a container, the location must also be accessible inside the image.
 
-Leave `subsetting` unchanged to use the standard CONUS hydrofabric.
+Sandbox uses the standard CONUS hydrofabric. To use another one, see
+[Hydrofabric sources](configuration_reference.md#hydrofabric-sources).
 For a CSV of gages or existing GeoPackages, see [Gage list](configuration_reference.md#gage-list).
 
 ### 2. Check the periods

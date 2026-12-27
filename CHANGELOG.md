@@ -410,6 +410,10 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Changed
 
+- The starter, tutorial, and launcher configurations no longer have a
+  `subsetting` block. It was already optional: without it, `sandbox --subset`
+  cuts every gage from the NextGenSandbox hydrofabric. Existing configurations
+  work as before, and `configs/sandbox_config_reference.yaml` lists the settings.
 - `sandbox --conf` needs only the divide attributes that the models in the
   formulation use, and names the models that need a missing one. LSTM and dHBV
   runs no longer need a `divide-attributes` layer. Column names in geopackages
@@ -533,6 +537,8 @@ We follow the [Semantic Versioning 2.0.0](http://semver.org/) format.
 
 ### Fixed
 
+- `sandbox --subset --gage <id>` works when the `subsetting` block is empty. It
+  stopped with a `TypeError`.
 - `sandbox --conf` with NOM or PET reads an `IVGTYP_nlcd` column with one
   vegetation type per divide, as `classification_method: majority` writes. It
   stopped with a `TypeError`.

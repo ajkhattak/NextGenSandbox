@@ -173,8 +173,15 @@ class TestSchemaMessages(unittest.TestCase):
         self.assertIn("octal", found[("error", "general.gages.ids[0]")])
         self.assertIn('quote it, for example "12345678"', found[("warning", "general.gages.ids[1]")])
 
+    def test_subsetting_block_is_optional(self):
+        for block in ({}, {"subsetting": None}, {"subsetting": {"gages": "all"}}):
+            with self.subTest(block=block):
+                config = {key: value for key, value in self.config.items() if key != "subsetting"}
+                report, _ = issues({**config, **block})
+                self.assertEqual(report.errors, [], report.format())
+
     def test_placeholders_outside_general_are_warnings(self):
-        self.config["subsetting"]["hydrofabric"]["gpkg_path"] = "<path_to>/conus.gpkg"
+        self.config["subsetting"] = {"hydrofabric": {"gpkg_path": "<path_to>/conus.gpkg"}}
         self.config["general"]["input_dir"] = "<path_to_input_directory>"
         report, found = issues(self.config)
         self.assertIn(("warning", "subsetting.hydrofabric.gpkg_path"), found)
