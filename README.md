@@ -34,7 +34,7 @@ meet, and how Sandbox turns a gage into a NextGen run.
    Download the CONUS hydrofabric and the LSTM and dHBV files, about 2.6 GB,
    once for every project with one command, `sandbox download all`.
 
-4. **[Full workflow, online](docs/tutorial_online.md)**
+4. **[Full workflow, online](https://ajkhattak.github.io/NextGenSandbox/tutorial_online/)**
 
    The same basin with every input prepared from online sources: subset it,
    download its forcing and streamflow, calibrate CFE, and compare it with

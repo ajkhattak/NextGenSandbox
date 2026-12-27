@@ -11,7 +11,7 @@ NextGenSandbox's tutorial, in three stages. The first two use gage 01308000
 | `3_launcher/` | a Sandbox Launcher campaign for the gages in `gages.csv`: subsetting, forcing, streamflow, then calibration and validation | the hydrofabric, internet access for the inputs, and Slurm or a workstation | depends on the connection and the queue |
 
 Follow [First Run (Offline)](../../docs/tutorial_offline.md),
-[Full Workflow (Online)](../../docs/tutorial_online.md), then the
+[Full Workflow (Online)](https://ajkhattak.github.io/NextGenSandbox/tutorial_online/), then the
 [five-gage launcher example](../../docs/tutorial_launcher.md).
 On HPC with Apptainer or SingularityCE, use the `sandbox --container`
 commands on the host for every step, including plotting.
